@@ -69,10 +69,7 @@
     };
     llm-agents = {
       url = "github:numtide/llm-agents.nix";
-      inputs = {
-        systems.follows = "systems";
-        treefmt-nix.follows = "treefmt-nix";
-      };
+      inputs.systems.follows = "systems";
     };
     nix-alien = {
       url = "github:thiagokokada/nix-alien";
