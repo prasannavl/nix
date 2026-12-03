@@ -296,7 +296,7 @@ compute_vendor_hash() {
 	render_fake_vendor_expr >"$expr_file"
 
 	set +e
-	build_output="$(nix build --impure --expr "import ${expr_file}" --no-link --print-out-paths 2>&1)"
+	build_output="$(nix --no-warn-dirty build --impure --expr "import ${expr_file}" --no-link --print-out-paths 2>&1)"
 	local build_status=$?
 	set -e
 
@@ -341,7 +341,7 @@ update_file() {
 	mkdir -p "${REPO_ROOT}/tmp"
 	tmp_file="$(mktemp --suffix=.nix "${REPO_ROOT}/tmp/update-tailscale.XXXXXX")"
 	render_file >"$tmp_file"
-	alejandra "$tmp_file" >/dev/null
+	alejandra --quiet "$tmp_file"
 	chmod 0644 "$tmp_file"
 	mv "$tmp_file" "$RESOLVED_TARGET_FILE"
 }

@@ -275,8 +275,8 @@ STAGING_DIR="$RUNTIME_DIR/staged suite"
 REPO_ROOT="$RUNTIME_DIR/repo with spaces"
 write_staged_sources() { render_sources > "$STAGING_DIR/sources.nix"; }
 nix() {
-  [[ "$1 $2 $3" == 'build --impure --no-link' ]] || return 91
-  shift 3
+  [[ "$1 $2 $3 $4" == '--no-warn-dirty build --impure --no-link' ]] || return 91
+  shift 4
   local evaluated
   evaluated="$(command nix --offline eval --raw --impure "$@" result)" || return
   if [[ "$evaluated" == "locked-pkgs:$FAKE_HASH" ]]; then

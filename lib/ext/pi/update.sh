@@ -252,7 +252,7 @@ write_staged_sources() {
 	local next_file="${STAGING_DIR}/sources.next.nix"
 
 	render_sources >"$next_file"
-	alejandra "$next_file" >/dev/null
+	alejandra --quiet "$next_file"
 	chmod 0644 "$next_file"
 	mv "$next_file" "${STAGING_DIR}/sources.nix"
 }
@@ -260,7 +260,7 @@ write_staged_sources() {
 build_package() {
 	local package="$1"
 
-	nix build --impure --no-link \
+	nix --no-warn-dirty build --impure --no-link \
 		--argstr repoRoot "$REPO_ROOT" \
 		--argstr packageDir "${STAGING_DIR}/${package}" \
 		--expr '

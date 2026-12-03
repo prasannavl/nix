@@ -241,7 +241,7 @@ update_file() {
 	mkdir -p "${REPO_ROOT}/tmp"
 	tmp_file="$(mktemp --suffix=.nix "${REPO_ROOT}/tmp/update-stalwart-cli.XXXXXX")"
 	render_file >"$tmp_file"
-	alejandra "$tmp_file" >/dev/null
+	alejandra --quiet "$tmp_file"
 	chmod 0644 "$tmp_file"
 	mv "$tmp_file" "$RESOLVED_TARGET_FILE"
 }
