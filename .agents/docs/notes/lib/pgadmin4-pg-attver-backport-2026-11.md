@@ -2,8 +2,7 @@
 
 ## Scope
 
-Why `lib/overlays/pgadmin4/` patches nixpkgs' `pgadmin4` 9.14, and when the
-override can be deleted.
+Why pgAdmin 9.14 needed a local patch and why the overlay was removed for 9.18.
 
 ## Failure
 
@@ -42,6 +41,7 @@ override can be deleted.
 
 ## Removal
 
-- Drop `lib/overlays/pgadmin4/` and the `(import ./pgadmin4)` entry once the
-  packaged pgadmin contains PR 10780; nixpkgs master carries the same backport
-  for 9.19.
+- Pinned nixpkgs already applies PR 10780 (`88c3ac2`) to pgAdmin 9.18. Applying
+  the 9.14 patch a second time failed in `patchPhase`: the versioned templates
+  no longer exist and the default templates are already patched. Removed the
+  local overlay; nixpkgs now supplies the fix.
