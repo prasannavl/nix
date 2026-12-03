@@ -33,5 +33,5 @@ in {
   # electron 43 default -> blank window, main-process rejections
   # `webFrame[...] is not a function`; 45 ok for store 1.14.5 asar and
   # auto-updated 1.15.0 asar. recheck after the next electron bump.
-  obsidian = unstable.obsidian.override {electron = unstable.electron_45;};
+  obsidian = unstable.obsidian.override {electron_43 = unstable.electron_45;};
 }
