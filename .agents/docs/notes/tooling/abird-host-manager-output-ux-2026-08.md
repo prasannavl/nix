@@ -222,6 +222,11 @@ Identity uploads and installs appear only as their own step rows; their raw
 streams remain available only in private diagnostic files. `--verbose`
 independently shows sanitized and contextually redacted non-protocol subprocess
 output; dashboard admission never controls whether verbose output is emitted.
+
+Severity matching skips canonical `/nix/store/<hash>-<name>` object names, not
+the lines that mention them: copying `libgpg-error` is neutral, but a failed
+copy is red. The path remains visible in the log.
+
 Verbose lines use the muted nixbot gray so they recede behind phase progress,
 with error lines in red and warning lines in the milder amber nixbot uses
 (256-color 178); red wins when a line carries both signals. On an interactive

@@ -2036,7 +2036,15 @@ fn format_verbose_line(line: &str) -> Option<String> {
 /// over mild amber, everything else keeps the neutral nixbot gray, and zero
 /// counters such as `failed=0` or `deferred=0` stay neutral.
 fn verbose_line_tone(line: &str) -> Tone {
-    let lowercase = line.to_ascii_lowercase();
+    let mut lowercase = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some((before, object)) = rest.split_once("/nix/store/") {
+        lowercase.push_str(before);
+        lowercase.push_str("/nix/store/");
+        rest = after_store_object(object).unwrap_or(object);
+    }
+    lowercase.push_str(rest);
+    lowercase.make_ascii_lowercase();
     if lowercase.contains('✗')
         || ["error", "failed", "failure", "fatal", "panic", "unhealthy"]
             .iter()
@@ -2060,6 +2068,23 @@ fn verbose_line_tone(line: &str) -> Tone {
         return Tone::LogWarning;
     }
     Tone::Neutral
+}
+
+/// Skip only the store object, never a diagnostic after its closing quote or colon.
+fn after_store_object(object: &str) -> Option<&str> {
+    let (hash, rest) = object.split_at_checked(32)?;
+    let name = rest.strip_prefix('-')?;
+    if !hash
+        .bytes()
+        .all(|b| b"0123456789abcdfghijklmnpqrsvwxyz".contains(&b))
+    {
+        return None;
+    }
+    let len = name
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || b"+-._?=".contains(b))
+        .count();
+    (1..=211).contains(&len).then(|| &name[len..])
 }
 
 /// Whether `needle` occurs with a value other than a zero counter, so a summary
@@ -3162,6 +3187,33 @@ mod tests {
             verbose_line_tone("[prefetch-ai-model] ok=13/27 deferred=0 failed=1"),
             Tone::Failure
         );
+    }
+
+    #[test]
+    fn verbose_tone_ignores_store_object_names_but_not_diagnostics() {
+        let pkg = "/nix/store/67yc154idn691bcd89v3vsdidy435w3l-libgpg-error-1.61";
+        let drv = "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-timeout-0.1.drv";
+        for (line, expected) in [
+            (format!("  {pkg}"), Tone::Neutral),
+            (
+                format!("copying path '{pkg}' from 'https://cache.nixos.org'..."),
+                Tone::Neutral,
+            ),
+            (format!("building '{drv}'..."), Tone::Neutral),
+            (format!("warning: retrying '{pkg}'"), Tone::LogWarning),
+            (format!("copying path '{pkg}' failed"), Tone::Failure),
+            (format!("error: Cannot build '{drv}'."), Tone::Failure),
+            (format!("{drv}:42: error[E0277]: bad type"), Tone::Failure),
+            (format!("RuntimeError loading {pkg}"), Tone::Failure),
+            (format!("{pkg} failed=0 {drv}"), Tone::Neutral),
+            (format!("{pkg} failed=1 {drv}"), Tone::Failure),
+            ("/nix/store/not-a-hash-error".to_owned(), Tone::Failure),
+        ] {
+            let (tone, shown) =
+                verbose_stream_line("build", Some(ProcessStream::Stderr), &line, true).unwrap();
+            assert_eq!(tone, expected, "{line}");
+            assert!(shown.ends_with(&line), "{shown}");
+        }
     }
 
     #[test]
