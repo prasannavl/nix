@@ -14,6 +14,7 @@ Examples:
   lib/ext/nvidia/update.sh
   lib/ext/nvidia/update.sh --branch new-feature
   lib/ext/nvidia/update.sh --version 580.126.09
+  lib/ext/nvidia/update.sh --version 595.112.13 --settings-version 595.112.07
   lib/ext/nvidia/update.sh --force
   lib/ext/nvidia/update.sh --file lib/ext/nvidia/sources.nix
 EOF
@@ -33,6 +34,10 @@ init_vars() {
 	BRANCH=""
 	REQUESTED_BRANCH=""
 	REQUESTED_VERSION=""
+	REQUESTED_SETTINGS_VERSION=""
+	REQUESTED_PERSISTENCED_VERSION=""
+	SETTINGS_VERSION=""
+	PERSISTENCED_VERSION=""
 	FORCE=0
 	REPORT=0
 	COLOR_MODE="auto"
@@ -47,6 +52,10 @@ init_vars() {
 	OPEN_SHA256=""
 	SETTINGS_SHA256=""
 	PERSISTENCED_SHA256=""
+	PROBE_CODE=""
+	AUX_VERSION=""
+	declare -gA ARTIFACT_STATUS=()
+	declare -ga MISSING_ARTIFACTS=()
 }
 
 parse_args() {
@@ -60,6 +69,16 @@ parse_args() {
 		--version | -v)
 			[[ $# -ge 2 ]] || die "Missing value for $1"
 			REQUESTED_VERSION="$2"
+			shift 2
+			;;
+		--settings-version)
+			[[ $# -ge 2 ]] || die "Missing value for $1"
+			REQUESTED_SETTINGS_VERSION="$2"
+			shift 2
+			;;
+		--persistenced-version)
+			[[ $# -ge 2 ]] || die "Missing value for $1"
+			REQUESTED_PERSISTENCED_VERSION="$2"
 			shift 2
 			;;
 		--file | -f)
@@ -231,8 +250,80 @@ build_urls() {
 	local version="$1"
 	RUNFILE_URL="${BASE_INDEX_URL}${version}/NVIDIA-Linux-x86_64-${version}.run"
 	OPEN_URL="https://github.com/NVIDIA/open-gpu-kernel-modules/archive/${version}.tar.gz"
-	SETTINGS_URL="https://github.com/NVIDIA/nvidia-settings/archive/${version}.tar.gz"
-	PERSISTENCED_URL="https://github.com/NVIDIA/nvidia-persistenced/archive/${version}.tar.gz"
+	SETTINGS_URL="https://github.com/NVIDIA/nvidia-settings/archive/${SETTINGS_VERSION:-$version}.tar.gz"
+	PERSISTENCED_URL="https://github.com/NVIDIA/nvidia-persistenced/archive/${PERSISTENCED_VERSION:-$version}.tar.gz"
+}
+
+# Aux repos (nvidia-settings, nvidia-persistenced) tag independently and often
+# lag the driver tag. Probes are cached so tag resolution and the artifact check
+# share them.
+artifact_status() {
+	local url="${1:-}"
+
+	[[ -n "$url" ]] || return 1
+	if [[ -z "${ARTIFACT_STATUS[$url]:-}" ]]; then
+		# GitHub can redirect to a missing archive; check the final response.
+		PROBE_CODE="$(curl -sSIL --max-time 20 -o /dev/null -w '%{http_code}' "$url")" || return 1
+		[[ -n "$PROBE_CODE" ]] || return 1
+		ARTIFACT_STATUS[$url]="$PROBE_CODE"
+	fi
+	PROBE_CODE="${ARTIFACT_STATUS[$url]}"
+}
+
+latest_tag_at_or_below() {
+	local repo="$1" wanted="$2" tag
+	curl -fsSL "https://api.github.com/repos/NVIDIA/${repo}/tags?per_page=100" |
+		jq -r '.[].name' | grep -E '^[0-9]+(\.[0-9]+)+$' | sort -Vr |
+		while read -r tag; do
+			if [[ "$(printf '%s\n%s\n' "$tag" "$wanted" | sort -V | head -n1)" == "$tag" ]]; then
+				echo "$tag"
+				return
+			fi
+		done
+}
+
+# Sets AUX_VERSION to the requested version, the driver tag when it exists, or
+# the highest tag at or below it.
+resolve_aux_version() {
+	local repo="$1" requested="$2" wanted="$3" resolved
+
+	AUX_VERSION="$wanted"
+	if [[ -n "$requested" ]]; then
+		AUX_VERSION="$requested"
+		return 0
+	fi
+	# Probe failures are reported by the artifact check, not here.
+	artifact_status "https://github.com/NVIDIA/${repo}/archive/${wanted}.tar.gz" || return 0
+	case "$PROBE_CODE" in
+	2[0-9][0-9]) return 0 ;;
+	404 | 410) ;;
+	*) return 0 ;;
+	esac
+	if resolved="$(latest_tag_at_or_below "$repo" "$wanted")" && [[ -n "$resolved" ]]; then
+		echo "note: ${repo} has no ${wanted} tag; pinning ${resolved}" >&2
+		AUX_VERSION="$resolved"
+	fi
+}
+
+resolve_aux_versions() {
+	resolve_aux_version nvidia-settings "$REQUESTED_SETTINGS_VERSION" "$1"
+	SETTINGS_VERSION="$AUX_VERSION"
+	resolve_aux_version nvidia-persistenced "$REQUESTED_PERSISTENCED_VERSION" "$1"
+	PERSISTENCED_VERSION="$AUX_VERSION"
+}
+
+# Write or drop `settingsVersion`/`persistencedVersion` so the file only carries
+# them when they diverge from the driver version.
+set_aux_version_line() {
+	local file="$1" field="$2" actual="$3" driver="$4"
+
+	if [[ "$actual" == "$driver" ]]; then
+		sed -E -i "/^[[:space:]]*${field} = /d" "$file"
+	elif grep -qE "^[[:space:]]*${field} = " "$file"; then
+		sed -E -i "s#(^[[:space:]]*${field} = \").*(\";)#\\1${actual}\\2#" "$file"
+	else
+		sed -E -i "s#^([[:space:]]*)(version = \")#\\1${field} = \"${actual}\";\n\\1\\2#" "$file"
+	fi
 }
 
 set_optional_url() {
@@ -244,24 +335,33 @@ set_optional_url() {
 	fi
 }
 
+check_artifact() {
+	local version="$1" url="$2"
+
+	artifact_status "$url" || die "Could not check NVIDIA ${version} artifact: $url"
+	case "$PROBE_CODE" in
+	2[0-9][0-9]) ;;
+	404 | 410) MISSING_ARTIFACTS+=("HTTP $PROBE_CODE: $url") ;;
+	*) die "Could not check NVIDIA ${version} artifact (HTTP $PROBE_CODE): $url" ;;
+	esac
+}
+
 check_artifacts() {
-	local current_version="$1" selected_version="$2" url status
-	local -a missing=()
+	local current_version="$1" selected_version="$2"
 
-	for url in "$RUNFILE_URL" "$OPEN_URL" "$SETTINGS_URL" "$PERSISTENCED_URL"; do
-		# GitHub can redirect to a missing archive; check the final response.
-		status="$(curl -sSIL --max-time 20 -o /dev/null -w '%{http_code}' "$url")" ||
-			die "Could not check NVIDIA ${selected_version} artifact: $url"
-		case "$status" in
-		2[0-9][0-9]) ;;
-		404 | 410) missing+=("HTTP $status: $url") ;;
-		*) die "Could not check NVIDIA ${selected_version} artifact (HTTP $status): $url" ;;
-		esac
-	done
+	build_urls "$selected_version"
+	check_artifact "$selected_version" "$RUNFILE_URL"
+	check_artifact "$selected_version" "$OPEN_URL"
+	# Aux repos tag independently: pin the driver tag when present, else the
+	# nearest tag below it. Probes are cached, so no artifact is fetched twice.
+	resolve_aux_versions "$selected_version"
+	build_urls "$selected_version"
+	check_artifact "$selected_version" "$SETTINGS_URL"
+	check_artifact "$selected_version" "$PERSISTENCED_URL"
 
-	if ((${#missing[@]})); then
+	if ((${#MISSING_ARTIFACTS[@]})); then
 		printf 'NVIDIA %s is missing required artifacts:\n' "$selected_version" >&2
-		printf '  %s\n' "${missing[@]}" >&2
+		printf '  %s\n' "${MISSING_ARTIFACTS[@]}" >&2
 		if ((FORCE)) || [[ -n "$REQUESTED_VERSION" || -n "$REQUESTED_BRANCH" ]]; then
 			die "Cannot use the explicitly requested NVIDIA release."
 		fi
@@ -274,8 +374,8 @@ resolve_release_notes_urls() {
 	local version="$1"
 
 	set_optional_url OPEN_RELEASE_NOTES_URL "https://github.com/NVIDIA/open-gpu-kernel-modules/releases/tag/${version}"
-	set_optional_url SETTINGS_RELEASE_NOTES_URL "https://github.com/NVIDIA/nvidia-settings/releases/tag/${version}"
-	set_optional_url PERSISTENCED_RELEASE_NOTES_URL "https://github.com/NVIDIA/nvidia-persistenced/releases/tag/${version}"
+	set_optional_url SETTINGS_RELEASE_NOTES_URL "https://github.com/NVIDIA/nvidia-settings/releases/tag/${SETTINGS_VERSION:-$version}"
+	set_optional_url PERSISTENCED_RELEASE_NOTES_URL "https://github.com/NVIDIA/nvidia-persistenced/releases/tag/${PERSISTENCED_VERSION:-$version}"
 }
 
 prefetch_hash() {
@@ -310,6 +410,8 @@ update_file() {
 	else
 		sed -E -i "s#^([[:space:]]*)(version = \")#\\1branch = \"${BRANCH}\";\n\\1\\2#" "$tmp_file"
 	fi
+	set_aux_version_line "$tmp_file" settingsVersion "$SETTINGS_VERSION" "$version"
+	set_aux_version_line "$tmp_file" persistencedVersion "$PERSISTENCED_VERSION" "$version"
 	alejandra "$tmp_file" >/dev/null
 	chmod 0644 "$tmp_file"
 	mv "$tmp_file" "$TARGET_FILE"
@@ -323,8 +425,8 @@ print_summary() {
 	echo "  version=$version"
 	echo "  sha256_64bit=$SHA256_64BIT"
 	echo "  openSha256=$OPEN_SHA256"
-	echo "  settingsSha256=$SETTINGS_SHA256"
-	echo "  persistencedSha256=$PERSISTENCED_SHA256"
+	echo "  settingsVersion=$SETTINGS_VERSION settingsSha256=$SETTINGS_SHA256"
+	echo "  persistencedVersion=$PERSISTENCED_VERSION persistencedSha256=$PERSISTENCED_SHA256"
 	[[ -n "$OPEN_RELEASE_NOTES_URL" ]] && echo "  openReleaseNotesUrl=$OPEN_RELEASE_NOTES_URL"
 	[[ -n "$SETTINGS_RELEASE_NOTES_URL" ]] && echo "  settingsReleaseNotesUrl=$SETTINGS_RELEASE_NOTES_URL"
 	[[ -n "$PERSISTENCED_RELEASE_NOTES_URL" ]] && echo "  persistencedReleaseNotesUrl=$PERSISTENCED_RELEASE_NOTES_URL"
@@ -379,7 +481,6 @@ main() {
 		return
 	fi
 
-	build_urls "$selected_version"
 	check_artifacts "$current_version" "$selected_version" || return 0
 	if ((REPORT)); then
 		print_report "$current_version" "$selected_version"

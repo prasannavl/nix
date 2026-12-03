@@ -51,6 +51,10 @@ case "$url" in
 *AjaxDriverService.php*)
     printf '{"IDS":[{"downloadInfo":{"DisplayVersion":"%s","IsRecommended":"1"}}]}\\n' "$CANDIDATE"
     ;;
+*api.github.com/repos/NVIDIA/*/tags*)
+    [[ "${TAGS:-0}" == 1 ]] || exit 22
+    printf '[{"name":"620.85.02"},{"name":"595.112.07"},{"name":"580.196.11"}]\n'
+    ;;
 */releases/tag/*) exit 22 ;;
 *)
     [[ "$1" == -*I* && "$1" == -*L* ]] || exit 2
@@ -75,7 +79,7 @@ printf '{"hash":"sha256-test"}\\n'
         path.write_text(f"#!{shutil.which('bash')}\nset -euo pipefail\n{body}")
         path.chmod(0o755)
 
-    def run_updater(self, *args, suite=False, unavailable="never-match", status="404"):
+    def run_updater(self, *args, suite=False, unavailable="never-match", status="404", tags=False):
         env = {
             **os.environ,
             "PATH": f"{self.bin}:{os.environ['PATH']}",
@@ -84,6 +88,7 @@ printf '{"hash":"sha256-test"}\\n'
             "CANDIDATE": CANDIDATE,
             "UNAVAILABLE": unavailable,
             "STATUS": status,
+            "TAGS": "1" if tags else "0",
         }
         env.pop("GITHUB_TOKEN", None)
         env.pop("GH_TOKEN", None)
@@ -143,6 +148,36 @@ printf '{"hash":"sha256-test"}\\n'
         updated = self.source.read_text()
         self.assertIn(f'version = "{CANDIDATE}";', updated)
         self.assertEqual(updated.count('"sha256-test"'), 4)
+
+    def test_missing_aux_tag_pins_nearest_tag(self):
+        result = self.run_updater(
+            "--version",
+            CANDIDATE,
+            unavailable=f"nvidia-settings/archive/{CANDIDATE}.tar.gz",
+            tags=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"note: nvidia-settings has no {CANDIDATE} tag", result.stderr)
+        self.assertIn("settings/archive/595.112.07.tar.gz", self.trace.read_text())
+        updated = self.source.read_text()
+        self.assertIn(f'version = "{CANDIDATE}";', updated)
+        self.assertIn('settingsVersion = "595.112.07";', updated)
+        self.assertNotIn("persistencedVersion", updated)
+
+    def test_explicit_aux_version_skips_tag_lookup(self):
+        result = self.run_updater(
+            "--version",
+            CANDIDATE,
+            "--settings-version",
+            "580.196.11",
+            unavailable=f"nvidia-settings/archive/{CANDIDATE}.tar.gz",
+            tags=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(f"nvidia-settings/archive/{CANDIDATE}.tar.gz", self.trace.read_text())
+        self.assertIn('settingsVersion = "580.196.11";', self.source.read_text())
 
     def test_incomplete_release_fails_for_explicit_requests(self):
         for args in (("--version", CANDIDATE), ("--branch", "production"), ("--force",)):
