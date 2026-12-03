@@ -80,6 +80,11 @@ concurrency numbers briefly use pink-red (xterm 204). Feedback expires after
 message. Footer layout measures plain labels before applying color, favors the
 pressed hint when space is tight, and always retains the cancellation hint.
 
+Retained error lines give the live footer a `ctrl/alt-e: view errors` shortcut
+while the digest is hidden. `v` opens Errors if it contains an error, Run if
+not; `ctrl/alt-r` always opens the live stream. The shortcut does not change the
+failure summary or the on-disk diagnostics.
+
 Color is automatic only when the destination stream is a terminal. Stdout and
 stderr are detected independently, `NO_COLOR` and `TERM=dumb` disable ANSI, and
 redirected output remains byte-for-byte plain. JSON documents, JSONL logs,

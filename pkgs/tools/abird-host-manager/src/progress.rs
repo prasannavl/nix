@@ -416,6 +416,13 @@ pub enum VerboseView {
 }
 
 impl ProgressState {
+    fn has_retained_errors(&self) -> bool {
+        self.retained_verbose
+            .iter()
+            .rev()
+            .any(|line| line.tone == Tone::Failure)
+    }
+
     /// Line count of the active view's content, bounding how far it can scroll.
     fn verbose_content_len(&self) -> usize {
         match self.verbose_view {
@@ -2380,16 +2387,19 @@ impl ProgressReporter {
         self.redraw_stream(&mut output_frame);
     }
 
-    /// Record a line seen while the verbose tail is hidden so revealing it
-    /// later still surfaces the run's errors and warnings. No output is written
-    /// and non-interactive runs are untouched, so redirected output stays
-    /// unchanged.
+    /// Retain hidden output for the errors view. Redraw on the first retained
+    /// error to advertise the shortcut, without opening the logs.
     pub fn retain_verbose_line(&self, tone: Tone, message: impl std::fmt::Display) {
         if !self.retains_verbose_history() {
             return;
         }
-        if let Ok(mut state) = self.state.lock() {
+        let first_error = self.state.lock().is_ok_and(|mut state| {
+            let first_error = tone == Tone::Failure && !state.has_retained_errors();
             record_verbose_line(&mut state, tone, message.to_string(), SystemTime::now());
+            first_error
+        });
+        if first_error {
+            self.refresh();
         }
     }
 
@@ -2538,9 +2548,8 @@ impl ProgressReporter {
         }
     }
 
-    /// Reveal verbose streaming at once, redrawing so the `Logs` header appears
-    /// on the key press instead of waiting for the first line to stream. The
-    /// active view and retained digest persist across a hide.
+    /// Reveal the logs immediately. Prefer retained errors over the live tail
+    /// so opening after a failure shows its output.
     pub fn show_verbose_output(&self) {
         let _output = self.output.lock().ok();
         let mut output_frame = ProgressFrame::new(&self.destination, self.interactive);
@@ -2548,6 +2557,11 @@ impl ProgressReporter {
             if state.verbose_active {
                 return false;
             }
+            state.verbose_view = if state.has_retained_errors() {
+                VerboseView::Errors
+            } else {
+                VerboseView::Run
+            };
             state.open_verbose();
             state.stream_redraw_at = None;
             state.verbose_scroll = 0;
@@ -2925,10 +2939,6 @@ impl ProgressReporter {
             return None;
         }
         let cancel = self.cancel_action();
-        // The `Logs` header names the active view, so the footer adds the view
-        // keys only while the section is open. Each key also has an `alt` form,
-        // because a terminal that consumes the control bytes would otherwise
-        // take the shortcut with them.
         let width = viewport.map(|(_, columns)| columns.saturating_sub(1));
         let pressed = state
             .key_feedback
@@ -2936,7 +2946,8 @@ impl ProgressReporter {
             .map(|feedback| feedback.key);
         Some(footer_hints(
             self.style,
-            state.verbose_active,
+            state.verbose_active.then_some(state.verbose_view),
+            state.has_retained_errors(),
             state.concurrency_available(),
             cancel,
             width,
@@ -3083,6 +3094,7 @@ fn dashboard_update_line_count(updates: &VecDeque<RecentUpdate>) -> usize {
 struct KeyHint<'a> {
     keys: &'static [(FeedbackKey, &'static str)],
     action: &'a str,
+    tone: Tone,
 }
 
 impl KeyHint<'_> {
@@ -3114,44 +3126,61 @@ impl KeyHint<'_> {
             .join(&style.paint(Tone::Muted, "/"));
         format!(
             "{keys}{}",
-            style.paint(Tone::Muted, format!(": {}", self.action))
+            style.paint(self.tone, format!(": {}", self.action))
         )
     }
 }
 
 fn footer_hints(
     style: TerminalStyle,
-    verbose: bool,
+    view: Option<VerboseView>,
+    has_errors: bool,
     concurrency: bool,
     cancel: &str,
     width: Option<usize>,
     pressed: Option<FeedbackKey>,
 ) -> String {
-    let mut groups = vec![vec![KeyHint {
+    let show_error_hint = has_errors && view != Some(VerboseView::Errors);
+    let mut groups = Vec::new();
+    if show_error_hint {
+        // Keep the error shortcut ahead of ordinary hints on narrow terminals.
+        groups.push(vec![KeyHint {
+            keys: &[(FeedbackKey::Errors, "ctrl/alt-e")],
+            action: "view errors",
+            tone: Tone::Failure,
+        }]);
+    }
+    groups.push(vec![KeyHint {
         keys: &[(FeedbackKey::Verbose, "v")],
         action: "verbose",
-    }]];
-    if verbose {
-        groups.push(vec![
-            KeyHint {
-                keys: &[(FeedbackKey::Run, "ctrl/alt-r")],
-                action: "run",
-            },
-            KeyHint {
+        tone: Tone::Muted,
+    }]);
+    if view.is_some() {
+        let mut views = vec![KeyHint {
+            keys: &[(FeedbackKey::Run, "ctrl/alt-r")],
+            action: "run",
+            tone: Tone::Muted,
+        }];
+        if !show_error_hint {
+            views.push(KeyHint {
                 keys: &[(FeedbackKey::Errors, "ctrl/alt-e")],
                 action: "errors",
-            },
-        ]);
+                tone: Tone::Muted,
+            });
+        }
+        groups.push(views);
     }
     if concurrency {
         groups.push(vec![KeyHint {
             keys: &[(FeedbackKey::Increase, "+"), (FeedbackKey::Decrease, "-")],
             action: "concurrency",
+            tone: Tone::Muted,
         }]);
     }
     groups.push(vec![KeyHint {
         keys: &[(FeedbackKey::Cancel, "ctrl-c")],
         action: cancel,
+        tone: Tone::Muted,
     }]);
     loop {
         let hints = groups.iter().flatten().collect::<Vec<_>>();
@@ -4444,17 +4473,34 @@ mod tests {
             (FeedbackKey::Errors, "ctrl/alt-e"),
             (FeedbackKey::Cancel, "ctrl-c"),
         ] {
-            let text = footer_hints(color, true, true, "cancel", Some(180), Some(key));
+            let text = footer_hints(
+                color,
+                Some(VerboseView::Run),
+                false,
+                true,
+                "cancel",
+                Some(180),
+                Some(key),
+            );
             assert_eq!(text.matches("\x1b[38;5;204m").count(), 1);
             assert!(text.contains(&color.paint(Tone::InputFeedback, label)));
             assert_eq!(
                 strip_ansi(&text),
-                footer_hints(plain, true, true, "cancel", Some(180), Some(key))
+                footer_hints(
+                    plain,
+                    Some(VerboseView::Run),
+                    false,
+                    true,
+                    "cancel",
+                    Some(180),
+                    Some(key)
+                )
             );
         }
         let narrow = footer_hints(
             color,
-            true,
+            Some(VerboseView::Run),
+            false,
             true,
             "cancel",
             Some(60),
@@ -4881,6 +4927,32 @@ mod tests {
     }
 
     #[test]
+    fn toggling_logs_prefers_retained_errors_but_run_remains_available() {
+        let reporter = interactive_reporter();
+        reporter.retain_verbose_line(Tone::LogWarning, "warning while hidden");
+        reporter.toggle_verbose_output();
+        assert!(region_lines(&reporter, (24, 100))[0].starts_with("● Logs · run"));
+
+        reporter.toggle_verbose_output();
+        reporter.retain_verbose_line(Tone::Failure, "error while hidden");
+        reporter.toggle_verbose_output();
+        let lines = region_lines(&reporter, (24, 100));
+        assert!(lines[0].starts_with("● Logs · errors"));
+        assert!(lines.iter().any(|line| line == "error while hidden"));
+
+        reporter.set_verbose_view(VerboseView::Run);
+        assert!(region_lines(&reporter, (24, 100))[0].starts_with("● Logs · run"));
+        reporter.toggle_verbose_output();
+        reporter.toggle_verbose_output();
+        assert!(region_lines(&reporter, (24, 100))[0].starts_with("● Logs · errors"));
+
+        reporter.toggle_verbose_output();
+        reporter.reset_verbose_history();
+        reporter.toggle_verbose_output();
+        assert!(region_lines(&reporter, (24, 100))[0].starts_with("● Logs · run"));
+    }
+
+    #[test]
     fn overflow_row_names_hidden_lines_and_scroll_keys() {
         let reporter = interactive_reporter();
         reporter.set_verbose_view(VerboseView::Run);
@@ -5071,20 +5143,66 @@ mod tests {
     #[test]
     fn the_footer_drops_hints_before_cutting_the_interrupt_label() {
         let plain = TerminalStyle::from_capabilities(false, false);
-        let wide = footer_hints(plain, true, false, "confirm cancel", Some(120), None);
+        let wide = footer_hints(
+            plain,
+            Some(VerboseView::Run),
+            false,
+            false,
+            "confirm cancel",
+            Some(120),
+            None,
+        );
         assert!(wide.contains("ctrl/alt-e: errors"), "{wide}");
         assert!(wide.ends_with("ctrl-c: confirm cancel"), "{wide}");
 
         // The view pair drops as a unit, and the interrupt label, which escalates
         // as the cancel is armed, survives intact instead of being cut mid-word.
         assert_eq!(
-            footer_hints(plain, true, false, "confirm cancel", Some(60), None),
+            footer_hints(
+                plain,
+                Some(VerboseView::Run),
+                false,
+                false,
+                "confirm cancel",
+                Some(60),
+                None
+            ),
             "keys: v: verbose · ctrl-c: confirm cancel"
         );
         assert_eq!(
-            footer_hints(plain, true, false, "confirm cancel", Some(20), None),
+            footer_hints(
+                plain,
+                Some(VerboseView::Run),
+                false,
+                false,
+                "confirm cancel",
+                Some(20),
+                None
+            ),
             "keys: ctrl-c: confirm cancel"
         );
+    }
+
+    #[test]
+    fn footer_advertises_retained_errors_unless_already_in_errors_view() {
+        let plain = TerminalStyle::from_capabilities(false, false);
+        let render = |view, has_errors, width| {
+            footer_hints(plain, view, has_errors, true, "cancel", width, None)
+        };
+        assert!(!render(None, false, None).contains("ctrl/alt-e"));
+        for view in [None, Some(VerboseView::Run)] {
+            let wide = render(view, true, Some(120));
+            assert!(wide.contains("ctrl/alt-e: view errors"), "{wide}");
+            assert_eq!(wide.matches("ctrl/alt-e").count(), 1, "{wide}");
+            assert_eq!(
+                render(view, true, Some(48)),
+                "keys: ctrl/alt-e: view errors · ctrl-c: cancel"
+            );
+            assert_eq!(render(view, true, Some(20)), "keys: ctrl-c: cancel");
+        }
+        let errors = render(Some(VerboseView::Errors), true, None);
+        assert!(errors.contains("ctrl/alt-r: run"), "{errors}");
+        assert!(!errors.contains("view errors"), "{errors}");
     }
 
     #[test]
@@ -6846,15 +6964,36 @@ mod tests {
         );
         reporter.phase_admission(3, 2, true, Some("draining"));
         assert_eq!(host_frame(&reporter).matches("draining").count(), 1);
-        assert!(!footer_hints(reporter.style, false, false, "cancel", None, None).contains("+/-"));
         assert!(
-            footer_hints(reporter.style, false, true, "cancel", None, None)
+            !footer_hints(reporter.style, None, false, false, "cancel", None, None).contains("+/-")
+        );
+        assert!(
+            footer_hints(reporter.style, None, false, true, "cancel", None, None)
                 .contains("+/-: concurrency")
         );
-        assert!(!footer_hints(reporter.style, true, true, "cancel", None, None).contains("t: "));
         assert!(
-            footer_hints(reporter.style, true, true, "force exit", Some(30), None)
-                .ends_with("ctrl-c: force exit")
+            !footer_hints(
+                reporter.style,
+                Some(VerboseView::Run),
+                false,
+                true,
+                "cancel",
+                None,
+                None
+            )
+            .contains("t: ")
+        );
+        assert!(
+            footer_hints(
+                reporter.style,
+                Some(VerboseView::Run),
+                false,
+                true,
+                "force exit",
+                Some(30),
+                None
+            )
+            .ends_with("ctrl-c: force exit")
         );
     }
 
