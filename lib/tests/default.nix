@@ -288,7 +288,15 @@ in
     lib-nix-builder-containment-vm = import ../../ab/services/abird-host-agent/tests/nix-builder-containment-vm.nix {inherit pkgs;};
     lib-nix-builder-launch-gate-vm = import ../../ab/services/abird-host-agent/tests/nix-builder-launch-gate-vm.nix {inherit pkgs;};
     lib-build-executor-control = import ../../ab/services/abird-host-agent/tests/build-executor-control.nix {inherit pkgs;};
-    lib-build-agent-workflow-vm = import ../../ab/services/abird-host-agent/tests/build-agent-workflow-vm.nix {inherit pkgs;};
+    lib-build-agent-workflow-vm = import ../../ab/services/abird-host-agent/tests/build-agent-workflow-vm.nix {pkgs = pkgs;};
+    lib-build-agent-workflow-remote-vm = import ../../ab/services/abird-host-agent/tests/build-agent-workflow-vm.nix {
+      pkgs = pkgs;
+      scenario = "remote";
+    };
+    lib-build-agent-workflow-deploy-cancel-vm = import ../../ab/services/abird-host-agent/tests/build-agent-workflow-vm.nix {
+      pkgs = pkgs;
+      scenario = "deploy-cancel";
+    };
     lib-opendesign-managed-byok-provider = (import ../../pkgs/ext/opendesign/tests {inherit pkgs;}).managed-byok-provider;
     lib-cloudflare-validation = import ../../tf/tests {inherit pkgs;};
     lib-podman-compose-quadlet-provider-transition = podmanComposeTests.quadlet-provider-transition;

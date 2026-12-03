@@ -75,6 +75,19 @@ Do not create an identity directory when its contents can be generic.
   helpers without rerunning the generic test class in each identity suite.
 - Check names identify ownership (`abird-...`, `pvl-...`) when assertions are
   repository-specific; shared checks retain their generic area names.
+- Reuse a guest for independent assertions that need the same runtime, with
+  separate state where needed (e.g. a separate user for raw Quadlet discovery).
+  If a fault matrix needs fresh guest state, cap live guests instead of dropping
+  scenarios or resetting live state between them.
+- Give long independent scenarios separate check derivations. Keep each required
+  predecessor in that scenario (e.g. a successful deploy before rollback), and
+  distinguish early command exit from a phase timeout.
+- Derive isolated VM store images from explicit guest closures, not from the
+  test script. Share only the read-only image; keep guest stores writable and
+  separate. Assert that a copy-back result is absent before the transfer.
+- Bound initial guest readiness before shell commands and probe the service
+  through the protocol under test. A per-check guest cap does not reserve host
+  capacity: run VM-heavy checks in a bounded lane, separate from cold builds.
 - No cross-checkout path, second repository input or credentials are required by
   a shared test. Cross-repository byte comparison is an external validation
   gate, not a runtime dependency of either test suite.

@@ -156,14 +156,15 @@ remains unavailable.
 
 Run from the candidate root only after source inclusion and build authorization;
 these are required checks, **not claims that this documentation ran them**.
-[Registration](../../../../../lib/tests/default.nix) contains the four Linux
-checks:
+[Registration](../../../../../lib/tests/default.nix) contains the Linux checks:
 
 ```sh
 nix build --no-link .#checks.x86_64-linux.lib-build-executor-control
 nix build --no-link .#checks.x86_64-linux.lib-nix-builder-containment-vm
 nix build --no-link .#checks.x86_64-linux.lib-nix-builder-launch-gate-vm
 nix build --no-link .#checks.x86_64-linux.lib-build-agent-workflow-vm
+nix build --no-link .#checks.x86_64-linux.lib-build-agent-workflow-remote-vm
+nix build --no-link .#checks.x86_64-linux.lib-build-agent-workflow-deploy-cancel-vm
 ```
 
 - Control: defaults, generated callers, invalid bindings and installed CLI
@@ -171,11 +172,22 @@ nix build --no-link .#checks.x86_64-linux.lib-build-agent-workflow-vm
 - Containment/launch gate: real daemon ancestry, ingress fencing, supervisor
   loss, GC and cleanup boundaries; fault injectors alone do not qualify full
   Build.
-- Complete workflow: local/remote capture and signed handoff, thin CI,
-  reconnect, cancellation, retirement, OOM recovery, trust failure/abandonment
-  and retained deployment/rollback. It also executes the privileged production
+- Local workflow: thin CI, signed handoff, reconnect, build cancellation,
+  retirement, OOM recovery, dry Deploy and failed deployment rollback.
+- Remote workflow: capture and signed copy-back, reconnect, trust recovery and
+  abandonment. After reconnect/cancel, drive the installed capture reaper if
+  needed instead of waiting for its timer. Runs the privileged production
   namespace probe **inside the disposable VM**; a skipped host-side test is not
   equivalent.
+- Deploy cancellation: require a cold signed copy-back on the caller for the
+  successful remote predecessor, then cancel while the next activation is
+  blocked and verify rollback directly on the target.
+- The workflow checks share closure-keyed EROFS images for the builder and
+  operator, with separate writable overlays and Nix databases. Pack and register
+  only reachable references; a Nix export graph can also include realized
+  toolchains and debug outputs of transitive input derivations. Build/cache the
+  images before running the VM lane. Never seed candidate outputs on the
+  operator. The remote Build check does not boot the target.
 
 Also run the package libraries/integration tests and Bash frontend regressions:
 
