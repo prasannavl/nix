@@ -28,7 +28,6 @@ in
     quadlet-conversion = import ./quadlet-conversion.nix {pkgs = pkgs;};
   }
   // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-    quadlet-generator-lifecycle = pkgs.testers.runNixOSTest ./quadlet-generator-lifecycle.nix;
     quadlet-provider-transition = pkgs.testers.runNixOSTest ./quadlet-provider-transition.nix;
     systemd-user-lifecycle = pkgs.testers.runNixOSTest ./systemd-user-lifecycle.nix;
   }

@@ -1,5 +1,6 @@
-{pkgs, ...}: let
-  uid = 1234;
+{pkgs}: let
+  uid = 1235;
+  user = "quadlet-fixture";
   fixture = pkgs.writeText "test-native.container" ''
     [Unit]
     Description=private Quadlet transition fixture
@@ -14,36 +15,28 @@
     Restart=no
   '';
 in {
-  name = "podman-compose-quadlet-generator-lifecycle";
-
-  nodes.machine = {...}: {
-    system.stateVersion = "26.05";
-    virtualisation.podman.enable = true;
+  module = {
     environment.etc."containers/systemd/users/${toString uid}/test-native.container".source = fixture;
-    users = {
-      manageLingering = true;
-      users.tester = {
-        isNormalUser = true;
-        uid = uid;
-        linger = true;
-      };
+    users.users.${user} = {
+      isNormalUser = true;
+      uid = uid;
+      linger = true;
     };
   };
 
   testScript = ''
-    machine.start()
     machine.wait_for_unit("user@${toString uid}.service")
 
-    ctl = "systemctl --user -M tester@"
+    ctl = "systemctl --user -M ${user}@"
     unit = "test-native.service"
     unit_dir = "/etc/containers/systemd/users/${toString uid}"
 
     with subtest("declarative private Quadlet has no install membership"):
         machine.succeed("test -x /run/current-system/sw/lib/systemd/user-generators/podman-user-generator")
         machine.succeed("test -x /etc/systemd/user-generators/podman-user-generator")
-        machine.succeed(f"{ctl} show-environment | grep -F 'HOME=/home/tester'")
+        machine.succeed(f"{ctl} show-environment | grep -F 'HOME=/home/${user}'")
         dry_run = machine.succeed(
-            "su tester -s /bin/sh -c 'HOME=/home/tester XDG_RUNTIME_DIR=/run/user/${toString uid} "
+            "su ${user} -s /bin/sh -c 'HOME=/home/${user} XDG_RUNTIME_DIR=/run/user/${toString uid} "
             "/run/current-system/sw/lib/systemd/user-generators/podman-user-generator --user --dryrun --no-kmsg-log'"
         )
         assert "test-native.service" in dry_run

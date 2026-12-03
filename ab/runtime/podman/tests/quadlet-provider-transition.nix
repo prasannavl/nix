@@ -1,5 +1,6 @@
 {pkgs, ...}: let
   uid = 1234;
+  generatorLifecycle = import ./quadlet-generator-lifecycle.nix {pkgs = pkgs;};
   imageRef = "localhost/podman-provider-transition:1";
   imageTar = pkgs.dockerTools.buildLayeredImage {
     name = "localhost/podman-provider-transition";
@@ -30,10 +31,12 @@ in {
   name = "podman-compose-quadlet-provider-transition";
 
   nodes.machine = {lib, ...}: {
-    imports = [(import ../nixos.nix {})];
+    imports = [(import ../nixos.nix {}) generatorLifecycle.module];
 
     system.stateVersion = "26.05";
     networking.hostName = "podman-provider-transition";
+    # The rootless Quadlet graph waits for the system-level target.
+    systemd.targets.network-online.wantedBy = ["multi-user.target"];
     virtualisation.podman.enable = true;
     environment.systemPackages = [pkgs.jq];
 
@@ -383,5 +386,8 @@ in {
         wait_active(root, provider, provider_ready, consumer, consumer_ready)
         assert container_id(consumer_container) != quadlet_consumer_id
         machine.fail("test -e /run/user/${toString uid}/podman-compose/runtime-dirty")
+
+    # Run last: a later switch would restore the declarative Quadlet.
+    ${generatorLifecycle.testScript}
   '';
 }
