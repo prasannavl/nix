@@ -7,12 +7,16 @@
   tlsCertificate = pkgs.runCommand "swap-auto-headscale-certificate" {nativeBuildInputs = [pkgs.openssl];} ''
     mkdir "$out"
     openssl req \
-      -x509 -newkey rsa:2048 -sha256 -days 1 -nodes \
+      -x509 -newkey rsa:2048 -sha256 -nodes \
+      -not_before 20200101000000Z -not_after 21200101000000Z \
       -out "$out/cert.pem" -keyout "$out/key.pem" \
       -subj /CN=headscale -addext subjectAltName=DNS:headscale
   '';
   remoteAccess = {
-    services.tailscale.enable = true;
+    services.tailscale = {
+      enable = true;
+      disableUpstreamLogging = true;
+    };
     services.openssh = {
       enable = true;
       settings = {
@@ -103,6 +107,7 @@
 in
   pkgs.testers.runNixOSTest {
     name = "swap-auto-remote-recovery";
+    globalTimeout = 600;
 
     nodes = {
       headscale = {
@@ -147,6 +152,7 @@ in
 
       peer = {
         imports = [remoteAccess];
+        environment.systemPackages = [pkgs.curl];
       };
 
       prepare_failure = mkFailureNode {failure = "preparation";};
@@ -168,68 +174,95 @@ in
 
     testScript = ''
       import shlex
+      import signal
 
-      start_all()
-      headscale.wait_for_unit("headscale.service")
-      headscale.wait_for_open_port(443)
+      def wait_for_backdoor(machine):
+          def timed_out(_signum, _frame):
+              raise TimeoutError(f"{machine.name}: test shell did not connect")
+
+          # wait_for_unit's timeout cannot bound the initial shell connection.
+          with subtest(f"{machine.name}: boot to test shell"):
+              previous = signal.signal(signal.SIGALRM, timed_out)
+              signal.alarm(90)
+              try:
+                  machine.connect()
+              finally:
+                  signal.alarm(0)
+                  signal.signal(signal.SIGALRM, previous)
+
+      headscale.start()
+      peer.start()
+      wait_for_backdoor(headscale)
+      wait_for_backdoor(peer)
+      headscale.wait_for_unit("headscale.service", timeout=30)
+      with subtest("Headscale reachable over trusted HTTPS"):
+          peer.wait_until_succeeds("curl --fail --silent --show-error --max-time 3 https://headscale/health", timeout=30)
       headscale.succeed("headscale users create test")
       auth_key = headscale.succeed("headscale preauthkeys -u 1 create --reusable").strip()
-      up_command = f"tailscale up --login-server https://headscale --auth-key {shlex.quote(auth_key)}"
+      up_command = f"tailscale up --timeout=60s --login-server https://headscale --auth-key {shlex.quote(auth_key)}"
 
-      live_failure_machines = [prepare_failure, create_failure, activate_failure]
-      boot_failure_machines = [prepare_boot_failure, create_boot_failure, activate_boot_failure]
-      failure_machines = live_failure_machines + boot_failure_machines
+      def join_tailnet(machine):
+          machine.wait_for_unit("tailscaled.service", timeout=30)
+          machine.succeed(up_command, timeout=75)
+          machine.wait_until_succeeds("test -n \"$(tailscale ip -4)\"", timeout=30)
 
-      for machine in failure_machines:
-          machine.wait_for_unit("multi-user.target")
-          machine.succeed("systemctl start setup-swap-test-device.service")
-          machine.succeed("systemctl is-active setup-swap-test-device.service")
-
-      for machine in [peer] + failure_machines:
-          machine.wait_for_unit("tailscaled.service")
-          machine.succeed(up_command)
-          machine.wait_until_succeeds("test -n \"$(tailscale ip -4)\"")
-
+      join_tailnet(peer)
       peer.succeed("install --directory --mode 0700 /root/.ssh")
       peer.succeed("install --mode 0600 ${snakeOilPrivateKey} /root/.ssh/swap-auto-test")
 
       def assert_remote_access(machine):
           tailnet_ip = machine.succeed("tailscale ip -4").strip()
-          peer.wait_until_succeeds(f"tailscale ping {shlex.quote(tailnet_ip)}")
-          peer.succeed(
-              "ssh -i /root/.ssh/swap-auto-test -o ConnectTimeout=2 "
-              "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
-              f"root@{shlex.quote(tailnet_ip)} true"
-          )
+          with subtest(f"{machine.name}: SSH over tailnet"):
+              peer.wait_until_succeeds(
+                  "timeout 5 ssh -i /root/.ssh/swap-auto-test -o BatchMode=yes -o ConnectTimeout=2 "
+                  "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
+                  f"root@{shlex.quote(tailnet_ip)} true",
+                  timeout=60,
+              )
 
       def assert_failure_survival(machine):
-          machine.succeed("systemctl is-active multi-user.target sshd.service tailscaled.service")
+          machine.succeed("systemctl is-active multi-user.target && systemctl is-active sshd.service && systemctl is-active tailscaled.service")
           machine.succeed("test -z \"$(swapon --show=NAME --noheadings)\"")
           assert_remote_access(machine)
 
-      for machine in live_failure_machines:
-          assert_remote_access(machine)
-          machine.fail("/run/current-system/specialisation/failing/bin/switch-to-configuration test")
-          assert_failure_survival(machine)
-
-      for machine in boot_failure_machines:
-          assert_failure_survival(machine)
-
-      for machine in [prepare_failure, prepare_boot_failure]:
+      def assert_preparation_failure(machine):
           machine.succeed("systemctl is-failed prepare-btrfs-swap-subvolume-swap.service")
           machine.succeed("systemctl show --property=ActiveState --value swap.mount | grep --fixed-strings --line-regexp inactive")
           machine.succeed("! mountpoint --quiet /swap")
 
-      for machine in [create_failure, create_boot_failure]:
+      def assert_creation_failure(machine):
           machine.succeed("systemctl show --property=Result --value prepare-btrfs-swap-subvolume-swap.service | grep --fixed-strings success")
           machine.succeed("systemctl is-active swap.mount")
           machine.succeed("systemctl is-failed mkswap-swap-swap0.service")
           machine.succeed("! systemctl is-active swap-swap0.swap")
 
-      for machine in [activate_failure, activate_boot_failure]:
+      def assert_activation_failure(machine):
           machine.succeed("systemctl show --property=Result --value prepare-btrfs-swap-subvolume-swap.service | grep --fixed-strings success")
           machine.succeed("systemctl is-active swap.mount")
           machine.succeed("systemctl show --property=Result --value mkswap-swap-swap0.service | grep --fixed-strings success")
           machine.succeed("systemctl is-failed swap-swap0.swap")
+
+      # Keep the control plane and peer up, but run only one failure pair at a time.
+      for live, boot, assert_failure in [
+          (prepare_failure, prepare_boot_failure, assert_preparation_failure),
+          (create_failure, create_boot_failure, assert_creation_failure),
+          (activate_failure, activate_boot_failure, assert_activation_failure),
+      ]:
+          live.start()
+          boot.start()
+          for machine in [live, boot]:
+              wait_for_backdoor(machine)
+              machine.wait_for_unit("multi-user.target", timeout=45)
+              machine.succeed("systemctl start setup-swap-test-device.service", timeout=60)
+              machine.succeed("systemctl is-active setup-swap-test-device.service")
+              join_tailnet(machine)
+
+          assert_remote_access(live)
+          status, output = live.execute("timeout 120 /run/current-system/specialisation/failing/bin/switch-to-configuration test", timeout=130)
+          assert status == 4, f"expected failed units from activation, got {status}: {output}"
+          for machine in [live, boot]:
+              assert_failure_survival(machine)
+              assert_failure(machine)
+              machine.shutdown()
     '';
   }
