@@ -22,6 +22,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::fleet::build::acquisition_source;
 use crate::fleet::build_backend::agent::control::transport::Transport;
 use crate::fleet::build_backend::agent::run::{Child, Manifest, Run, controller};
 use crate::fleet::cli::{Action, Invocation, JobCount};
@@ -1192,36 +1193,6 @@ pub fn consume(
         handed.insert(attempt.clone(), hosts);
     }
     Ok(handed)
-}
-
-/// The deployment's existing signed cache endpoint: explicit original option,
-/// else the evaluated inventory's `nix` registry or build cache. Never the
-/// builder's store socket and never a newly supplied reconnect option.
-pub(crate) fn acquisition_source(
-    options: Option<&crate::fleet::cli::Options>,
-    inventory: Option<&crate::fleet::inventory::Inventory>,
-) -> Result<String> {
-    let url = options
-        .and_then(|options| options.build_cache_url.clone())
-        .or_else(|| {
-            inventory.and_then(|inventory| {
-                inventory
-                    .config
-                    .registries
-                    .get("nix")
-                    .map(|registry| registry.url.clone())
-                    .or_else(|| {
-                        inventory
-                            .config
-                            .build_cache
-                            .as_ref()
-                            .map(|cache| cache.url.clone())
-                    })
-            })
-        })
-        .context("no signed acquisition source; configure the deployment build cache")?;
-    super::acquisition::signed_source(&url)?;
-    Ok(url)
 }
 
 pub struct Controller {

@@ -1172,6 +1172,21 @@ esac
 
 #[test]
 fn remote_build_holds_gc_lease_and_returns_verified_closure_to_local_store() {
+    const SSH: &str = "copy --from ssh-ng://root@10.10.30.80 /nix/store/bbbbbbbb-system";
+    const CACHE: &str =
+        "copy --option require-sigs true --from http://builder:5000 /nix/store/bbbbbbbb-system";
+    const VERIFY: &str = "--offline --quiet store verify --no-contents --no-trust --recursive /nix/store/bbbbbbbb-system";
+    for (case, success, expected) in [
+        ("ssh-success", true, &[SSH, VERIFY][..]),
+        ("signature", true, &[SSH, CACHE, VERIFY][..]),
+        ("cache-failure", false, &[SSH, CACHE][..]),
+        ("ssh-failure", false, &[SSH][..]),
+    ] {
+        remote_build_copyback_case(case, success, expected);
+    }
+}
+
+fn remote_build_copyback_case(case: &str, success: bool, expected: &[&str]) {
     let temporary = tempdir();
     let repository = temporary.path().join("repository");
     let tools = temporary.path().join("tools");
@@ -1203,11 +1218,20 @@ printf 'argv=%s env=%s\n' "$*" "${NIX_SSHOPTS:-}" >> "$NATIVE_FLEET_NIX_LOG"
 case "$*" in
   *'.#nixbot.deployDependencies'*) printf '{}\n' ;;
   *'--file '*'hosts.nix'*)
-    printf '%s\n' '{"hosts":{"app":{},"edge":{"target":"z.gap3.ai","proxyCommand":"cloudflared access ssh --hostname %h"},"builder":{"target":"10.10.30.80","proxyJump":"edge"}},"config":{}}'
+    printf '%s\n' '{"hosts":{"app":{},"edge":{"target":"z.gap3.ai","proxyCommand":"cloudflared access ssh --hostname %h"},"builder":{"target":"10.10.30.80","proxyJump":"edge"}},"config":{"controller":"builder","transferBroker":"builder","builders":["builder"],"registries":{"nix":{"host":"builder","url":"http://builder:5000"}}}}'
     ;;
   *'.#nixbot.plans --apply builtins.attrNames') printf '%s\n' '["app"]' ;;
   *'.#nixbot.plans.app.drvPath') printf '%s\n' '/nix/store/aaaaaaaa-system.drv' ;;
-  copy*|*'store verify'*) ;;
+  'copy --from ssh-ng://'* )
+    case "$COPYBACK_CASE" in
+      ssh-success) ;;
+      # Reject a dependency, not the root that the cache must supply.
+      signature|cache-failure) echo "error: cannot add path '/nix/store/cccccccc-dep' because it lacks a signature by a trusted key" >&2; exit 1 ;;
+      ssh-failure) echo 'error: SSH connection refused' >&2; exit 1 ;;
+    esac ;;
+  'copy --option require-sigs true --from http://builder:5000 '*)
+    [ "$COPYBACK_CASE" != cache-failure ] || { echo 'error: cache unavailable' >&2; exit 1; } ;;
+  'copy --to '*|*'store verify'*) ;;
   *) echo "unexpected nix argv: $*" >&2; exit 91 ;;
 esac
 "#,
@@ -1274,6 +1298,7 @@ esac
         .env("NATIVE_FLEET_SSH_LOG", &ssh_log)
         .env("NATIVE_FLEET_SSH_COUNT", &ssh_count)
         .env("NATIVE_FLEET_KEYSCAN_LOG", &keyscan_log)
+        .env("COPYBACK_CASE", case)
         .env("NIXBOT_SSH_CONNECT_TIMEOUT_SECS", "42")
         .env("NIXBOT_SSH_SERVER_ALIVE_INTERVAL_SECS", "9")
         .env("NIXBOT_SSH_SERVER_ALIVE_COUNT_MAX", "2")
@@ -1288,19 +1313,31 @@ esac
         )
         .output()
         .unwrap();
-    assert!(
+    assert_eq!(
         output.status.success(),
-        "{}",
+        success,
+        "{case}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(fs::read_to_string(&ssh_count).unwrap().trim(), "2");
+    // One lease holder and one realization, even when the copy is rejected.
+    assert_eq!(
+        fs::read_to_string(&ssh_count).unwrap().trim(),
+        "2",
+        "{case}"
+    );
     assert!(
         !keyscan_log.exists(),
         "a routed deploy must not launch ssh-keyscan"
     );
     let nix_commands = fs::read_to_string(&nix_log).unwrap();
     assert!(nix_commands.contains("copy --to ssh-ng://root@10.10.30.80"));
-    assert!(nix_commands.contains("copy --from ssh-ng://root@10.10.30.80"));
+    let copyback: Vec<_> = nix_commands
+        .lines()
+        .filter_map(|line| line.strip_prefix("argv=")?.split_once(" env="))
+        .map(|(argv, _)| argv)
+        .filter(|argv| argv.contains(" --from ") || argv.contains("store verify"))
+        .collect();
+    assert_eq!(copyback, expected, "{case}: {nix_commands}");
     assert!(nix_commands.contains("ConnectTimeout=42"));
     assert!(nix_commands.contains("ServerAliveInterval=9"));
     assert!(nix_commands.contains("ServerAliveCountMax=2"));

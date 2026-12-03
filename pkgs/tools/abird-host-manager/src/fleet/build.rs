@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use sha2::{Digest, Sha256};
 
 #[path = "build_query.rs"]
@@ -673,6 +673,42 @@ impl CacheSource {
             trusted_public_keys: trusted_public_keys.into_iter().map(Into::into).collect(),
         })
     }
+}
+
+/// Exact signed source: the deployment's existing cache endpoint. Rejects
+/// inline options/credentials; trust comes only from local Nix configuration.
+pub fn signed_source(url: &str) -> Result<&str> {
+    ensure!(
+        !url.is_empty()
+            && url.len() <= 2048
+            // `?trusted=` etc. would change store trust; userinfo carries secrets.
+            && !url.contains(['@', '#', '?'])
+            && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+            && ["https://", "http://", "s3://"]
+                .iter()
+                .any(|scheme| url.starts_with(scheme)),
+        "unsupported signed acquisition source"
+    );
+    Ok(url)
+}
+
+/// Prefer the explicit cache, then the inventory's nix registry or build cache.
+pub(crate) fn acquisition_source(
+    options: Option<&super::cli::Options>,
+    inventory: Option<&super::inventory::Inventory>,
+) -> Result<String> {
+    let url = options
+        .and_then(|o| o.build_cache_url.as_deref())
+        .or_else(|| {
+            let config = &inventory?.config;
+            config
+                .registries
+                .get("nix")
+                .or(config.build_cache.as_ref())
+                .map(|cache| cache.url.as_str())
+        })
+        .context("no signed acquisition source; configure the build cache")?;
+    Ok(signed_source(url)?.to_owned())
 }
 
 /// Bound connection setup and download attempts, not total copy time. Only

@@ -20,6 +20,8 @@ use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::Serialize;
 
+pub use crate::fleet::build::signed_source;
+
 use super::controller::Controller;
 
 /// Consumer retains in the builder's own (shared) native store.
@@ -35,23 +37,6 @@ struct Binding<'a> {
     store_id: &'a str,
     roots: &'a Path,
     tree: bool,
-}
-
-/// Exact signed source: the deployment's existing cache endpoint. Rejects
-/// inline options/credentials; trust comes only from local Nix configuration.
-pub fn signed_source(url: &str) -> Result<&str> {
-    ensure!(
-        !url.is_empty()
-            && url.len() <= 2048
-            // `?trusted=` etc. would change store trust; userinfo carries secrets.
-            && !url.contains(['@', '#', '?'])
-            && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-            && ["https://", "http://", "s3://"]
-                .iter()
-                .any(|scheme| url.starts_with(scheme)),
-        "unsupported signed acquisition source"
-    );
-    Ok(url)
 }
 
 pub fn binding_digest(source: &str, nix: &Path, roots: &Path, tree: bool) -> Result<String> {

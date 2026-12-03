@@ -20,6 +20,7 @@ pub enum BuildStep {
     Build,
     Realize { builder: String },
     ClosureCopy,
+    SignedClosureCopy,
     ClosureVerify,
 }
 
@@ -37,6 +38,10 @@ impl StepSpecSource for BuildStep {
             BuildStep::ClosureCopy => StepSpec::stage(
                 format!("remote-build-copy-closure-local-{host}"),
                 "closure copy",
+            ),
+            BuildStep::SignedClosureCopy => StepSpec::stage(
+                format!("remote-build-copy-closure-cache-{host}"),
+                "signed cache copy",
             ),
             BuildStep::ClosureVerify => StepSpec::stage(
                 format!("remote-build-verify-local-closure-{host}"),

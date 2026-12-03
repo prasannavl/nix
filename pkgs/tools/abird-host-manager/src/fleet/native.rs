@@ -1411,18 +1411,56 @@ impl<'a> NativeFleetEffects<'a> {
                 &nix_target,
             )?;
             let scope: Arc<dyn TaskScope> = self.progress.host_scope(host);
-            run_step(&scope, BuildStep::ClosureCopy, |task| {
-                let output = self.host_runtime.execute_local_command_with_env(
-                    &pull,
-                    &environment,
-                    EffectKind::Build,
-                    task,
-                )?;
-                if !output.succeeded() {
+            let copied = run_step_with(
+                &scope,
+                BuildStep::ClosureCopy,
+                |task| {
+                    self.host_runtime.execute_local_command_with_env(
+                        &pull,
+                        &environment,
+                        EffectKind::Build,
+                        task,
+                    )
+                },
+                process_outcome,
+            )?;
+            if !copied.succeeded() {
+                super::signal::check_interrupted()?;
+                if !copy_rejected_unsigned_path(&copied) {
                     bail!("copy remote build closure to local store failed for {host}");
                 }
-                Ok(())
-            })?;
+                // A builder may have imported an unsigned dependency. Its cache
+                // can serve a signed NAR without rebuilding or trusting SSH bytes.
+                let source = super::build::acquisition_source(
+                    Some(&self.invocation.options),
+                    Some(self.inventory),
+                )
+                .with_context(|| format!("SSH copy-back for {host} lacks a trusted signature"))?;
+                let copy = CommandSpec::new(
+                    self.nix_program.to_string_lossy(),
+                    [
+                        "copy",
+                        "--option",
+                        "require-sigs",
+                        "true",
+                        "--from",
+                        &source,
+                        closure.as_str(),
+                    ]
+                    .map(str::to_owned),
+                );
+                run_step(&scope, BuildStep::SignedClosureCopy, |task| {
+                    let output =
+                        self.host_runtime
+                            .execute_local_command(&copy, EffectKind::Build, task)?;
+                    if !output.succeeded() {
+                        bail!(
+                            "SSH copy-back for {host} lacks a trusted signature; signed cache copy also failed"
+                        );
+                    }
+                    Ok(())
+                })?;
+            }
             let verification =
                 closure_verification_command(&self.nix_program.to_string_lossy(), &closure);
             run_step(&scope, BuildStep::ClosureVerify, |task| {
@@ -3830,6 +3868,16 @@ fn automatic_relay_owner<'a>(
             .is_none_or(|h| h == &registry.host)
         && (registry.url.starts_with("http://") || registry.url.starts_with("https://")))
     .then_some(registry.host.as_str())
+}
+
+fn copy_rejected_unsigned_path(output: &ProcessOutput) -> bool {
+    output.status == ProcessStatus::Code(1)
+        && output.stderr.lines().any(|line| {
+            line.trim()
+                .strip_prefix("error: cannot add path '")
+                .and_then(|s| s.strip_suffix("' because it lacks a signature by a trusted key"))
+                .is_some_and(|path| NixStorePath::closure_output(path).is_ok())
+        })
 }
 
 fn relay_step(target: &HostExecutionTarget) -> TransferStep {

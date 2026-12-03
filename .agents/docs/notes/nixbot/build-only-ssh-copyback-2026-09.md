@@ -37,4 +37,5 @@ build-only copy-back:
 
 The Bash implementation and this regression are maintained in both the Abird and
 Pvl repositories. The native Rust fleet implementation already owns the same
-direct-builder copy-back boundary.
+direct-builder copy-back boundary. For native recovery when the SSH store lacks
+signatures, see [the December incident](pvl-x2-unsigned-copyback-2026-12.md).

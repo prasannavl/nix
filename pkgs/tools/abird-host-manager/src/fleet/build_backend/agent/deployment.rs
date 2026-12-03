@@ -48,7 +48,7 @@ pub fn deploy(parent: &Controller, attempt: &str, nix: &Path, lock: &ActionLock)
         serde_json::to_string(&selection)? == serde_json::to_string(&restored.selection)?,
         "deployment selection differs from retained planning"
     );
-    let cache = super::controller::acquisition_source(Some(options), Some(&restored.inventory))?;
+    let cache = crate::fleet::build::acquisition_source(Some(options), Some(&restored.inventory))?;
     // The ordinary short-lived run state (runtime roots, SSH control paths,
     // diagnostics retention and cleanup) shared with nix-managed runs.
     let state = crate::fleet::runtime::allocate_run_state(
