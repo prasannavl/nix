@@ -5,22 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-#[path = "../src/physical.rs"]
-#[allow(dead_code)]
-mod physical;
-
-#[path = "../src/fleet/build.rs"]
-#[allow(dead_code)]
-mod build;
-#[path = "../src/fleet/build_lease.rs"]
-#[allow(dead_code)]
-mod build_lease;
-#[path = "../src/fleet/build_runtime.rs"]
-#[allow(dead_code)]
-mod build_runtime;
-#[path = "../src/fleet/transport.rs"]
-#[allow(dead_code)]
-mod transport;
+use abird_host_manager::fleet::{build, build_lease, build_runtime};
 
 use build::{
     BuildArgs, CommandAttempt, CommandExecutor, CommandSpec, NixStorePath, RemoteFailureKind,
