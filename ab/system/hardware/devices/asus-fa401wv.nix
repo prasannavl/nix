@@ -22,8 +22,9 @@
       amdgpuBusId = "PCI:102:0:0";
       nvidiaBusId = "PCI:100:0:0";
     };
-    # The FA401WV exposes only s2idle, and both the platform and GPU report
-    # support for NVIDIA's S0ix power-management path.
+    # FA401WV exposes only s2idle; platform and GPU both report S0ix support.
+    # RTD3 is not an alternative here: \_SB_.PCI0.GPP9.PEGP has no ACPI power
+    # resources (no _PR3) => no D3cold => "Runtime D3 status: Not supported".
     moduleParams.nvidia.NVreg_EnableS0ixPowerManagement = 1;
   };
 
