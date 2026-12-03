@@ -23,15 +23,15 @@
     package = "@narumitw/pi-goal";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.55.5";
-    srcHash = "sha256-5iv2JCR5QjkkSwFHVmisTSAWRj8rj0ghSzIJMJCjCxw=";
+    version = "0.55.12";
+    srcHash = "sha256-NiJa+Zk+gP/qvRVlPuM4i9r3JJt3RAEpZrC5lDphji0=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.71.0";
-        version = "0.71.0";
-        srcHash = "sha256-XNECqSBK2vr8ftPgjh1MeT8rYDoOhCDgna76xJ7UHeY=";
+        range = "^0.75.0";
+        version = "0.75.1";
+        srcHash = "sha256-F5TdqDZI2hVgdIgbXBmE/IyZmpvvvAbVp0dXkwqzN+U=";
       };
       "diff" = {
         kind = "npm-dep";
@@ -89,15 +89,15 @@
     package = "@narumitw/pi-notify";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.4.5";
-    srcHash = "sha256-EUREu+UW17LNHdi/F60RK7aEfqp2YdfNIeUP8toalC8=";
+    version = "0.4.9";
+    srcHash = "sha256-Me72RjacZQ3ajWa+ZApuKsan1XnYzFJI9whWMgOYhX8=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.71.0";
-        version = "0.71.0";
-        srcHash = "sha256-XNECqSBK2vr8ftPgjh1MeT8rYDoOhCDgna76xJ7UHeY=";
+        range = "^0.75.0";
+        version = "0.75.1";
+        srcHash = "sha256-F5TdqDZI2hVgdIgbXBmE/IyZmpvvvAbVp0dXkwqzN+U=";
       };
       "diff" = {
         kind = "npm-dep";
@@ -150,15 +150,15 @@
     package = "@narumitw/pi-stamp";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.54.3";
-    srcHash = "sha256-8K2s42xfNR0uKYkUjqtnDgvv6OjiAoM28HjcfYlY2w0=";
+    version = "0.54.7";
+    srcHash = "sha256-MqFu7hZe+yDLejNEk2dLMtwZEZUOoIwXZ2kX1VGF0Eo=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.71.0";
-        version = "0.71.0";
-        srcHash = "sha256-XNECqSBK2vr8ftPgjh1MeT8rYDoOhCDgna76xJ7UHeY=";
+        range = "^0.75.0";
+        version = "0.75.1";
+        srcHash = "sha256-F5TdqDZI2hVgdIgbXBmE/IyZmpvvvAbVp0dXkwqzN+U=";
       };
       "diff" = {
         kind = "npm-dep";
@@ -184,8 +184,8 @@
   "pi-subagents" = {
     kind = "npm";
     package = "@gotgenes/pi-subagents";
-    version = "26.0.1";
-    srcHash = "sha256-F2JSHVdFKxFFsU412YraZoOUkRWA5ANr7uNLEbMCUaI=";
+    version = "26.0.2";
+    srcHash = "sha256-pQ5YtYJOTlUlnsJwv/UkoMSXTt5wU2N9AqIXN+SkqKU=";
   };
 
   "pi-tool" = {
@@ -193,15 +193,15 @@
     package = "@narumitw/pi-tool";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.4.4";
-    srcHash = "sha256-P5v8e824JxYIEcO8NyYD2IacaFw9Z1INCO2bdkZYROM=";
+    version = "0.4.8";
+    srcHash = "sha256-dmi3AIOD+Oi6N7VE2q9kpOeDuTtfoETGsrL0I8fciHk=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.71.0";
-        version = "0.71.0";
-        srcHash = "sha256-XNECqSBK2vr8ftPgjh1MeT8rYDoOhCDgna76xJ7UHeY=";
+        range = "^0.75.0";
+        version = "0.75.1";
+        srcHash = "sha256-F5TdqDZI2hVgdIgbXBmE/IyZmpvvvAbVp0dXkwqzN+U=";
       };
       "diff" = {
         kind = "npm-dep";
@@ -275,15 +275,15 @@
     package = "@narumitw/pi-usage";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.70.0";
-    srcHash = "sha256-WSM5EJ5DhUHtpwpVzsQztcloHbZC+doAvjViW2ktxo0=";
+    version = "0.70.5";
+    srcHash = "sha256-vnQRkDzsPkBeiVnHOmAr3TWK5H7n7DOroZFoBMWWJXA=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.71.0";
-        version = "0.71.0";
-        srcHash = "sha256-XNECqSBK2vr8ftPgjh1MeT8rYDoOhCDgna76xJ7UHeY=";
+        range = "^0.75.0";
+        version = "0.75.1";
+        srcHash = "sha256-F5TdqDZI2hVgdIgbXBmE/IyZmpvvvAbVp0dXkwqzN+U=";
       };
       "diff" = {
         kind = "npm-dep";
@@ -320,10 +320,10 @@
     package = "@agegr/pi-web";
     owner = "agegr";
     repo = "pi-web";
-    version = "0.19.0";
-    srcHash = "sha256-YQvn3y8CBY/vq5q1ZtuO6mz56lLN0NdODffq2ZBZRSQ=";
-    releaseHash = "sha256-oEJpi33lQ9q/zkTY4u4pner1vtaNsjHWOd1Sh7/831U=";
-    npmDepsHash = "sha256-0LeM+aZn9OuP3HyxfqO9Kq1EYHVsQLxrr0YkrbjdoKQ=";
+    version = "0.20.0";
+    srcHash = "sha256-xPHWhht4ppzI/FWdl8GioZZpYRsaWrpPXnzccaIzHIQ=";
+    releaseHash = "sha256-c+KB9zaoYwRgg+OE2qwnmXgfYZVYuRuh0vpL29mSlKo=";
+    npmDepsHash = "sha256-nxytu/eSxqpPfOTclHA60ZQ5aKu+cHq71fsEqTc69SA=";
   };
 
   "rpiv-advisor" = {
