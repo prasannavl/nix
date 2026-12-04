@@ -354,6 +354,8 @@ in
     lib-opendesign-managed-byok-provider = (import ../../pkgs/ext/opendesign/tests {inherit pkgs;}).managed-byok-provider;
     lib-cloudflare-validation = import ../../tf/tests {inherit pkgs;};
     lib-podman-compose-quadlet-provider-transition = podmanComposeTests.quadlet-provider-transition;
+    # The combined VM also runs the standalone check's lifecycle assertions.
+    lib-podman-compose-quadlet-generator-lifecycle = podmanComposeTests.quadlet-provider-transition;
     lib-podman-compose-systemd-user-lifecycle = podmanComposeTests.systemd-user-lifecycle;
     lib-swap-auto-remote-vm = import ../../ab/system/tests/swap-auto-remote-vm.nix {pkgs = pkgs;};
     lib-swap-auto-vm = import ../../ab/system/tests/swap-auto-vm.nix {inherit pkgs;};
