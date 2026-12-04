@@ -3,8 +3,8 @@
     kind = "github-tags";
     owner = "Z-Hub";
     repo = "Z-Push";
-    version = "2.7.6";
-    hash = "sha256-cca6O8HfzzgZ3FdBRU7qWNsTlnzIE0l/YP71QuHYcJE=";
+    version = "2.7.7";
+    hash = "sha256-Nq/aVNitXtDIfi4GSAB0Jdc+wT8zyGal4oqCdx0oUQU=";
   };
   # AWL is a runtime PHP include-path dependency of z-push only, so its source
   # record lives with the consumer instead of as its own top-level package.

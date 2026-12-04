@@ -1,0 +1,558 @@
+diff --git a/src/backend/caldav/caldav.php b/src/backend/caldav/caldav.php
+index e2d2102..15cc5c3 100644
+--- a/src/backend/caldav/caldav.php
++++ b/src/backend/caldav/caldav.php
+@@ -626,7 +626,7 @@ class BackendCalDAV extends BackendDiff {
+                 $message = $this->_ParseVEventToSyncObject($event, $message, $truncsize);
+             }
+         }
+-        $message->timezone = $this->_GetTimezoneString($message->timezone);
++        $message->timezone = $this->_GetTimezoneString($message->timezone, $message->starttime ?? time());
+         return $message;
+     }
+ 
+@@ -1112,7 +1112,20 @@ class BackendCalDAV extends BackendDiff {
+         $ical->AddProperty("PRODID", "-//z-push-contrib//NONSGML Z-Push-contrib Calendar//EN");
+         $ical->AddProperty("CALSCALE", "GREGORIAN");
+ 
+-        if (isset($data->timezone) && isset($data->starttime) && ($tzid = $this->tzidFromMSTZ($data->timezone, $data->starttime))) {
++        $tzid = null;
++        $timedRecurrence = $folderid[0] === 'C' && isset($data->recurrence) && empty($data->alldayevent);
++        if (!empty($data->timezone) && isset($data->starttime)) {
++            $tzid = self::tzidFromMSTZ($data->timezone, $data->starttime, $timedRecurrence);
++            if ($tzid !== null && ($tzid[0] === '+' || $tzid[0] === '-')) {
++                $tzid = self::ianaZoneForFixedOffset($tzid, $data->starttime);
++            }
++            // Some DAV servers ignore custom TZIDs. UTC preserves single-event
++            // instants but can change the civil date of timed recurrence rules.
++            if ($tzid === null && $timedRecurrence) {
++                throw new StatusException('BackendCalDAV: no usable timezone for the recurring appointment', SYNC_STATUS_SERVERERROR);
++            }
++        }
++        if ($tzid !== null) {
+             $tzpar = array("TZID" => $tzid);
+ 
+             // Add timezone
+@@ -1121,7 +1134,8 @@ class BackendCalDAV extends BackendDiff {
+             $vtimezone->AddProperty("TZID", $tzid);
+             $timezone = new DateTimeZone($tzid);
+             $year = date("Y", $data->starttime);
+-            $transitions = $timezone->getTransitions(date("U", strtotime($year."0101T000000Z")), date("U", strtotime($year."1231T235959Z")));
++            $yearStart = gmmktime(0, 0, 0, 1, 1, (int) $year);
++            $transitions = $timezone->getTransitions($yearStart, gmmktime(0, 0, 0, 1, 1, (int) $year + 1));
+ 
+             $offset_from = self::phpOffsetToIcalOffset($transitions[0]['offset']);
+             for ($i=0; $i<count($transitions); $i++) {
+@@ -1135,13 +1149,13 @@ class BackendCalDAV extends BackendDiff {
+                 $vtransition = new iCalComponent();
+                 $vtransition->AddProperty("TZOFFSETFROM", $offset_from);
+                 $vtransition->AddProperty("TZOFFSETTO", $offset_to);
+-                $offset_from = $offset_to;
+-
+                 $type = $transitions[$i]['isdst'] == 1 ? "DAYLIGHT" : "STANDARD";
+                 $vtransition->SetType($type);
+                 $vtransition->AddProperty("TZNAME", $transitions[$i]['abbr']);
+-                $vtransition->AddProperty("DTSTART", date("Ymd\THis", $transitions[$i]['ts']));
++                $before = $i === 0 ? $transitions[$i]['offset'] : $transitions[$i - 1]['offset'];
++                $vtransition->AddProperty("DTSTART", gmdate("Ymd\THis", $transitions[$i]['ts'] + $before));
+                 $vtimezone->AddComponent($vtransition);
++                $offset_from = $offset_to;
+             }
+             $ical->AddComponent($vtimezone);
+         }
+@@ -1845,267 +1859,208 @@ class BackendCalDAV extends BackendDiff {
+     }
+ 
+     private function _GetDateFromUTC($format, $date, $tz_str) {
+-        $timezone = $this->_GetTimezoneFromString($tz_str);
+-        $dt = date_create('@' . $date);
+-        date_timezone_set($dt, timezone_open($timezone));
+-        return date_format($dt, $format);
++        $timezone = self::tzidFromMSTZ($tz_str, $date) ?? 'UTC';
++        return (new DateTimeImmutable('@' . $date))->setTimezone(new DateTimeZone($timezone))->format($format);
+     }
+ 
+-    //This returns a timezone that matches the timezonestring.
+-    //We can't be sure this is the one you chose, as multiple timezones have same timezonestring
+-    private function _GetTimezoneFromString($tz_string) {
+-        //Get a list of all timezones
+-        $identifiers = DateTimeZone::listIdentifiers();
+-        //Try the default timezone first
+-        array_unshift($identifiers, date_default_timezone_get());
+-        foreach ($identifiers as $tz) {
+-            $str = $this->_GetTimezoneString($tz, false);
+-            if ($str == $tz_string) {
+-                ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->_GetTimezoneFromString(): Found timezone: '%s'.", $tz));
+-                return $tz;
+-            }
+-        }
+-        return date_default_timezone_get();
++    /** Encode the calendar's offset and, when representable, its two DST transitions. */
++    private function _GetTimezoneString($tzid, $eventstart) {
++        $timezone = new DateTimeZone($tzid);
++        $year = (int) gmdate('Y', $eventstart);
++        $begin = (new DateTimeImmutable("$year-01-01", $timezone))->getTimestamp();
++        $end = (new DateTimeImmutable(($year + 1) . '-01-01', $timezone))->getTimestamp();
++        $transitions = $timezone->getTransitions($begin, $end);
++        $offset = $timezone->getOffset(new DateTimeImmutable('@' . $eventstart));
++        $daylightBias = 0;
++        $standardDate = $daylightDate = pack('v8', 0, 0, 0, 0, 0, 0, 0, 0);
++        $standardName = $daylightName = '';
++        if ($transitions && count($transitions) === 3 && $transitions[1]['isdst'] !== $transitions[2]['isdst']) {
++            [$initial, $first, $second] = $transitions;
++            $firstDate = self::packActiveSyncTransition($first['ts'], $initial['offset']);
++            $secondDate = self::packActiveSyncTransition($second['ts'], $first['offset']);
++            [$standard, $daylight] = $first['isdst'] ? [$second, $first] : [$first, $second];
++            [$standardDate, $daylightDate] = $first['isdst'] ? [$secondDate, $firstDate] : [$firstDate, $secondDate];
++            $offset = $standard['offset'];
++            $daylightBias = intdiv($offset - $daylight['offset'], 60);
++            $standardName = mb_convert_encoding($standard['abbr'], 'UTF-16LE', 'UTF-8');
++            $daylightName = mb_convert_encoding($daylight['abbr'], 'UTF-16LE', 'UTF-8');
++        }
++        return base64_encode(pack('Va64', intdiv(-$offset, 60), $standardName) . $standardDate
++            . pack('Va64', 0, $daylightName) . $daylightDate . pack('V', $daylightBias));
+     }
+ 
+-    /**
+-     * Generate ActiveSync Timezone Packed String.
+-     * @param string $timezone
+-     * @param string $with_names
+-     * @throws Exception
+-     */
+-    private function _GetTimezoneString($timezone, $with_names = true) {
+-        // UTC needs special handling
+-        if ($timezone == "UTC")
+-            return base64_encode(pack('la64vvvvvvvvla64vvvvvvvvl', 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0));
+-        try {
+-            //Generate a timezone string (PHP 5.3 needed for this)
+-            $timezone = new DateTimeZone($timezone);
+-            $trans = $timezone->getTransitions(date('U',strtotime(date('Y-01-01'))), date('U',strtotime(date('Y-12-31'))));
+-            $stdTime = null;
+-            $dstTime = null;
+-            if (count($trans) < 1) {
+-                throw new Exception();
+-            }
+-            if (count($trans) == 1) {
+-                $stdBias = $trans[0]['offset'] / -60;
+-                $stdName = $trans[0]['abbr'];
+-                $stdMonth = 0;
+-                $stdDay = 0;
+-                $stdWeek = 0;
+-                $stdHour = 0;
+-                $stdMinute = 0;
+-                $dstName = "";
+-                $dstMonth = 0;
+-                $dstDay = 0;
+-                $dstWeek = 0;
+-                $dstHour = 0;
+-                $dstMinute = 0;
+-                $dstBias = -60;
+-            }
+-            else {
+-                if ($trans[1]['isdst'] == 1) {
+-                    $dstTime = $trans[1];
+-                    $stdTime = $trans[2];
+-                }
+-                else {
+-                    $dstTime = $trans[2];
+-                    $stdTime = $trans[1];
+-                }
+-                $stdTimeO = new DateTime($stdTime['time']);
+-                $stdFirst = new DateTime(sprintf("first sun of %s %s", $stdTimeO->format('F'), $stdTimeO->format('Y')), timezone_open("UTC"));
+-                $stdBias = $stdTime['offset'] / -60;
+-                $stdName = $stdTime['abbr'];
+-                $stdYear = 0;
+-                $stdMonth = $stdTimeO->format('n');
+-                $stdWeek = floor(($stdTimeO->format("j")-$stdFirst->format("j"))/7)+1;
+-                $stdDay = $stdTimeO->format('w');
+-                $stdHour = $stdTimeO->format('H');
+-                $stdMinute = $stdTimeO->format('i');
+-                $stdTimeO->add(new DateInterval('P7D'));
+-                if ($stdTimeO->format('n') != $stdMonth) {
+-                    $stdWeek = 5;
+-                }
+-                $dstTimeO = new DateTime($dstTime['time']);
+-                $dstFirst = new DateTime(sprintf("first sun of %s %s", $dstTimeO->format('F'), $dstTimeO->format('Y')), timezone_open("UTC"));
+-                $dstName = $dstTime['abbr'];
+-                $dstYear = 0;
+-                $dstMonth = $dstTimeO->format('n');
+-                $dstWeek = floor(($dstTimeO->format("j")-$dstFirst->format("j"))/7)+1;
+-                $dstDay = $dstTimeO->format('w');
+-                $dstHour = $dstTimeO->format('H');
+-                $dstMinute = $dstTimeO->format('i');
+-                $dstTimeO->add(new DateInterval('P7D'));
+-                if ($dstTimeO->format('n') != $dstMonth) {
+-                    $dstWeek = 5;
+-                }
+-                $dstBias = ($dstTime['offset'] - $stdTime['offset']) / -60;
+-            }
+-            if ($with_names) {
+-                return base64_encode(pack('la64vvvvvvvvla64vvvvvvvvl', $stdBias, $stdName, 0, $stdMonth, $stdDay, $stdWeek, $stdHour, $stdMinute, 0, 0, 0, $dstName, 0, $dstMonth, $dstDay, $dstWeek, $dstHour, $dstMinute, 0, 0, $dstBias));
+-            }
+-            else {
+-                return base64_encode(pack('la64vvvvvvvvla64vvvvvvvvl', $stdBias, '', 0, $stdMonth, $stdDay, $stdWeek, $stdHour, $stdMinute, 0, 0, 0, '', 0, $dstMonth, $dstDay, $dstWeek, $dstHour, $dstMinute, 0, 0, $dstBias));
++    private static function packActiveSyncTransition($time, $previousOffset) {
++        $wallTime = $time + $previousOffset;
++        $day = (int) gmdate('j', $wallTime);
++        $week = $day + 7 > (int) gmdate('t', $wallTime) ? 5 : intdiv($day - 1, 7) + 1;
++        return pack('v8', 0, gmdate('n', $wallTime), gmdate('w', $wallTime), $week,
++            gmdate('G', $wallTime), gmdate('i', $wallTime), gmdate('s', $wallTime), 0);
++    }
++
++    private static function timezoneFromActiveSyncName($field) {
++        // WCHAR[32] on the wire; older Z-Push versions also emitted ASCII.
++        foreach ([trim(mb_convert_encoding($field, 'UTF-8', 'UTF-16LE')), trim($field)] as $name) {
++            if ($name !== '' && ($tzid = TimezoneUtil::GetPhpTimezoneFromWinTZName($name))) {
++                return $tzid;
+             }
+         }
+-        catch (Exception $e) {
+-            // If invalid timezone is given, we return UTC
+-            return base64_encode(pack('la64vvvvvvvvla64vvvvvvvvl', 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0));
+-        }
+-        return base64_encode(pack('la64vvvvvvvvla64vvvvvvvvl', 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0));
++        return null;
+     }
+ 
+-    private static $knownMSTZS = array(
+-        "-780/-60/0/0/0/0/0/0/0/0"=>"Pacific/Enderbury"
+-        ,"-720/-60/4/1/0/3/9/5/0/2"=>"Pacific/Auckland"
+-        ,"-660/-60/0/0/0/0/0/0/0/0"=>"Antarctica/Casey"
+-        ,"-600/-60/4/1/0/3/10/1/0/2"=>"Australia/Melbourne"
+-        ,"-600/-60/0/0/0/0/0/0/0/0"=>"Australia/Brisbane"
+-        ,"-570/-60/4/1/0/3/10/1/0/2"=>"Australia/Adelaide"
+-        ,"-570/-60/0/0/0/0/0/0/0/0"=>"Australia/Darwin"
+-        ,"-540/-60/0/0/0/0/0/0/0/0"=>"Asia/Chita"
+-        ,"-480/-60/0/0/0/0/0/0/0/0"=>"Asia/Brunei"
+-        ,"-420/-60/0/0/0/0/0/0/0/0"=>"Antarctica/Davis"
+-        ,"-390/-60/0/0/0/0/0/0/0/0"=>"Asia/Yangon"
+-        ,"-360/-60/0/0/0/0/0/0/0/0"=>"Antarctica/Vostok"
+-        ,"-345/-60/0/0/0/0/0/0/0/0"=>"Asia/Kathmandu"
+-        ,"-330/-60/0/0/0/0/0/0/0/0"=>"Asia/Colombo"
+-        ,"-300/-60/0/0/0/0/0/0/0/0"=>"Antarctica/Mawson"
+-        ,"-270/-60/0/0/0/0/0/0/0/0"=>"Asia/Kabul"
+-        ,"-210/-60/9/3/4/22/3/3/3/22"=>"Asia/Tehran"
+-        ,"-180/-60/0/0/0/0/0/0/0/0"=>"Africa/Addis_Ababa"
+-        ,"-120/-60/10/5/0/4/3/5/0/3"=>"Europe/Helsinki"
+-        ,"-120/-60/0/0/0/0/0/0/0/0"=>"Africa/Blantyre"
+-        ,"-60/-60/10/5/0/3/3/5/0/2"=>"Europe/Berlin"
+-        ,"-60/-60/10/4/0/3/3/5/0/2"=>"Europe/Berlin"
+-        ,"-60/-60/0/0/0/0/0/0/0/0"=>"Africa/Algiers"
+-        ,"0/-60/10/5/0/2/3/5/0/1"=>"Europe/Dublin"
+-        ,"0/-60/10/4/0/2/3/5/0/1"=>"Europe/Dublin"
+-        ,"0/-60/0/0/0/0/0/0/0/0"=>"Africa/Abidjan"
+-        ,"60/-60/0/0/0/0/0/0/0/0"=>"Atlantic/Cape_Verde"
+-        ,"180/-60/2/4/6/23/10/3/6/23"=>"America/Sao_Paulo"
+-        ,"180/-60/10/5/6/23/3/4/6/22"=>"America/Godthab"
+-        ,"180/-60/0/0/0/0/0/0/0/0"=>"America/Araguaina"
+-        ,"240/-60/11/1/0/2/3/2/0/2"=>"America/Barbados"
+-        ,"240/-60/0/0/0/0/0/0/0/0"=>"America/Anguilla"
+-        ,"270/-60/0/0/0/0/0/0/0/0"=>"America/Caracas"
+-        ,"300/-60/11/1/0/2/3/2/0/2"=>"America/New_York"
+-        ,"300/-60/0/0/0/0/0/0/0/0"=>"America/Atikokan"
+-        ,"360/-60/11/1/0/2/3/2/0/2"=>"America/Chicago"
+-        ,"360/-60/0/0/0/0/0/0/0/0"=>"America/Belize"
+-        ,"420/-60/10/5/0/2/4/1/0/2"=>"America/Chihuahua"
+-        ,"420/-60/11/1/0/2/3/2/0/2"=>"America/Denver"
+-        ,"420/-60/0/0/0/0/0/0/0/0"=>"America/Creston"
+-        ,"480/-60/11/1/0/2/3/2/0/2"=>"America/Los_Angeles"
+-        ,"540/-60/11/1/0/2/3/2/0/2"=>"America/Anchorage"
+-        ,"600/-60/0/0/0/0/0/0/0/0"=>"Pacific/Honolulu"
+-    );
+-
+     /**
+-     * Given the MS timezone find a matching tzid, for the year the event starts in.
+-     * @param string $mstz
+-     * @param string $eventstart
+-     * @return string
++     * Resolve the wire rules first. A matching name carries the client's
++     * regional intent; an unnamed recurrence needs a stable rule match.
+      */
+-    public static function tzidFromMSTZ($mstz, $eventstart){
+-        // 1. Check known MS time zones
+-        $mstz_parts = unpack("lbias/Z64tzname/vdstendyear/vdstendmonth/vdstendday/vdstendweek/vdstendhour/"
+-                                    ."vdstendminute/vdstendsecond/vdstendmillis/lstdbias/Z64tznamedst/vdststartyear/"
++    public static function tzidFromMSTZ($mstz, $eventstart, $timedRecurrence = false) {
++        $blob = is_string($mstz) ? base64_decode($mstz, true) : false;
++        if ($blob === false || strlen($blob) !== 172) {
++            ZLog::Write(LOGLEVEL_WARN, 'BackendCalDAV: invalid ActiveSync timezone data');
++            return null;
++        }
++        $mstz_parts = unpack("Vbias/a64tzname/vdstendyear/vdstendmonth/vdstendday/vdstendweek/vdstendhour/"
++                                    ."vdstendminute/vdstendsecond/vdstendmillis/Vstdbias/a64tznamedst/vdststartyear/"
+                                     ."vdststartmonth/vdststartday/vdststartweek/vdststarthour/vdststartminute/"
+-                                    ."vdststartsecond/vdststartmillis/ldstbias", base64_decode($mstz));
+-        $mstz = $mstz_parts['bias']
+-                    ."/".$mstz_parts['dstbias']
+-                    ."/".$mstz_parts['dstendmonth']
+-                    ."/".$mstz_parts['dstendweek']
+-                    ."/".$mstz_parts['dstendday']
+-                    ."/".$mstz_parts['dstendhour']
+-                    ."/".$mstz_parts['dststartmonth']
+-                    ."/".$mstz_parts['dststartweek']
+-                    ."/".$mstz_parts['dststartday']
+-                    ."/".$mstz_parts['dststarthour'];
+-        if (isset(self::$knownMSTZS[$mstz])) {
+-            $tzid = self::$knownMSTZS[$mstz];
+-            ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Found tzid in known list: '%s'.", $tzid));
+-            return $tzid;
+-        }
+-
+-        // 2. Loop all time zones to find a match on offset and transition date
+-        $year = date("Y", $eventstart);
+-        $offset_std = -($mstz_parts["bias"] * 60);
+-        $offset_dst = -(($mstz_parts["bias"] + $mstz_parts["dstbias"]) * 60);
+-        $dststart_timestamp = self::timestampFromMSTZ($mstz_parts, "dststart", $mstz_parts["bias"], $year);
+-        $dstend_timestamp = self::timestampFromMSTZ($mstz_parts, "dstend", $mstz_parts["bias"] + $mstz_parts["dstbias"], $year);
+-
+-        $tzids = DateTimeZone::listIdentifiers();
+-        foreach ($tzids as $tzid) {
+-            $timezone = new DateTimeZone($tzid);
+-            $transitions = $timezone->getTransitions(date("U", strtotime($year."0101T000000Z")), date("U", strtotime($year."1231T235959Z")));
++                                    ."vdststartsecond/vdststartmillis/Vdstbias", $blob);
++        foreach (['bias', 'stdbias', 'dstbias'] as $field) {
++            $value = $mstz_parts[$field];
++            $mstz_parts[$field] = ($value & 0x7fffffff) - ($value & 0x80000000);
++        }
++        $names = array_filter(array_map([self::class, 'timezoneFromActiveSyncName'], [$mstz_parts['tzname'], $mstz_parts['tznamedst']]));
++        $year = (int) gmdate('Y', $eventstart);
++        $standardBias = $mstz_parts['bias'] + $mstz_parts['stdbias'];
++        if ($mstz_parts['dststartmonth'] === 0 && $mstz_parts['dstendmonth'] === 0) {
++            $fixed = self::tzidFromFixedOffset(-$standardBias);
++            if ($fixed !== null) {
++                foreach ($names as $name) {
++                    if (self::MatchesFixedOffset(new DateTimeZone($name), $year, -$standardBias * 60)) {
++                        return $name;
++                    }
++                }
++            }
++            return $fixed;
++        }
+ 
+-            $tno = count($transitions);
+-            if ($tno == 1 && $dststart_timestamp == 0) {
+-                if ($transitions[0]['offset'] == $offset_std) {
+-                    ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Found tzid: '%s'.", $tzid));
+-                    ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Add tzid to knownMSTZS array for better performance: '%s'.", ',"'.$mstz.'"=>"'.$tzid.'"'));
+-                    return $tzid;
++        $daylightBias = $mstz_parts['bias'] + $mstz_parts['dstbias'];
++        $expected = self::ActiveSyncTransitions($mstz_parts, $year, $standardBias, $daylightBias);
++        if ($expected !== null) {
++            foreach ($names as $name) {
++                if (self::MatchesTransitions(new DateTimeZone($name), $year, $expected)) {
++                    return $name;
+                 }
+             }
+-            else if (($tno == 3 || $tno == 5) && $dststart_timestamp != 0) {
+-                if ($dststart_timestamp < $dstend_timestamp) {
+-                    if(
+-                        $transitions[1]['isdst'] == 1 &&
+-                        $transitions[1]['ts'] == $dststart_timestamp &&
+-                        $transitions[1]['offset'] == $offset_dst &&
+-                        $transitions[2]['isdst'] == 0 &&
+-                        $transitions[2]['ts'] == $dstend_timestamp &&
+-                        $transitions[2]['offset'] == $offset_std)
+-                    {
+-                        ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Found tzid: '%s'.", $tzid));
+-                        ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Add tzid to knownMSTZS array for better performance: '%s'.", ',"'.$mstz.'"=>"'.$tzid.'"'));
+-                        return $tzid;
++            if (!$timedRecurrence || ($mstz_parts['dststartyear'] === 0 && $mstz_parts['dstendyear'] === 0)) {
++                $years = [$year => $expected];
++                if ($timedRecurrence) {
++                    // Gregorian relative rules repeat after 400 years.
++                    for ($next = $year + 1; $next < $year + 400; ++$next) {
++                        $years[$next] = self::ActiveSyncTransitions($mstz_parts, $next, $standardBias, $daylightBias);
+                     }
+                 }
+-                else {
+-                    if (
+-                        $transitions[1]['isdst'] == 0 &&
+-                        $transitions[1]['ts'] == $dstend_timestamp &&
+-                        $transitions[1]['offset'] == $offset_std &&
+-                        $transitions[2]['isdst'] == 1 &&
+-                        $transitions[2]['ts'] == $dststart_timestamp &&
+-                        $transitions[2]['offset'] == $offset_dst)
+-                    {
+-                        ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Found tzid: '%s'.", $tzid));
+-                        ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->tzidFromMSTZ(): Add tzid to knownMSTZS array for better performance: '%s'.", ',"'.$mstz.'"=>"'.$tzid.'"'));
+-                        return $tzid;
++                foreach (DateTimeZone::listIdentifiers() as $tzid) {
++                    $zone = new DateTimeZone($tzid);
++                    foreach ($years as $ruleYear => $rules) {
++                        if ($rules === null || !self::MatchesTransitions($zone, $ruleYear, $rules)) {
++                            continue 2;
++                        }
+                     }
++                    return $tzid;
+                 }
+             }
+         }
+-
+-        // 3. Give up, use Zulu
+-        ZLog::Write(LOGLEVEL_WARN, sprintf("BackendCalDAV->tzidFromMSTZ(): Failed to find tzid, defaulting to UTC. MS time zone: '%s'.", join('/', $mstz_parts)));
++        ZLog::Write(LOGLEVEL_WARN, 'BackendCalDAV: no IANA zone matches the ActiveSync DST rules');
+         return null;
+     }
+ 
+-    /*
+-     * Calculate a unix timestamp for DST or STD start times in the MS time zone.
+-     * @param array $mstz_parts
+-     * @param string $prefix
+-     * @param integer $bias
+-     * @param string $year
+-     * @return integer
+-     */
+-    private static function timestampFromMSTZ($mstz_parts, $prefix, $bias, $year){
+-        if($mstz_parts[$prefix."month"] == 0){return 0;} // If month is empty, there is no transition
++    private static function ActiveSyncTransitions($parts, $year, $standardBias, $daylightBias) {
++        $start = self::timestampFromMSTZ($parts, 'dststart', $standardBias, $year);
++        $end = self::timestampFromMSTZ($parts, 'dstend', $daylightBias, $year);
++        if ($start === null || $end === null || $start === $end || $standardBias === $daylightBias) {
++            return null;
++        }
++        $standard = [-$standardBias * 60, false];
++        $daylight = [-$daylightBias * 60, true];
++        return $start < $end ? [$standard, [$start => $daylight, $end => $standard]]
++            : [$daylight, [$end => $standard, $start => $daylight]];
++    }
++
++    private static function MatchesTransitions($zone, $year, $expected) {
++        [$initial, $expectedTransitions] = $expected;
++        $start = min(gmmktime(0, 0, 0, 1, 1, $year), min(array_keys($expectedTransitions)) - 1);
++        $end = max(gmmktime(0, 0, 0, 1, 1, $year + 1), max(array_keys($expectedTransitions)) + 1);
++        $actual = $zone->getTransitions($start, $end);
++        if (!$actual || count($actual) !== count($expectedTransitions) + 1 || [$actual[0]['offset'], $actual[0]['isdst']] !== $initial) {
++            return false;
++        }
++        foreach (array_slice($actual, 1) as $transition) {
++            if (($expectedTransitions[$transition['ts']] ?? null) !== [$transition['offset'], $transition['isdst']]) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    private static function tzidFromFixedOffset($minutes) {
++        if (abs($minutes) >= 24 * 60) {
++            return null;
++        }
++        // An exact numeric offset is useful for date arithmetic but is not a
++        // portable CalDAV TZID.
++        if ($minutes % 60 === 0 && $minutes >= -12 * 60 && $minutes <= 14 * 60) {
++            return $minutes === 0 ? 'Etc/GMT' : sprintf('Etc/GMT%+d', intdiv(-$minutes, 60));
++        }
++        return sprintf('%s%02d%02d', $minutes < 0 ? '-' : '+', intdiv(abs($minutes), 60), abs($minutes) % 60);
++    }
+ 
+-        $month = $mstz_parts[$prefix."month"];
+-        $weeks = array('', 'first', 'second', 'third', 'fourth', 'last');
+-        $week = $weeks[$mstz_parts[$prefix."week"]];
+-        $days = array('Sunday', 'Monday', 'Tuesday', 'Wednesday','Thursday','Friday', 'Saturday');
+-        $day = $days[$mstz_parts[$prefix."day"]];
++    /** Use a DAV-compatible IANA zone only when it stays at the fixed offset. */
++    private static function ianaZoneForFixedOffset($tzid, $eventstart) {
++        $date = new DateTimeImmutable('@' . $eventstart);
++        $offset = (new DateTimeZone($tzid))->getOffset($date);
++        $year = (int) $date->format('Y');
++        foreach (DateTimeZone::listIdentifiers() as $name) {
++            if (self::MatchesFixedOffset(new DateTimeZone($name), $year, $offset)) {
++                return $name;
++            }
++        }
++        return null;
++    }
+ 
+-        $second = $mstz_parts[$prefix."hour"] * 3600 + $mstz_parts[$prefix."minute"] * 60 + $mstz_parts[$prefix."second"] + $bias * 60;
++    private static function MatchesFixedOffset($zone, $year, $offset) {
++        $begin = gmmktime(0, 0, 0, 1, 1, $year);
++        $date = new DateTimeImmutable('@' . $begin);
++        if ($zone->getOffset($date) !== $offset || $date->setTimezone($zone)->format('I') === '1') {
++            return false;
++        }
++        $transitions = $zone->getTransitions($begin, gmmktime(0, 0, 0, 1, 1, $year + 400));
++        return $transitions && count($transitions) === 1;
++    }
+ 
+-        return date("U", strtotime("$week $day of $year-$month Z") + $second);
++    /** Convert a transition's local wall time to UTC using its prior bias. */
++    private static function timestampFromMSTZ($parts, $prefix, $priorBias, $year) {
++        $month = $parts[$prefix . 'month'];
++        $day = $parts[$prefix . 'day'];
++        $week = $parts[$prefix . 'week'];
++        $hour = $parts[$prefix . 'hour'];
++        $minute = $parts[$prefix . 'minute'];
++        $second = $parts[$prefix . 'second'];
++        if ($month < 1 || $month > 12 || $hour > 23 || $minute > 59 || $second > 59 || abs($priorBias) >= 24 * 60) {
++            return null;
++        }
++        if ($parts[$prefix . 'year'] !== 0) {
++            // In an absolute SYSTEMTIME the field used for the relative week
++            // is wDay (day of month).
++            if ($parts[$prefix . 'year'] !== $year || !checkdate($month, $week, $year)) {
++                return null;
++            }
++            $date = gmmktime(0, 0, 0, $month, $week, $year);
++        } else {
++            if ($day > 6 || $week < 1 || $week > 5) {
++                return null;
++            }
++            $weeks = [1 => 'first', 'second', 'third', 'fourth', 'last'];
++            $days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
++            $date = strtotime("{$weeks[$week]} {$days[$day]} of $year-$month UTC");
++        }
++        return $date === false ? null : $date + ($hour * 60 + $minute + $priorBias) * 60 + $second;
+     }
+ 
+     /*
+diff --git a/src/lib/utils/timezoneutil.php b/src/lib/utils/timezoneutil.php
+index 8d46a8d..5a4f2e2 100644
+--- a/src/lib/utils/timezoneutil.php
++++ b/src/lib/utils/timezoneutil.php
+@@ -1370,7 +1370,7 @@ class TimezoneUtil {
+      * @return string
+      */
+     public static function GetPhpSupportedTimezone($timezone) {
+-        if (in_array($timezone, DateTimeZone::listIdentifiers())) {
++        if (is_string($timezone) && (self::IsKnownPhpTimezone($timezone) || preg_match('/^[+-](?:[01][0-9]|2[0-3])[0-5][0-9]$/D', $timezone))) {
+             ZLog::Write(LOGLEVEL_DEBUG, sprintf("TimezoneUtil::GetPhpSupportedTimezone(): '%s' is a PHP supported timezone", $timezone));
+             return $timezone;
+         }
+@@ -1379,6 +1379,38 @@ class TimezoneUtil {
+         return $dtz;
+     }
+ 
++    private static function IsKnownPhpTimezone($name) {
++        static $identifiers;
++        $identifiers ??= array_flip(DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC));
++        return isset($identifiers[$name]);
++    }
++
++    /** Resolve a Windows timezone name to a PHP-supported IANA zone. */
++    public static function GetPhpTimezoneFromWinTZName($name) {
++        // Prefer ICU's maintained Windows mapping; keep the upstream map as a fallback.
++        $windowsId = $name === 'W Europe Standard Time' ? 'W. Europe Standard Time' : $name;
++        if (class_exists('IntlTimeZone')) {
++            $zone = IntlTimeZone::getIDForWindowsID($windowsId);
++            if ($zone !== false && self::IsKnownPhpTimezone($zone)) {
++                return $zone;
++            }
++        }
++        $zones = self::$phptimezones[$name] ?? self::$phptimezones[str_replace('.', '', $name)] ?? [];
++        static $canonical;
++        $canonical ??= array_flip(DateTimeZone::listIdentifiers());
++        foreach ($zones as $zone) {
++            if (isset($canonical[$zone])) {
++                return $zone;
++            }
++        }
++        foreach ($zones as $zone) {
++            if (self::IsKnownPhpTimezone($zone)) {
++                return $zone;
++            }
++        }
++        return false;
++    }
++
+     /**
+      * Returns official timezone name from windows timezone name.
+      * E.g. "W Europe Standard Time" for "(GMT+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna".

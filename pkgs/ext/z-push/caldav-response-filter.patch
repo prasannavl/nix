@@ -1,26 +1,327 @@
 diff --git a/src/backend/caldav/caldav.php b/src/backend/caldav/caldav.php
+index 89732ba..e2d2102 100644
 --- a/src/backend/caldav/caldav.php
 +++ b/src/backend/caldav/caldav.php
-@@ -222,0 +223,3 @@
-+            if (!isset($e['href']) || !isset($e['etag'])) {
+@@ -222,6 +222,9 @@ class BackendCalDAV extends BackendDiff {
+ 
+         $messages = array();
+         foreach ($msgs as $e) {
++            if (!CalDAVClient::HasObjectMetadata($e)) {
 +                continue;
 +            }
-@@ -278,0 +282,3 @@
-+        if (!isset($data['href']) || !isset($data['etag'])) {
-+            return false;
+             $id = $e['href'];
+             $this->_collection[$id] = $e;
+             $messages[] = $this->StatMessage($folderid, $id);
+@@ -272,11 +275,10 @@ class BackendCalDAV extends BackendDiff {
+             $path = $this->_caldav_path . substr($folderid, 1) . "/";
+             ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->StatMessage Data doesn't exist for this item, querying caldav server for uid '%s' in folder '%s'", substr($id, 0, strlen($id)-4), $path));
+             $e = $this->_caldav->GetEntryByUid(substr($id, 0, strlen($id)-4), $path, $type);
+-            if ($e == null && count($e) <= 0) {
+-                ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->StatMessage No item on server with uid '%s' in folder '%s'", substr($id, 0, strlen($id)-4), $path));
+-                return;
+-            }
+-            $data = $e[0];
++            $data = $e[0] ?? null;
 +        }
++        if (!CalDAVClient::HasObjectMetadata($data)) {
++            return false;
+         }
+         $message = array();
+         $message['id'] = $data['href'];
+@@ -476,20 +478,16 @@ class BackendCalDAV extends BackendDiff {
+     public function ChangesSinkInitialize($folderid) {
+         ZLog::Write(LOGLEVEL_DEBUG, sprintf("BackendCalDAV->ChangesSinkInitialize(): folderid '%s'", $folderid));
+ 
+-        // We don't need the actual events, we only need to get the changes since this moment
+-        $init_ok = true;
+         $url = $this->_caldav_path . substr($folderid, 1) . "/";
+-        $this->sinkdata[$folderid] = $this->_caldav->GetSync($url, true, CALDAV_SUPPORTS_SYNC);
+-        if (CALDAV_SUPPORTS_SYNC) {
+-            // we don't need to store the sinkdata if the caldav server supports native sync
+-            unset($this->sinkdata[$url]);
+-            $this->sinkdata[$folderid] = array();
++        $initial = $this->_caldav->GetSync($url, true, CALDAV_SUPPORTS_SYNC);
++        if ($initial === null && !CALDAV_SUPPORTS_SYNC) {
++            return false;
+         }
+-
+-        $this->changessinkinit = $init_ok;
+-        $this->sinkmax = array();
+-
+-        return $this->changessinkinit;
++        // Native polling can retry a failed baseline and reconcile without a token.
++        $this->sinkdata[$folderid] = CALDAV_SUPPORTS_SYNC ? array() : $initial['entries'];
++        $this->changessinkinit = true;
++        unset($this->sinkmax[$folderid]);
++        return true;
+     }
+ 
+     /**
+@@ -520,12 +518,14 @@ class BackendCalDAV extends BackendDiff {
+             $changed = false;
+ 
+             $url = $this->_caldav_path . substr($k, 1) . "/";
+-            $response = $this->_caldav->GetSync($url, false, CALDAV_SUPPORTS_SYNC);
++            $result = $this->_caldav->GetSync($url, false, CALDAV_SUPPORTS_SYNC);
++            if ($result === null) {
++                continue;
++            }
++            $response = $result['entries'];
+ 
+             if (CALDAV_SUPPORTS_SYNC) {
+-                if (count($response) > 0) {
+-                    $changed = true;
+-                }
++                $changed = $result['reconcile'] || !empty($response);
+             }
+             else {
+                 // If the numbers of events are different, we know for sure, there are changes
+@@ -538,14 +538,14 @@ class BackendCalDAV extends BackendDiff {
+                     if (!isset($this->sinkmax[$k])) {
+                         $this->sinkmax[$k] = '';
+                         for ($i = 0; $i < count($v); $i++) {
+-                            if ($v[$i]['getlastmodified'] > $this->sinkmax[$k]) {
++                            if (($v[$i]['getlastmodified'] ?? '') > $this->sinkmax[$k]) {
+                                 $this->sinkmax[$k] = $v[$i]['getlastmodified'];
+                             }
+                         }
+                     }
+ 
+                     for ($i = 0; $i < count($response); $i++) {
+-                        if ($response[$i]['getlastmodified'] > $this->sinkmax[$k]) {
++                        if (($response[$i]['getlastmodified'] ?? '') > $this->sinkmax[$k]) {
+                             $changed = true;
+                         }
+                     }
 diff --git a/src/include/z_caldav.php b/src/include/z_caldav.php
+index 776f6a8..a3947cc 100644
 --- a/src/include/z_caldav.php
 +++ b/src/include/z_caldav.php
-@@ -807 +807,3 @@
+@@ -201,7 +201,9 @@ class CalDAVClient {
+ 	 * @param string Response from server
+ 	 */
+ 	function ParseResponse( $response ) {
+-		$pos = strpos($response, '<?xml');
++		$this->xmlnodes = $this->xmltags = array();
++		$response = ltrim($response);
++		$pos = ($response[0] ?? '') === '<' ? 0 : strpos($response, '<?xml');
+ 		if ($pos !== false) {
+ 			$this->xmlResponse = trim(substr($response, $pos));
+ 			$this->xmlResponse = preg_replace('{>[^>]*$}s', '>',$this->xmlResponse );
+@@ -215,6 +217,7 @@ class CalDAVClient {
+ //				echo "\nNodes array............................................................\n"; print_r( $this->xmlnodes );
+ //				echo "\nTags array............................................................\n";  print_r( $this->xmltags );
+ 				ZLog::Write(LOGLEVEL_DEBUG, sprintf("XML Reponse:\n%s\n", $this->xmlResponse));
++				$this->xmlnodes = $this->xmltags = array();
+ 			}
+ 
+ 			xml_parser_free($parser);
+@@ -809,33 +812,83 @@ EOXML;
+         $this->SetDepth(1);
+ 		$this->DoRequest($this->calendar_url, "REPORT", $body, "text/xml");
+ 
++		[$report] = $this->ParseCalendarReport(false);
++		return $report;
++	}
++
++	public static function HasObjectMetadata($row) {
++		return isset($row['href'], $row['etag']) && $row['href'] !== '' && $row['etag'] !== '';
++	}
++
++	/**
++	 * Read successful object properties and, for incremental sync, RFC 6578
++	 * removals. A response status is distinct from a property status.
++	 */
++	private function ParseCalendarReport($includeRemovals) {
+ 		$report = array();
+-		foreach( $this->xmlnodes as $k => $v ) {
+-			switch( $v['tag'] ) {
+-				case 'DAV::response':
+-					if ( $v['type'] == 'open' ) {
+-						$response = array();
+-					} elseif ( $v['type'] == 'close' ) {
 -						$report[] = $response;
-+						if (isset($response['href']) && isset($response['etag'])) {
-+							$report[] = $response;
++		$token = null;
++		$row = $properties = null;
++		foreach ($this->xmlnodes as $node) {
++			$tag = $node['tag'];
++			$type = $node['type'];
++			$level = $node['level'];
++			$value = $node['value'] ?? '';
++			if ($level === 2 && $tag === 'DAV::sync-token' && $type === 'complete') {
++				$token = $value;
++			} elseif ($level === 2 && $tag === 'DAV::response') {
++				if ($type === 'open') {
++					$row = array();
++					$status = null;
++				} elseif ($type === 'close') {
++					if ($includeRemovals && $status === 404 && ($row['href'] ?? '') !== '') {
++						$report[] = array('href' => $row['href'], 'deleted' => true);
++					} elseif (($status === null || ($status >= 200 && $status < 300)) && self::HasObjectMetadata($row)) {
++						$report[] = $row;
++					}
++					$row = null;
++				}
++			} elseif ($row !== null) {
++				if ($level === 3 && $tag === 'DAV::href' && $type === 'complete') {
++					$row['href'] = basename(rawurldecode($value));
++				} elseif ($level === 3 && $tag === 'DAV::status' && $type === 'complete') {
++					$status = self::ReportStatusCode($value);
++				} elseif ($level === 3 && $tag === 'DAV::propstat') {
++					if ($type === 'open') {
++						$properties = array();
++						$propStatus = 0;
++					} elseif ($type === 'close') {
++						if ($propStatus >= 200 && $propStatus < 300) {
++							$row += $properties;
 +						}
-@@ -1034,2 +1036,4 @@
++						$properties = null;
++					}
++				} elseif ($properties !== null && $type === 'complete') {
++					if ($level === 4 && $tag === 'DAV::status') {
++						$propStatus = self::ReportStatusCode($value);
++					} elseif ($level === 5) {
++						switch ($tag) {
++							case 'DAV::getetag':
++								$properties['etag'] = preg_replace('/^"(.*)"$/D', '$1', $value);
++								break;
++							case 'DAV::getlastmodified':
++								$properties['getlastmodified'] = $value;
++								break;
++							case 'urn:ietf:params:xml:ns:caldav:calendar-data':
++								$properties['data'] = $value;
++								break;
++						}
+ 					}
+-					break;
+-				case 'DAV::href':
+-					ZLog::Write(LOGLEVEL_WBXML, sprintf("z_caldav->DoCalendarQuery... parsing xml node 'DAV::href'"));
+-					$response['href'] = basename( rawurldecode($v['value']) );
+-					break;
+-				case 'DAV::getetag':
+-					ZLog::Write(LOGLEVEL_WBXML, sprintf("z_caldav->DoCalendarQuery... parsing xml node 'DAV::getetag'"));
+-					$response['etag'] = preg_replace('/^"?([^"]+)"?/', '$1', $v['value']);
+-					break;
+-				case 'urn:ietf:params:xml:ns:caldav:calendar-data':
+-					ZLog::Write(LOGLEVEL_WBXML, sprintf("z_caldav->DoCalendarQuery... parsing xml node 'urn:ietf:params:xml:ns:caldav:calendar-data'"));
+-					$response['data'] = $v['value'];
+-					break;
++				}
+ 			}
+ 		}
+-		return $report;
++		return array($report, $token);
+ 	}
+ 
++	private static function ReportStatusCode($status) {
++		return preg_match('/^HTTP\/\S+\s+(\d{3})(?:\s|$)/', trim($status), $match) ? (int) $match[1] : 0;
++	}
++
++
+ 	/**
+ 	 * Get a list of events in a range from $start to $finish.  The dates should be in the
+ 	 * format yyyymmddThhmmssZ and should be in GMT.  The events are returned as an
+@@ -993,18 +1046,52 @@ EOFILTER;
+ 	 * @param boolean   $initial            It's the first synchronization
+ 	 * @param boolean   $support_dav_sync   The CalDAV server supports sync-collection
+ 	 *
+-	 * @return array of responses
++	 * @return array|null Entries and a reconcile flag, or null if the report failed.
+ 	 */
+ 	public function GetSync($relative_url = null, $initial = true, $support_dav_sync = false) {
+ 		if (!empty($relative_url)) {
+ 			$this->SetCalendar($relative_url);
+ 		}
+-		$hasToken = !$initial && isset($this->synctoken[$this->calendar_url]);
+-
++		if ($initial) {
++			unset($this->synctoken[$this->calendar_url]);
++		}
++		$token = $support_dav_sync ? ($this->synctoken[$this->calendar_url] ?? '') : '';
++		$this->RequestSyncReport($support_dav_sync, $token);
++		if ($token !== '' && $this->IsExpiredSyncToken()) {
++			// One retry per poll; if it fails the next poll starts from scratch.
++			unset($this->synctoken[$this->calendar_url]);
++			$token = '';
++			$this->RequestSyncReport(true, $token);
++		}
++		if ($this->httpResponseCode !== 207 || ($this->xmlnodes[0]['tag'] ?? null) !== 'DAV::multistatus') {
++			return null;
++		}
++		[$entries, $nextToken] = $this->ParseCalendarReport($support_dav_sync && $token !== '');
+ 		if ($support_dav_sync) {
+-			$token = ($hasToken ? $this->synctoken[$this->calendar_url] : "");
+-			ZLog::Write(LOGLEVEL_WBXML, sprintf("CalDAVClient->GetSync called for %s'%s' with token '%s'", ($initial ? "initial sync of " : ""), $this->calendar_url, $token));
++			if ($nextToken === null || $nextToken === '') {
++				ZLog::Write(LOGLEVEL_WARN, 'CalDAVClient->GetSync(): native report did not return a sync token');
++				return null;
++			}
++			$this->synctoken[$this->calendar_url] = $nextToken;
++		}
++		return ['entries' => $entries, 'reconcile' => $support_dav_sync && !$initial && $token === ''];
++	}
++
++	private function IsExpiredSyncToken() {
++		if ($this->httpResponseCode !== 403 || ($this->xmlnodes[0]['tag'] ?? null) !== 'DAV::error') {
++			return false;
++		}
++		foreach ($this->xmlnodes as $node) {
++			if ($node['level'] === 2 && $node['tag'] === 'DAV::valid-sync-token') {
++				return true;
++			}
++		}
++		return false;
++	}
+ 
++	private function RequestSyncReport($nativeSync, $token) {
++		if ($nativeSync) {
++			$token = htmlspecialchars($token, ENT_XML1, 'UTF-8');
+ 			$body = <<<EOXML
+ <?xml version="1.0" encoding="utf-8"?>
+ <D:sync-collection xmlns:D="DAV:">
+@@ -1034,45 +1121,5 @@ EOXML;
+ 
+ 		$this->SetDepth(1);
+ 		$this->DoRequest($this->calendar_url, "REPORT", $body, "text/xml");
+-
+-		$report = array();
+-		foreach ($this->xmlnodes as $k => $v) {
+-			switch ($v['tag']) {
+-				case 'DAV::response':
+-					if ($v['type'] == 'open') {
+-						$response = array();
+-					}
+-					elseif ($v['type'] == 'close') {
 -						$report[] = $response;
 -						ZLog::Write(LOGLEVEL_WBXML, sprintf("CalDAVClient->GetSync return value includes response: %s",implode("|",$response)));
-+						if (isset($response['href']) && isset($response['etag'])) {
-+							$report[] = $response;
-+							ZLog::Write(LOGLEVEL_WBXML, sprintf("CalDAVClient->GetSync return value includes response: %s",implode("|",$response)));
-+						}
+-					}
+-					break;
+-				case 'DAV::href':
+-					$response['href'] = basename( rawurldecode($v['value']) );
+-					break;
+-				case 'DAV::getlastmodified':
+-					if (isset($v['value'])) {
+-						$response['getlastmodified'] = $v['value'];
+-					}
+-					else {
+-						$response['getlastmodified'] = '';
+-					}
+-					break;
+-				case 'DAV::getetag':
+-					$response['etag'] = preg_replace('/^"?([^"]+)"?/', '$1', $v['value']);
+-					break;
+-				case 'DAV::sync-token':
+-					$this->synctoken[$this->calendar_url] = $v['value'];
+-					ZLog::Write(LOGLEVEL_DEBUG, sprintf("CalDAVClient->GetSync: Response from '%s' includes sync token: '%s'", $this->calendar_url, $this->synctoken[$this->calendar_url]));
+-					break;
+-			}
+-		}
+-
+-		// Report sync-token support on initial sync
+-		if ($initial && $support_dav_sync && !isset($this->synctoken[$this->calendar_url])) {
+-			ZLog::Write(LOGLEVEL_WARN, 'CalDAVClient->GetSync(): no DAV::sync-token received; did you set CALDAV_SUPPORTS_SYNC correctly?');
+-		}
+-
+-		return $report;
+ 	}
+ };
