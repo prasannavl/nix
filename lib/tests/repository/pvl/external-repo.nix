@@ -1,14 +1,9 @@
 {pkgs}: let
-  root = ../../../..;
+  sources = import ./isolated-sources.nix;
   system = pkgs.stdenv.hostPlatform.system;
-  isolated = name: path:
-    builtins.path {
-      inherit name path;
-    };
-
-  coreSource = isolated "ab-core-phase10d" (root + "/ab/core");
-  repoSource = isolated "ab-repo-phase10d" (root + "/ab/repo");
-  fixtureSource = isolated "ab-external-repo-fixture" (root + "/ab/tests/fixtures/external-repo");
+  coreSource = sources.component "core";
+  repoSource = sources.component "repo";
+  fixtureSource = sources.fixture "external-repo";
 
   fixture = import fixtureSource {
     abCoreSource = coreSource;
@@ -23,6 +18,14 @@
   dependent = packageSet.dependent;
   packageOpsManifest = fixture.tasks.packageOps.manifest.packages;
   repoCheck = fixture.checks.external-repository;
+  withoutChecks = import repoSource {
+    inherit (fixture) core;
+    repository = builtins.removeAttrs fixture.repository ["checksFor"];
+  };
+  abWithoutChecks = fixture.core.mk {
+    inherit (fixture) pkgs;
+    extensions = [withoutChecks.extension];
+  };
 in
   assert fixture.core.name == "ab-core";
   assert fixture.repoComponent.name == "ab-repo";
@@ -76,6 +79,7 @@ in
   assert builtins.attrNames fixture.tasks.apps == ["fmt" "lint"];
   assert builtins.attrNames fixture.tasks.packages == ["fmt" "lint"];
   assert repoCheck.name == "ab-external-repository-check";
+  assert builtins.attrNames abWithoutChecks.repo == ["packages" "root" "tasks"];
     pkgs.runCommand "abird-external-repo-fixture" {
       nativeBuildInputs = [pkgs.ripgrep];
     } ''
@@ -91,10 +95,7 @@ in
 
       bash ${./audit-component-source.sh} ${repoSource}
 
-      if rg -n 'ab/(runtime|services|stack)|hosts/|config/|lib/flake|overlays/|pkgs/' ${fixtureSource}; then
-        echo "external repository fixture reaches undeclared repository source" >&2
-        exit 1
-      fi
+      bash ${./audit-fixture-source.sh} 'ab/(runtime|services|stack)|hosts/|config/|lib/flake|overlays/|pkgs/' ${fixtureSource}
 
       touch "$out"
     ''

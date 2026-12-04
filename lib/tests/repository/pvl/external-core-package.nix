@@ -1,13 +1,8 @@
 {pkgs}: let
-  root = ../../../..;
+  sources = import ./isolated-sources.nix;
   system = pkgs.stdenv.hostPlatform.system;
-  isolated = name: path:
-    builtins.path {
-      inherit name path;
-    };
-
-  coreSource = isolated "ab-core-phase10a" (root + "/ab/core");
-  fixtureSource = isolated "ab-external-core-package-fixture" (root + "/ab/tests/fixtures/external-core-package");
+  coreSource = sources.component "core";
+  fixtureSource = sources.fixture "external-core-package";
 
   fixture = import fixtureSource {
     abCoreSource = coreSource;
@@ -47,10 +42,7 @@ in
       test -x ${package}/bin/external-core-python
       test "$(${package}/bin/external-core-python)" = "external ab-core fixture"
 
-      if rg -n 'ab/(runtime|services|repo|stack)|hosts/|config/|lib/flake' ${fixtureSource}; then
-        echo "external core/package fixture reaches outside ab-core" >&2
-        exit 1
-      fi
+      bash ${./audit-fixture-source.sh} 'ab/(runtime|services|repo|stack)|hosts/|config/|lib/flake' ${fixtureSource}
 
       touch "$out"
     ''

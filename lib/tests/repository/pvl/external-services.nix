@@ -1,19 +1,9 @@
 {pkgs}: let
-  root = ../../../..;
+  sources = import ./isolated-sources.nix;
   system = pkgs.stdenv.hostPlatform.system;
-  isolated = name: path:
-    builtins.path {
-      inherit name path;
-    };
-
-  coreSource = isolated "ab-core-phase10c" (root + "/ab/core");
-  servicesSource = builtins.path {
-    name = "ab-services-phase10c";
-    path = root + "/ab/services";
-    # The consumer needs the component, not its owners' test inputs.
-    filter = path: type: type != "directory" || builtins.baseNameOf path != "tests";
-  };
-  fixtureSource = isolated "ab-external-services-fixture" (root + "/ab/tests/fixtures/external-services");
+  coreSource = sources.component "core";
+  servicesSource = sources.component "services";
+  fixtureSource = sources.fixture "external-services";
 
   fixture = import fixtureSource {
     abCoreSource = coreSource;
@@ -29,7 +19,7 @@
     kanidmPackage = fixture.pkgs.hello;
     url = "https://auth.example.test";
   };
-  stalwartProbe = stalwart.mkApplyScript {
+  stalwartArgs = {
     name = "stalwart-probe";
     cliPackage = fixture.pkgs.hello;
     configHostPath = "/fixture/config.json";
@@ -37,6 +27,14 @@
     image = "fixture/stalwart:unused";
     planHostPath = "/fixture/plan.json";
   };
+  stalwartProbes = [
+    (stalwart.mkApplyScript stalwartArgs) # default Podman
+    (stalwart.mkApplyScript (stalwartArgs
+      // {
+        runtime = "systemd";
+        serviceName = "stalwart-probe.service";
+      }))
+  ];
 
   machineConfig = fixture.machineIdSystem.config;
   stateDir = machineConfig.services.machine-id.stateDir;
@@ -57,7 +55,7 @@ in
   assert (builtins.functionArgs kanidm.mkApplyScript).kanidmPackage == false;
   assert (builtins.functionArgs stalwart.mkApplyScript).cliPackage == false;
   assert fixture.pkgs.lib.hasSuffix "/bin/kanidm-probe" (fixture.pkgs.lib.getExe kanidmProbe);
-  assert fixture.pkgs.lib.hasSuffix "/bin/stalwart-probe" (fixture.pkgs.lib.getExe stalwartProbe);
+  assert builtins.all (probe: fixture.pkgs.lib.hasSuffix "/bin/stalwart-probe" (fixture.pkgs.lib.getExe probe)) stalwartProbes;
   # Exercise a custom directory without freezing the fixture's spelling.
   assert stateDir != fixture.machineIdSystem.options.services.machine-id.stateDir.default;
   assert builtins.elem
@@ -86,10 +84,7 @@ in
 
       bash ${./audit-component-source.sh} ${servicesSource}
 
-      if rg -n 'ab/(runtime|repo|stack)|hosts/|config/|lib/flake|overlays/|pkgs/' ${fixtureSource}; then
-        echo "external services fixture reaches undeclared repository source" >&2
-        exit 1
-      fi
+      bash ${./audit-fixture-source.sh} 'ab/(runtime|repo|stack)|hosts/|config/|lib/flake|overlays/|pkgs/' ${fixtureSource}
 
       touch "$out"
     ''

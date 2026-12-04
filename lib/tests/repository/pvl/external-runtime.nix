@@ -1,14 +1,9 @@
 {pkgs}: let
-  root = ../../../..;
+  sources = import ./isolated-sources.nix;
   system = pkgs.stdenv.hostPlatform.system;
-  isolated = name: path:
-    builtins.path {
-      inherit name path;
-    };
-
-  coreSource = isolated "ab-core-phase10b" (root + "/ab/core");
-  runtimeSource = isolated "ab-runtime-phase10b" (root + "/ab/runtime");
-  fixtureSource = isolated "ab-external-runtime-fixture" (root + "/ab/tests/fixtures/external-runtime");
+  coreSource = sources.component "core";
+  runtimeSource = sources.component "runtime";
+  fixtureSource = sources.fixture "external-runtime";
 
   fixture = import fixtureSource {
     abCoreSource = coreSource;
@@ -59,10 +54,7 @@ in
 
       bash ${./audit-component-source.sh} ${runtimeSource}
 
-      if rg -n 'ab/(services|repo|stack)|hosts/|config/|lib/flake|overlays/|pkgs/' ${fixtureSource}; then
-        echo "external runtime fixture reaches undeclared repository source" >&2
-        exit 1
-      fi
+      bash ${./audit-fixture-source.sh} 'ab/(services|repo|stack)|hosts/|config/|lib/flake|overlays/|pkgs/' ${fixtureSource}
 
       touch "$out"
     ''

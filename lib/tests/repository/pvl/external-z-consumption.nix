@@ -1,17 +1,9 @@
 {pkgs}: let
-  root = ../../../..;
+  sources = import ./isolated-sources.nix;
   system = pkgs.stdenv.hostPlatform.system;
-  isolated = name: path:
-    builtins.path {
-      inherit name path;
-    };
-
-  coreSource = isolated "ab-core-phase10a" (root + "/ab/core");
-  stackSource = isolated "ab-stack-phase10f" (root + "/ab/stack");
-  externalPackageSource =
-    isolated
-    "ab-external-core-package-fixture"
-    (root + "/ab/tests/fixtures/external-core-package");
+  coreSource = sources.component "core";
+  stackSource = sources.component "stack";
+  externalPackageSource = sources.fixture "external-core-package";
 
   external = import externalPackageSource {
     abCoreSource = coreSource;
@@ -124,10 +116,7 @@ in
       test -x ${externalPackage}/bin/external-core-python
       test "$(${externalPackage}/bin/external-core-python)" = "external ab-core fixture"
 
-      if rg -n '(^|[,{[:space:]])stack([,}[:space:]]|$)' ${externalPackageSource}/package.nix; then
-        echo "external package constructor acquired stack input" >&2
-        exit 1
-      fi
+      bash ${./audit-fixture-source.sh} '(^|[,{[:space:]])stack([,}[:space:]]|$)' ${externalPackageSource}/package.nix
 
       touch "$out"
     ''
