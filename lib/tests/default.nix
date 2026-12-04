@@ -14,6 +14,59 @@
   hostNetworkQosTests = import ../../ab/services/host-network-qos/tests {pkgs = pkgs;};
   kanidmTests = import ../../ab/services/kanidm/tests {pkgs = pkgs;};
   llamaRouterTests = import ../../ab/services/llama-router/tests {pkgs = pkgs;};
+  lintDiffPackagesTest =
+    pkgs.runCommand "lint-diff-packages-test" {
+      nativeBuildInputs = [pkgs.bash pkgs.git pkgs.gnused pkgs.jq];
+    } ''
+      sed '$d' ${../../scripts/lint.sh} > lint-functions.sh
+      source ./lint-functions.sh
+      git init -q fixture
+      cd fixture
+      git config user.email fixture@example.invalid
+      git config user.name Fixture
+      PROJECT_NAMES=()
+      manifest_package_records() {
+        printf '%s\n' '{"path":"pkgs/src","watchPaths":["shared"]}' '{"path":"pkgs/live","watchPaths":["live"]}'
+      }
+      expect_diff() {
+        local packages files
+        parse_lint_args --diff --base "$1"
+        packages="$(collect_changed_package_paths | tr '\0' '\n')"
+        files="$(collect_root_files '*' | tr '\0' '\n')"
+        [ "$packages|$files" = "$2|$3" ] || die "base $1: expected [$2|$3], got [$packages|$files]"
+      }
+
+      mkdir shared live
+      touch shared/source live/tracked
+      git add shared live && git commit -qm base
+      expect_diff HEAD "" ""
+      touch shared/gone && echo changed > live/tracked
+      git add shared live && git commit -qm add
+      git rm -q shared/gone
+      expect_diff HEAD^ pkgs/live live/tracked
+      git commit -qm deletion
+      expect_diff HEAD pkgs/src ""
+      expect_diff origin/master pkgs/src ""
+      expect_diff HEAD~2 pkgs/live live/tracked
+
+      git mv shared/source live/destination
+      expect_diff origin/master $'pkgs/src\npkgs/live' live/destination
+      git commit -qm rename
+      expect_diff HEAD $'pkgs/src\npkgs/live' live/destination
+      rm live/tracked
+      expect_diff HEAD pkgs/live ""
+      expect_diff origin/master pkgs/live ""
+      git add -u live/tracked
+      expect_diff HEAD pkgs/live ""
+      expect_diff origin/master pkgs/live ""
+      git restore --staged --worktree live/tracked
+      touch live/untracked
+      expect_diff HEAD pkgs/live live/untracked
+      rm live/untracked
+      git commit --allow-empty -qm empty
+      expect_diff HEAD "" ""
+      touch "$out"
+    '';
   lintManifestTempCleanupTest =
     pkgs.runCommand "lint-manifest-temp-cleanup-test" {
       nativeBuildInputs = [pkgs.bash pkgs.gnused];
@@ -244,6 +297,7 @@ in
     lib-llama-router-module = llamaRouterTests.module;
     lib-lint-markdown = import ../../scripts/tests/lint-markdown.nix {pkgs = pkgs;};
     lib-update-helper-repository = import ../../scripts/update/tests {pkgs = pkgs;};
+    lib-lint-diff-packages = lintDiffPackagesTest;
     lib-lint-manifest-temp-cleanup = lintManifestTempCleanupTest;
     lib-lint-no-ifd = lintNoIfdTest;
     lib-model-reconciler-wrapper = modelReconcilerTest;

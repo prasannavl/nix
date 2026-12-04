@@ -227,6 +227,10 @@ parse_lint_args() {
 	if [ "${LINT_MODE}" = auto ] && [ -z "${LINT_DIFF_BASE}" ]; then
 		LINT_DIFF_BASE='origin/master'
 	fi
+
+	if [ "$(lint_scope)" = diff ]; then
+		resolve_diff_base
+	fi
 }
 
 emit_unique_existing_from() {
@@ -256,8 +260,26 @@ lint_scope() {
 	esac
 }
 
+resolve_diff_base() {
+	# Choose the fallback before filtering by path, status or existence.
+	# As in collection, an unavailable base contributes no committed paths.
+	local base_tree
+	base_tree="$(git rev-parse --verify --quiet "${LINT_DIFF_BASE}^{tree}")" || base_tree=''
+	if [ -n "${base_tree}" ] && [ "${base_tree}" != "$(git rev-parse 'HEAD^{tree}')" ]; then
+		return 0
+	fi
+
+	if git rev-parse --verify HEAD^ >/dev/null 2>&1 &&
+		[ -z "$(git --no-optional-locks status --porcelain --untracked-files=normal)" ]; then
+		LINT_DIFF_BASE='HEAD^'
+	elif [ -z "${base_tree}" ]; then
+		LINT_DIFF_BASE=''
+	fi
+}
+
 collect_diff_files() {
 	local -a patterns=("$@")
+	# shellcheck disable=SC2034 # Passed by name to emit_unique_existing_from.
 	local -A seen=()
 
 	if [ -n "${LINT_DIFF_BASE}" ]; then
@@ -267,14 +289,11 @@ collect_diff_files() {
 	emit_unique_existing_from seen git diff --name-only -z --cached --diff-filter=ACMR -- "${patterns[@]}"
 	emit_unique_existing_from seen git diff --name-only -z --diff-filter=ACMR -- "${patterns[@]}"
 	emit_unique_existing_from seen git ls-files -z --others --exclude-standard -- "${patterns[@]}"
-
-	if [ "${#seen[@]}" -eq 0 ] && git rev-parse --verify HEAD^ >/dev/null 2>&1; then
-		emit_unique_existing_from seen git diff --name-only -z --diff-filter=ACMR HEAD^ HEAD -- "${patterns[@]}"
-	fi
 }
 
 collect_repo_files() {
 	local -a patterns=("$@")
+	# shellcheck disable=SC2034 # Passed by name to emit_unique_existing_from.
 	local -A seen=()
 
 	emit_unique_existing_from seen git ls-files -z --cached --others --exclude-standard -- "${patterns[@]}"
@@ -379,22 +398,35 @@ run_manifest_command_body() {
 }
 
 collect_changed_package_paths() {
-	local -a all_changed=()
-	local project_path changed
+	local -a all_changed=() paths=()
+	local project_path changed watched
 
-	mapfile -d $'\0' -t all_changed < <(collect_files '*')
+	mapfile -d $'\0' -t all_changed < <(
+		collect_files '*'
+		# Source deletions also affect package checks; file linters need existing files.
+		local -a deletions=(git diff --name-only -z --no-renames --diff-filter=D)
+		if [ -n "${LINT_DIFF_BASE}" ]; then
+			"${deletions[@]}" "${LINT_DIFF_BASE}" --
+		else
+			"${deletions[@]}" --cached --
+			"${deletions[@]}" --
+		fi
+	)
 
-	while IFS= read -r project_path; do
+	while IFS=$'\t' read -r -a paths; do
+		project_path="${paths[0]}"
 		if ! matches_selected_project "${project_path}"; then
 			continue
 		fi
 		for changed in "${all_changed[@]}"; do
-			if [[ "${changed}" = "${project_path}/"* ]]; then
-				printf '%s\0' "${project_path}"
-				break
-			fi
+			for watched in "${paths[@]}"; do
+				if [[ "${changed}" = "${watched}" || "${changed}" = "${watched}/"* ]]; then
+					printf '%s\0' "${project_path}"
+					break 2
+				fi
+			done
 		done
-	done < <(manifest_package_records | jq -r '.path')
+	done < <(manifest_package_records | jq -r '[.path, .watchPaths[]?] | @tsv')
 }
 
 collect_all_package_paths() {

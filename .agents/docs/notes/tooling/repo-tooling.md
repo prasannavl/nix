@@ -37,6 +37,18 @@ scripts.
   through the shared package contract.
 - Shared helper libraries should own language conventions end to end where
   practical so child flakes do not repeat boilerplate.
+- Diff lint selects a package for changes under its directory or matching
+  `passthru.pkgOps.watchPaths`. List literal repo-relative files or directories,
+  not globs. Spaces work; avoid tabs, line breaks and backslashes in manifest
+  paths (lint reads TSV). Tracked deletions relative to the diff base select
+  packages too; file linters still receive only existing paths. Watches are
+  selection metadata, not build inputs.
+- For a test that needs a host runtime, set
+  `passthru.pkgOps.checks.test.command` to a command run from the package
+  directory. Use `runtimeInputs = []` if the command checks its own
+  prerequisites. Selected diff, `--project` and `--full` lint run it;
+  `--full-no-test` skips it. This alone does not register a flake check or a
+  host build dependency.
 
 ## Human docs and commands
 
@@ -92,8 +104,8 @@ scripts.
 - `scripts/update.sh`
 - `scripts/support/update-helper.py`
 - `scripts/support/podman-image-updater.py`
-- `lib/flake/lint.nix`
-- `lib/flake/pkg-helper.nix`
+- `ab/repo/tasks.nix`
+- `ab/core/packaging/pkg-helper.nix`
 - `README.md`
 
 ## Provenance

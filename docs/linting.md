@@ -12,9 +12,11 @@ This repo splits formatting and linting into two layers:
 - `nix run .#lint`: run the standard read-only lint and check flow.
 - `nix run .#lint -- --full`: run the full lint scope explicitly.
 - `nix run .#lint -- fix`: apply safe auto-fixes, then re-run lint.
-- `nix run .#lint -- --diff`: lint only changed files and changed packages.
-- `nix run .#lint -- fix --diff`: apply diff-scoped auto-fixes, then re-run
-  diff-scoped lint.
+- `nix run .#lint -- --diff --base <ref>`: lint changed files and affected
+  packages.
+- `nix run .#lint -- fix --diff --base <ref>`: run fixes, then lint the diff.
+  The formatter and Terraform fixes can modify files outside the diff. Use the
+  read-only command above if unrelated files must stay untouched.
 - `nix run .#lint -- --project <name>`: limit package work to selected child
   flakes.
 - `nix run .#fmt -- --project <name>`: limit formatting to selected child
@@ -59,6 +61,12 @@ Package tooling handles files inside child flakes:
 
 `checks.*` stay read-only. Mutating behavior belongs in package apps such as
 `fmt` and `lint-fix`.
+
+Diff lint selects a package when a change touches its directory or a literal
+file or directory in `passthru.pkgOps.watchPaths`. Deletions and the old path of
+a rename count. Watches select checks; they do not add build inputs. A
+`pkgOps.checks.test.command` runs from the package directory on the lint host,
+not in a derivation. `--full-no-test` omits those test commands.
 
 ## Common Package Commands
 

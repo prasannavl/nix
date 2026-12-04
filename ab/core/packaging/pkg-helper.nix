@@ -505,12 +505,14 @@
               || !pkgOpsEval.success
               || pkgOps == null
             then null
-            else {
-              inherit name;
-              path = pkgOps.path;
-              apps = builtins.mapAttrs (_: stripPkgOp) (pkgOps.apps or {});
-              checks = builtins.mapAttrs (_: stripPkgOp) (pkgOps.checks or {});
-            }
+            else
+              {
+                inherit name;
+                path = pkgOps.path;
+                apps = builtins.mapAttrs (_: stripPkgOp) (pkgOps.apps or {});
+                checks = builtins.mapAttrs (_: stripPkgOp) (pkgOps.checks or {});
+              }
+              // attrIf (pkgOps ? watchPaths) "watchPaths" pkgOps.watchPaths
         ) (builtins.attrNames packageSet)
       );
     };
