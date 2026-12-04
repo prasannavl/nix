@@ -9,6 +9,7 @@ init_vars() {
 	forgejo_config_path="${FORGEJO_CONFIG_PATH-/var/lib/gitea/custom/conf/app.ini}"
 	forgejo_container="${FORGEJO_CONTAINER-forgejo_forgejo_1}"
 	forgejo_group_claim_name="${FORGEJO_GROUP_CLAIM_NAME-groups}"
+	forgejo_health_url="${FORGEJO_HEALTH_URL-}"
 	forgejo_issuer_host_address="${FORGEJO_ISSUER_HOST_ADDRESS-}"
 	forgejo_issuer_url="${FORGEJO_ISSUER_URL-}"
 	forgejo_cli_timeout_seconds="${FORGEJO_CLI_TIMEOUT_SECONDS-10}"
@@ -93,22 +94,29 @@ forgejo_cli_retry() {
 }
 
 wait_for_forgejo() {
-	local deadline output
-	deadline="$(deadline_after_wait)"
+	local deadline remaining status=""
+	deadline=$((SECONDS + forgejo_wait_seconds))
 
-	while true; do
-		if output="$(forgejo_cli admin auth list --vertical-bars 2>&1)"; then
+	# Quadlet starts the container before Forgejo finishes loading app.ini.
+	while [ "$SECONDS" -lt "$deadline" ]; do
+		remaining=$((deadline - SECONDS))
+		[ "$remaining" -gt 0 ] || break
+		if [ "$remaining" -gt 5 ]; then
+			remaining=5
+		fi
+		if status="$(curl --disable --noproxy '*' --silent --output /dev/null \
+			--write-out '%{http_code}' --max-time "$remaining" "$forgejo_health_url")" &&
+			[ "$status" = 200 ]; then
 			return 0
 		fi
 
-		if deadline_reached "$deadline"; then
-			printf '%s\n' "$output" >&2
-			printf 'Forgejo did not become ready for auth reconciliation after %ss\n' "$forgejo_wait_seconds" >&2
-			exit 1
-		fi
-
-		sleep 2
+		[ "$SECONDS" -lt "$deadline" ] || break
+		sleep 1
 	done
+
+	printf 'Forgejo health check did not return HTTP 200 after %ss (last status: %s)\n' \
+		"$forgejo_wait_seconds" "${status:-000}" >&2
+	return 1
 }
 
 wait_for_oidc_discovery() {
@@ -182,13 +190,14 @@ apply_oauth() {
 
 	require_value forgejo_auth_name "$forgejo_auth_name"
 	require_value forgejo_client_id "$forgejo_client_id"
+	require_value forgejo_health_url "$forgejo_health_url"
 	require_value forgejo_issuer_url "$forgejo_issuer_url"
 	require_value forgejo_container "$forgejo_container"
 	require_value forgejo_config_path "$forgejo_config_path"
 	require_value forgejo_work_path "$forgejo_work_path"
 
 	client_secret="$(load_client_secret)"
-	wait_for_forgejo
+	wait_for_forgejo || return "$?"
 	wait_for_oidc_discovery
 
 	mapfile -d '' -t args < <(oauth_args "$client_secret")
