@@ -15,6 +15,15 @@
   retention. A subsequent deploy verifies/reacquires rather than trusts old
   preparation evidence. No durable prepare ticket or indefinite GC roots.
 
+### Caller-side GC before build
+
+The native build planner reads `.drvPath` on the caller, then copies that path
+to the builder in a later command. Neither the path string nor a builder lease
+roots it in the caller's store. If the copy reports a missing derivation,
+compare its exact path and the copy time with the caller's GC journal. A later
+successful evaluation can recreate the same path; it does not disprove the race.
+Abird `67622b8d1` documents this window, not a runtime fix.
+
 ## Shared admission
 
 - `fleet/admission.rs`: one invocation-owned control, scoped threads only for
