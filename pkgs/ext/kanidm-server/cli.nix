@@ -1,9 +1,8 @@
 {
   pkgs,
   lib,
-  release ? "kanidm-server",
 }: let
-  source = (import ./sources.nix).${release};
+  source = (import ./sources.nix).kanidm-server;
   buildPkgs =
     if source.cli.unstable
     then pkgs.unstable
@@ -26,10 +25,8 @@ in
         name = source.cli.vendorName;
         hash = source.cli.cargoHash;
       };
-      # This repository pins each CLI and server image together as one reviewed
-      # compatibility unit (see sources.nix). nixpkgs marks the whole 1.10 series
-      # end-of-life, which would otherwise block evaluating the repo's own pin.
-      # Drop only that EOL notice; any other known vulnerability still blocks.
+      # The server and CLI are reviewed together. Drop only series EOL notices
+      # for this pin; any other known vulnerability still blocks.
       meta =
         (old.meta or {})
         // {

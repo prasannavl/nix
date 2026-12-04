@@ -1,17 +1,20 @@
 {pkgs}: let
   lib = pkgs.lib;
-  sources = import ../sources.nix;
-  mkCli = release: old: let
+  source = (import ../sources.nix).kanidm-server;
+  mkCli = old: let
     buildPkgs = {
       rustc.version = "1000";
       fetchFromGitHub = args: args;
       rustPlatform.fetchCargoVendor = args: args;
-      ${sources.${release}.cli.package}.overrideAttrs = override: override old;
+      ${source.cli.package}.overrideAttrs = override: override old;
     };
   in
     import ../cli.nix {
-      inherit lib release;
-      pkgs = buildPkgs // {unstable = buildPkgs;};
+      lib = lib;
+      pkgs =
+        if source.cli.unstable
+        then {unstable = buildPkgs;}
+        else buildPkgs;
     };
   old = {
     passthru.retained = true;
@@ -25,26 +28,23 @@
     };
   };
   remaining = ["CVE-2099-1234" "Another security advisory"];
-  validRelease = release: let
-    package = mkCli release old;
-    source = sources.${release};
-  in
-    package.meta.knownVulnerabilities
-    == remaining
-    && package.meta.description == old.meta.description
-    && package.passthru.retained
-    && package.passthru.release == source
-    && package.version == source.version
-    && package.src.tag == "v${source.version}"
-    && package.src.hash == source.cli.sourceHash
-    && package.cargoDeps.hash == source.cli.cargoHash;
-  noMeta = mkCli "kanidm-server" {passthru = {};};
-  noAdvisories = mkCli "kanidm-server" {
+  package = mkCli old;
+  noMeta = mkCli {passthru = {};};
+  noAdvisories = mkCli {
     passthru = {};
     meta.description = "no advisories";
   };
 in
-  assert builtins.all validRelease (builtins.attrNames sources);
+  assert package.meta.knownVulnerabilities == remaining;
+  assert package.meta.description == old.meta.description;
+  assert package.passthru.retained;
+  assert package.passthru.release == source;
+  assert package.version == source.version;
+  assert package.src.tag == "v${source.version}";
+  assert package.src.hash == source.cli.sourceHash;
+  assert package.cargoDeps.src == package.src;
+  assert package.cargoDeps.name == source.cli.vendorName;
+  assert package.cargoDeps.hash == source.cli.cargoHash;
   assert noMeta.meta.knownVulnerabilities == [];
   assert noAdvisories.meta.knownVulnerabilities == [];
   assert noAdvisories.meta.description == "no advisories";
