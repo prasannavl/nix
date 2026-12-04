@@ -1,0 +1,16 @@
+# Automatic power profile package
+
+- [`pkgs/tools/auto-power-profile`](../../../../pkgs/tools/auto-power-profile/README.md)
+  is a standalone watcher with an opt-in `nixosModules.auto-power-profile`
+  export. It is not enabled in any host configuration.
+- The systemd unit supervises the existing binary and requires UPower and
+  power-profiles-daemon. Startup and restart record a baseline without writing a
+  profile.
+- The watcher logs one line per observed source transition, with the source
+  direction and the profile change or reason for leaving it alone.
+- Runtime boundaries: UPower `OnBattery` events and power-profiles-daemon's
+  `ActiveProfile` property. Only observed source transitions can write; no
+  startup write or replay. Tests do not use the live system bus.
+- Chrome 158's `chrome://discards` → **Toggle battery saver mode** is manual and
+  persistent (Always On or off). This package does not write Chrome preferences
+  or change browser settings.
