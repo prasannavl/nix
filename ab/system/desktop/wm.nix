@@ -2,10 +2,7 @@
   renderDevice ? "/dev/dri/zrender-default",
   drmDevices ? "/dev/dri/zcard-default",
 }: {...}: {
-  # No ibus Wayland IM frontend: it breaks keyboard focus for niri/sway
-  # clients (dropped keys after failed input-context creation) and no engine
-  # is installed. See
-  # .agents/docs/notes/hosts/pvl-a1-ibus-wayland-focus-2026-12.md
+  # Keep the stock IBus frontend: a failed Wayland input context can swallow keys.
   programs.sway = {
     enable = true;
     wrapperFeatures.gtk = true;
