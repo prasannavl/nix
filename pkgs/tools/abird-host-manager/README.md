@@ -486,11 +486,12 @@ Native fleet runs on an interactive terminal capture the `v` key and advertise
 it in a footer while running; an active scheduler also advertises `+/-`:
 `keys: +/-: concurrency · v: verbose · ctrl-c: cancel`. A `● Logs` header opens
 the block whenever verbose is on, naming the active view and when the oldest
-line it holds was recorded (`● Logs · run · since 14:32:05`). When retained
-errors are outside the current view, the footer highlights
-`ctrl/alt-e: view errors`, even with logs closed. `v` opens directly to Errors
-when errors are retained; `ctrl/alt-r` switches to the live Run view. Hiding
-drops the live ring but preserves the Errors view's bounded digest of errors and
+line it holds was recorded (`● Logs · run · since 14:32:05`). Outside the Errors
+view, the footer shows `ctrl/alt-e: view errors` in red if any error is
+retained, or `ctrl/alt-e: view warnings` in amber if only warnings are retained.
+The shortcut works even with logs closed. `v` opens directly to Errors when
+errors are retained; `ctrl/alt-r` switches to the live Run view. Hiding drops
+the live ring but preserves the Errors view's bounded digest of errors and
 warnings, with two lines of context on each side and `...` between non-adjacent
 excerpts. On narrow terminals the error shortcut takes priority over ordinary
 hints, and the escalating `ctrl-c` label is kept. No hint is printed after the

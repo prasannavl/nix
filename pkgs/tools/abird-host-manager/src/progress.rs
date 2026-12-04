@@ -415,12 +415,25 @@ pub enum VerboseView {
     Errors,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RetainedSeverity {
+    Warning,
+    Error,
+}
+
 impl ProgressState {
-    fn has_retained_errors(&self) -> bool {
-        self.retained_verbose
+    fn retained_severity(&self) -> Option<RetainedSeverity> {
+        if self
+            .retained_verbose
             .iter()
             .rev()
             .any(|line| line.tone == Tone::Failure)
+        {
+            Some(RetainedSeverity::Error)
+        } else {
+            // The digest always holds a diagnostic if it holds any context.
+            (!self.retained_verbose.is_empty()).then_some(RetainedSeverity::Warning)
+        }
     }
 
     /// Line count of the active view's content, bounding how far it can scroll.
@@ -2388,18 +2401,21 @@ impl ProgressReporter {
         self.redraw_stream(&mut output_frame);
     }
 
-    /// Retain hidden output for the errors view. Redraw on the first retained
-    /// error to advertise the shortcut, without opening the logs.
+    /// Retain hidden output for the errors view. Redraw when the shortcut's
+    /// severity changes, without opening the logs.
     pub fn retain_verbose_line(&self, tone: Tone, message: impl std::fmt::Display) {
         if !self.retains_verbose_history() {
             return;
         }
-        let first_error = self.state.lock().is_ok_and(|mut state| {
-            let first_error = tone == Tone::Failure && !state.has_retained_errors();
+        let severity_changed = self.state.lock().is_ok_and(|mut state| {
+            let may_change = tone.keeps_verbose_history()
+                || (state.after_context_remaining > 0
+                    && state.retained_verbose.len() == VERBOSE_MAX_RETAINED_LINES);
+            let before = may_change.then(|| state.retained_severity());
             record_verbose_line(&mut state, tone, message.to_string(), SystemTime::now());
-            first_error
+            before.is_some_and(|before| before != state.retained_severity())
         });
-        if first_error {
+        if severity_changed {
             self.refresh();
         }
     }
@@ -2558,7 +2574,7 @@ impl ProgressReporter {
             if state.verbose_active {
                 return false;
             }
-            state.verbose_view = if state.has_retained_errors() {
+            state.verbose_view = if state.retained_severity() == Some(RetainedSeverity::Error) {
                 VerboseView::Errors
             } else {
                 VerboseView::Run
@@ -2945,7 +2961,7 @@ impl ProgressReporter {
         Some(footer_hints(
             self.style,
             state.verbose_active.then_some(state.verbose_view),
-            state.has_retained_errors(),
+            state.retained_severity(),
             state.concurrency_available(),
             cancel,
             width,
@@ -3132,20 +3148,24 @@ impl KeyHint<'_> {
 fn footer_hints(
     style: TerminalStyle,
     view: Option<VerboseView>,
-    has_errors: bool,
+    severity: Option<RetainedSeverity>,
     concurrency: bool,
     cancel: &str,
     width: Option<usize>,
     pressed: Option<FeedbackKey>,
 ) -> String {
-    let show_error_hint = has_errors && view != Some(VerboseView::Errors);
+    let diagnostic_hint = severity.filter(|_| view != Some(VerboseView::Errors));
     let mut groups = Vec::new();
-    if show_error_hint {
-        // Keep the error shortcut ahead of ordinary hints on narrow terminals.
+    if let Some(severity) = diagnostic_hint {
+        // Keep the diagnostic shortcut ahead of ordinary hints on narrow terminals.
+        let (action, tone) = match severity {
+            RetainedSeverity::Warning => ("view warnings", Tone::LogWarning),
+            RetainedSeverity::Error => ("view errors", Tone::Failure),
+        };
         groups.push(vec![KeyHint {
             keys: &[(FeedbackKey::Errors, "ctrl/alt-e")],
-            action: "view errors",
-            tone: Tone::Failure,
+            action,
+            tone,
         }]);
     }
     groups.push(vec![KeyHint {
@@ -3159,7 +3179,7 @@ fn footer_hints(
             action: "run",
             tone: Tone::Muted,
         }];
-        if !show_error_hint {
+        if diagnostic_hint.is_none() {
             views.push(KeyHint {
                 keys: &[(FeedbackKey::Errors, "ctrl/alt-e")],
                 action: "errors",
@@ -3438,7 +3458,7 @@ fn verbose_overflow_line(style: TerminalStyle, above: usize, below: usize) -> Op
 /// the key footer. The result always fits inside the viewport so the region is
 /// cleared in place instead of scrolling, which is what lets hiding the verbose
 /// stream wipe it cleanly. A wait with no dashboard can still show open logs
-/// or the shortcut to retained errors.
+/// or the shortcut to retained diagnostics.
 fn live_region_lines(
     style: TerminalStyle,
     footer: Option<&str>,
@@ -3537,7 +3557,7 @@ fn live_region_lines(
             let detail = heartbeat_detail(active.detail.as_deref(), active.started.elapsed());
             vec![active_line(style, &active.label, Some(&detail))]
         }
-    } else if !context.is_empty() || (footer.is_some() && state.has_retained_errors()) {
+    } else if !context.is_empty() || (footer.is_some() && !state.retained_verbose.is_empty()) {
         Vec::new()
     } else {
         return None;
@@ -4481,7 +4501,7 @@ mod tests {
             let text = footer_hints(
                 color,
                 Some(VerboseView::Run),
-                false,
+                None,
                 true,
                 "cancel",
                 Some(180),
@@ -4494,7 +4514,7 @@ mod tests {
                 footer_hints(
                     plain,
                     Some(VerboseView::Run),
-                    false,
+                    None,
                     true,
                     "cancel",
                     Some(180),
@@ -4505,7 +4525,7 @@ mod tests {
         let narrow = footer_hints(
             color,
             Some(VerboseView::Run),
-            false,
+            None,
             true,
             "cancel",
             Some(60),
@@ -5151,7 +5171,7 @@ mod tests {
         let wide = footer_hints(
             plain,
             Some(VerboseView::Run),
-            false,
+            None,
             false,
             "confirm cancel",
             Some(120),
@@ -5166,7 +5186,7 @@ mod tests {
             footer_hints(
                 plain,
                 Some(VerboseView::Run),
-                false,
+                None,
                 false,
                 "confirm cancel",
                 Some(60),
@@ -5178,7 +5198,7 @@ mod tests {
             footer_hints(
                 plain,
                 Some(VerboseView::Run),
-                false,
+                None,
                 false,
                 "confirm cancel",
                 Some(25),
@@ -5189,17 +5209,17 @@ mod tests {
     }
 
     #[test]
-    fn retained_error_shortcut_renders_without_a_dashboard() {
+    fn retained_warning_shortcut_renders_without_a_dashboard() {
         let plain = TerminalStyle::from_capabilities(false, false);
-        let footer = "keys: ctrl/alt-e: view errors · ctrl-c: cancel";
+        let footer = "keys: ctrl/alt-e: view warnings · ctrl-c: cancel";
         let mut state = ProgressState::default();
         assert!(live_region_lines(plain, Some(footer), None, &state, None, true).is_none());
 
         record_verbose_line(
             &mut state,
-            Tone::Failure,
-            "failed".into(),
-            SystemTime::now(),
+            Tone::LogWarning,
+            "warning".into(),
+            SystemTime::UNIX_EPOCH,
         );
         assert_eq!(
             live_region_lines(plain, Some(footer), None, &state, None, true),
@@ -5232,25 +5252,67 @@ mod tests {
     }
 
     #[test]
-    fn footer_advertises_retained_errors_unless_already_in_errors_view() {
+    fn footer_advertises_retained_diagnostics_unless_already_in_errors_view() {
         let plain = TerminalStyle::from_capabilities(false, false);
-        let render = |view, has_errors, width| {
-            footer_hints(plain, view, has_errors, true, "cancel", width, None)
+        let render = |view, severity, width| {
+            footer_hints(plain, view, severity, true, "cancel", width, None)
         };
-        assert!(!render(None, false, None).contains("ctrl/alt-e"));
-        for view in [None, Some(VerboseView::Run)] {
-            let wide = render(view, true, Some(120));
-            assert!(wide.contains("ctrl/alt-e: view errors"), "{wide}");
-            assert_eq!(wide.matches("ctrl/alt-e").count(), 1, "{wide}");
-            assert_eq!(
-                render(view, true, Some(48)),
-                "keys: ctrl/alt-e: view errors · ctrl-c: cancel"
-            );
-            assert_eq!(render(view, true, Some(20)), "keys: ctrl-c: cancel");
+        assert!(!render(None, None, None).contains("ctrl/alt-e"));
+        for (severity, action) in [
+            (Some(RetainedSeverity::Warning), "view warnings"),
+            (Some(RetainedSeverity::Error), "view errors"),
+        ] {
+            for view in [None, Some(VerboseView::Run)] {
+                let wide = render(view, severity, Some(120));
+                assert!(wide.contains(&format!("ctrl/alt-e: {action}")), "{wide}");
+                assert_eq!(wide.matches("ctrl/alt-e").count(), 1, "{wide}");
+                assert_eq!(
+                    render(view, severity, Some(48)),
+                    format!("keys: ctrl/alt-e: {action} · ctrl-c: cancel")
+                );
+                assert_eq!(render(view, severity, Some(20)), "keys: ctrl-c: cancel");
+            }
+            let errors = render(Some(VerboseView::Errors), severity, None);
+            assert!(errors.contains("ctrl/alt-r: run"), "{errors}");
+            assert!(!errors.contains(action), "{errors}");
         }
-        let errors = render(Some(VerboseView::Errors), true, None);
-        assert!(errors.contains("ctrl/alt-r: run"), "{errors}");
-        assert!(!errors.contains("view errors"), "{errors}");
+    }
+
+    #[test]
+    fn footer_uses_warning_yellow_until_an_error_is_retained() {
+        let mut state = ProgressState::default();
+        let color = TerminalStyle::from_capabilities(true, false);
+        let render = |state: &ProgressState| {
+            footer_hints(
+                color,
+                None,
+                state.retained_severity(),
+                false,
+                "cancel",
+                None,
+                None,
+            )
+        };
+        let warning = "\x1b[38;5;178m: view warnings\x1b[0m";
+        let error = "\x1b[31m: view errors\x1b[0m";
+        let record = |state: &mut ProgressState, tone| {
+            record_verbose_line(state, tone, "output".into(), SystemTime::UNIX_EPOCH);
+        };
+
+        record(&mut state, Tone::Neutral);
+        assert!(!render(&state).contains("ctrl/alt-e"));
+        record(&mut state, Tone::LogWarning);
+        assert!(render(&state).contains(warning));
+        assert!(!render(&state).contains("\x1b[31m"));
+        record(&mut state, Tone::Failure);
+        record(&mut state, Tone::LogWarning);
+        assert!(render(&state).contains(error));
+        assert!(!render(&state).contains(warning));
+        for _ in 0..VERBOSE_MAX_RETAINED_LINES {
+            record(&mut state, Tone::LogWarning);
+        }
+        assert!(render(&state).contains(warning));
+        assert!(!render(&state).contains("\x1b[31m"));
     }
 
     #[test]
@@ -7013,17 +7075,17 @@ mod tests {
         reporter.phase_admission(3, 2, true, Some("draining"));
         assert_eq!(host_frame(&reporter).matches("draining").count(), 1);
         assert!(
-            !footer_hints(reporter.style, None, false, false, "cancel", None, None).contains("+/-")
+            !footer_hints(reporter.style, None, None, false, "cancel", None, None).contains("+/-")
         );
         assert!(
-            footer_hints(reporter.style, None, false, true, "cancel", None, None)
+            footer_hints(reporter.style, None, None, true, "cancel", None, None)
                 .contains("+/-: concurrency")
         );
         assert!(
             !footer_hints(
                 reporter.style,
                 Some(VerboseView::Run),
-                false,
+                None,
                 true,
                 "cancel",
                 None,
@@ -7035,7 +7097,7 @@ mod tests {
             footer_hints(
                 reporter.style,
                 Some(VerboseView::Run),
-                false,
+                None,
                 true,
                 "force exit",
                 Some(30),

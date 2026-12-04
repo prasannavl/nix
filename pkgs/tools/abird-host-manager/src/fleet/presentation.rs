@@ -2026,15 +2026,18 @@ fn format_agenix_status_line(line: &str) -> Option<&str> {
     None
 }
 
-fn format_verbose_line(line: &str) -> Option<String> {
-    let line = redact_sensitive_line(terminal_safe_line(line));
-    (!line.is_empty()).then_some(line)
+fn format_verbose_line(line: &str) -> Option<(Tone, String)> {
+    let line = terminal_safe_line(line);
+    if line.is_empty() {
+        return None;
+    }
+    // Classify before redaction so a redacted diagnostic keeps its severity.
+    let tone = verbose_line_tone(&line);
+    Some((tone, redact_sensitive_line(line)))
 }
 
-/// Classify one streamed verbose line so failures and warnings stand out while
-/// ordinary chatter stays muted. Mirrors nixbot's `color_for` intent: red wins
-/// over mild amber, everything else keeps the neutral nixbot gray, and zero
-/// counters such as `failed=0` or `deferred=0` stay neutral.
+/// Honor explicit warnings before inferring severity from diagnostic text.
+/// For inferred signals, red wins over amber and zero counters stay neutral.
 fn verbose_line_tone(line: &str) -> Tone {
     let mut lowercase = String::with_capacity(line.len());
     let mut rest = line;
@@ -2045,6 +2048,9 @@ fn verbose_line_tone(line: &str) -> Tone {
     }
     lowercase.push_str(rest);
     lowercase.make_ascii_lowercase();
+    if lowercase.trim_start().starts_with("warning:") {
+        return Tone::LogWarning;
+    }
     if lowercase.contains('✗')
         || ["error", "failed", "failure", "fatal", "panic", "unhealthy"]
             .iter()
@@ -2363,18 +2369,15 @@ pub fn format_process_line(
     format!("  │ [{subject} {stream}] {line}")
 }
 
-/// Classify, sanitize, and attribute one streamed line for the verbose section,
-/// or `None` when nothing survives sanitizing. Tone is read from the raw line,
-/// so a secret-bearing error line still classifies as a failure even though its
-/// body is replaced by the redaction marker.
+/// Sanitize, classify, and attribute one streamed line for the verbose section,
+/// or `None` when nothing survives sanitizing.
 fn verbose_stream_line(
     subject: &str,
     stream: Option<ProcessStream>,
     line: &str,
     prefix: bool,
 ) -> Option<(Tone, String)> {
-    let tone = verbose_line_tone(line);
-    let line = format_verbose_line(line)?;
+    let (tone, line) = format_verbose_line(line)?;
     Some((tone, format_process_line(subject, stream, &line, prefix)))
 }
 
@@ -2416,6 +2419,10 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+
+    fn verbose_text(line: &str) -> Option<String> {
+        format_verbose_line(line).map(|(_, text)| text)
+    }
 
     #[test]
     fn build_failure_digest_prefers_cause_over_cascading_nix_errors() {
@@ -3009,7 +3016,7 @@ mod tests {
             None
         );
         assert_eq!(
-            format_verbose_line(line).as_deref(),
+            verbose_text(line).as_deref(),
             Some("[sensitive output redacted]")
         );
     }
@@ -3136,7 +3143,7 @@ mod tests {
     #[test]
     fn verbose_and_failure_lines_are_terminal_safe_and_redact_whole_secrets() {
         assert_eq!(
-            format_verbose_line("  exact   spacing /nix/store/abc-app\n"),
+            verbose_text("  exact   spacing /nix/store/abc-app\n"),
             Some("  exact   spacing /nix/store/abc-app".to_owned())
         );
         for secret in [
@@ -3148,7 +3155,7 @@ mod tests {
             "fetch https://user:password@example.test/path",
         ] {
             assert_eq!(
-                format_verbose_line(secret),
+                verbose_text(secret),
                 Some("[sensitive output redacted]".to_owned()),
                 "{secret}"
             );
@@ -3172,8 +3179,11 @@ mod tests {
             verbose_line_tone("warning: target cache unavailable; retrying"),
             Tone::LogWarning
         );
-        // Red wins over amber when a line carries both signals.
-        assert_eq!(verbose_line_tone("warning: deploy failed"), Tone::Failure);
+        assert_eq!(
+            verbose_line_tone("warning: the following user units failed: app.service"),
+            Tone::LogWarning
+        );
+        assert_eq!(verbose_line_tone("error: retrying failed"), Tone::Failure);
         // Zero counters stay neutral; a single non-zero counter colors the line.
         assert_eq!(
             verbose_line_tone("[prefetch-ai-model] ok=13/27 deferred=0 failed=0"),
@@ -3186,6 +3196,16 @@ mod tests {
         assert_eq!(
             verbose_line_tone("[prefetch-ai-model] ok=13/27 deferred=0 failed=1"),
             Tone::Failure
+        );
+    }
+
+    #[test]
+    fn verbose_stream_preserves_explicit_warning_severity_after_stripping_color() {
+        let warning = "WARNING: user activation for app failed";
+        let line = format!("\x1b[33m{warning}\x1b[0m");
+        assert_eq!(
+            verbose_stream_line("deploy", Some(ProcessStream::Stderr), &line, true),
+            Some((Tone::LogWarning, format!("  │ [deploy err] {warning}")))
         );
     }
 
@@ -3227,7 +3247,7 @@ mod tests {
             "copying path '/nix/store/abc-postgres-password.key.age' to 'ssh-ng://nixbot@host'...",
             "copying path '/nix/store/abc-app-secret' to 'ssh-ng://nixbot@host'...",
         ] {
-            assert_eq!(format_verbose_line(line), Some(line.to_owned()), "{line}");
+            assert_eq!(verbose_text(line), Some(line.to_owned()), "{line}");
         }
     }
 
@@ -3239,11 +3259,11 @@ mod tests {
             "copying path '/nix/store/abc' from 'http://pvl-x2:5000' to 'ssh-ng://nixbot@pvl-vlab-1'...",
             "copying path '/nix/store/abc' from 'http://cache:5000' to 'ssh-ng://root@192.0.2.42'...",
         ] {
-            assert_eq!(format_verbose_line(line), Some(line.to_owned()), "{line}");
+            assert_eq!(verbose_text(line), Some(line.to_owned()), "{line}");
         }
         // A genuine credentialed URL is still redacted.
         assert_eq!(
-            format_verbose_line("fetch https://user:password@example.test/path"),
+            verbose_text("fetch https://user:password@example.test/path"),
             Some("[sensitive output redacted]".to_owned())
         );
     }
@@ -3257,7 +3277,7 @@ mod tests {
             "PASSWORDS abc",
         ] {
             assert_eq!(
-                format_verbose_line(secret),
+                verbose_text(secret),
                 Some("[sensitive output redacted]".to_owned()),
                 "{secret}"
             );
