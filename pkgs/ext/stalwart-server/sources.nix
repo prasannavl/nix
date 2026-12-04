@@ -12,4 +12,13 @@
     imageDigest = "sha256:5ed90ea664cca8eb0058927b8c528abcb9c2c9990e73ccfd3218606555618082";
     imageHash = "sha256-gWBtmPLkrgJTS49Sp5eSzfZYegDFgLLL4KT1s7J7IqY=";
   };
+  # Report newer tags, but pin each compatibility target by hand under a new key.
+  stalwart-upstream-0_16_27 = {
+    kind = "registry-tags";
+    registry = "registry-1.docker.io";
+    repository = "stalwartlabs/stalwart";
+    tagPrefix = "v";
+    version = "0.16.27";
+    imageDigest = "sha256:c429b311c93db5606598abc1c68225a85a6953183848ae01bee9c6a98885836c";
+  };
 }
