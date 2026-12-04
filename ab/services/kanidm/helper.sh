@@ -1051,7 +1051,7 @@ apply_scim_app() {
 				--arg name "$name" \
 				--arg display_name "$display_name" \
 				--arg linked_group "$linked_group" \
-				'{name: $name, displayname: $display_name, linked_group: [$linked_group]}'
+				'{name: $name, displayname: $display_name, linked_group: {value: $linked_group}}'
 		)"
 		scim_request POST "/scim/v1/Application" "$body" >/dev/null || exit 1
 	fi
@@ -1469,12 +1469,11 @@ verify_absent_group() {
 }
 
 verify_scim_app() {
-	local application name display_name linked_group live domain
+	local application name display_name linked_group live group_values
 	application="$1"
 	name="$(jq_value '.name' "$application")"
 	display_name="$(jq_value '.displayName' "$application")"
 	linked_group="$(jq_value '.linkedGroup' "$application")"
-	domain="$(kanidm_domain)"
 
 	if ! live="$(KANIDM_ALLOW_NOT_FOUND=true scim_get_application "$name")"; then
 		verify_read_fail "application $name read failed"
@@ -1484,7 +1483,14 @@ verify_scim_app() {
 		verify_fail "application $name missing"
 		return 0
 	fi
-	if ! jq -e 'type == "object" and (.name | type == "string") and (.displayname | type == "string") and (.linked_group | type == "array") and all(.linked_group[]; .value | type == "string")' <<<"$live" >/dev/null; then
+	# 1.12 emits a single reference; older releases wrap it in an array.
+	if ! group_values="$(jq -ec '
+  select(type == "object" and (.name | type == "string") and (.displayname | type == "string"))
+  | .linked_group
+  | if type == "object" then [.] else . end
+  | select(type == "array" and all(.[]; type == "object" and (.value | type == "string" and length > 0)))
+  | map(.value | split("@")[0])
+ ' <<<"$live")"; then
 		verify_read_fail "application $name has an invalid response"
 		return 0
 	fi
@@ -1494,7 +1500,7 @@ verify_scim_app() {
 	if ! jq -e --arg display_name "$display_name" '.displayname == $display_name' <<<"$live" >/dev/null; then
 		verify_fail "application $name display name mismatch"
 	fi
-	if ! jq -e --arg linked_group "$linked_group" --arg group_spn "$linked_group@$domain" '[.linked_group[].value | split("@")[0]] == [($linked_group | split("@")[0])]' <<<"$live" >/dev/null; then
+	if ! jq -e --arg linked_group "$linked_group" '. == [($linked_group | split("@")[0])]' <<<"$group_values" >/dev/null; then
 		verify_fail "application $name missing linked group '$linked_group'"
 	fi
 }

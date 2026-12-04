@@ -389,9 +389,52 @@ class OwnedStateTest(unittest.TestCase):
         result, _ = self.run_fixture(state, live)
         self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_scim_create_uses_single_reference_but_v1_attr_uses_list(self):
+        helper = Path(__file__).resolve().parents[1] / "helper.sh"
+        app = {"name": "bridge", "displayName": "Bridge", "linkedGroup": "team"}
+        result = subprocess.run(["bash", "-c", r'''
+            source "$1"
+            init_vars
+            kanidm_cmd() { :; }
+            scim_request() {
+                if [ "$1" = GET ]; then printf 'null'; else
+                    printf '%s %s %s\n' "$1" "$2" "$3" >&2
+                fi
+            }
+            apply_scim_app "$2"
+        ''', "fixture", str(helper), json.dumps(app)], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        requests = [line.split(" ", 2) for line in result.stderr.splitlines()]
+        self.assertEqual([(m, p, json.loads(b)) for m, p, b in requests], [
+            ("POST", "/scim/v1/Application", {"name": "bridge", "displayname": "Bridge", "linked_group": {"value": "team"}}),
+            ("PUT", "/v1/service_account/bridge/_attr/linked_group", ["team"]),
+        ])
+
+    def test_scim_link_formats_skip_unchanged_apply(self):
+        state = {"scimApps": [{"name": "bridge", "displayName": "Bridge", "linkedGroup": "team"}]}
+        ref = {"uuid": "00000000-0000-0000-0000-000000000099", "value": "team@example.test"}
+        for linked in (ref, [ref]):
+            with self.subTest(linked=linked):
+                live = {"bridge": {"name": "bridge", "displayname": "Bridge", "linked_group": linked}}
+                result, calls = self.run_fixture(state, live, auto=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, [])
+
+    def test_scim_link_drift_is_not_ignored(self):
+        state = {"scimApps": [{"name": "bridge", "displayName": "Bridge", "linkedGroup": "team"}]}
+        team, other = {"value": "team@example.test"}, {"value": "other@example.test"}
+        for linked in (other, [other], [team, other], []):
+            with self.subTest(linked=linked):
+                live = {"bridge": {"name": "bridge", "displayname": "Bridge", "linked_group": linked}}
+                result, _ = self.run_fixture(state, live)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("missing linked group 'team'", result.stderr)
+
     def test_scim_shape_or_read_failure_is_probe_failure(self):
         state = {"scimApps": [{"name": "bridge", "displayName": "Bridge", "linkedGroup": "team"}]}
-        for live, status in (({"bridge": {}}, 0), ({}, 23)):
+        invalid = [{"bridge": {"name": "bridge", "displayname": "Bridge", "linked_group": linked}}
+                   for linked in (None, "team", {}, {"value": 42}, {"value": ""}, ["team"], [{"value": []}])]
+        for live, status in [({"bridge": {}}, 0), ({}, 23)] + [(entry, 0) for entry in invalid]:
             result, calls = self.run_fixture(state, live, read_status=status, auto=True)
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertEqual(calls, [])

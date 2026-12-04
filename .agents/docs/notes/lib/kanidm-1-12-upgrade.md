@@ -52,4 +52,33 @@ complete `kanidm-server` record. To reproduce the bridge in a consumer release:
    Never run the old binary on a migrated volume. A generation rollback alone
    does not revert the database.
 
+## SCIM create: reverse-port candidate
+
+`500fbbed1` fixes the read shape, not first creation. At Kanidm `v1.12.2`
+(`dc87d9a14a3ebbf041240b9d908b877d789bd59e`):
+
+- `server/core/src/https/v1_scim.rs::scim_application_post` accepts a generic
+  JSON attribute map. In `server/lib/src/server/scim.rs`,
+  `ScimCreateEvent::try_from` sends each attribute through
+  `resolve_scim_json_post`. The level-16 `linked_group` syntax is
+  `ReferenceUuid`, not `ReferenceUuidN`.
+- `server/lib/src/valueset/uuid.rs::ValueSetRefer::from_scim_json_put`
+  deserializes **one** `ScimReference` (`proto/src/scim_v1/client.rs`).
+  `{ "value": "team" }` selects the string value branch; an array does not
+  match. The resolver in
+  `server/lib/src/server/mod.rs::resolve_valueset_intermediate` calls
+  `name_to_uuid`. The group must exist; its UUID need not be in the declaration.
+  At `v1.10.4` and `v1.11.2` the reference parser in the same `uuid.rs` wraps an
+  object in an array before resolving it, so no version switch is needed.
+- The v1 PUT is a different endpoint: `service_account_id_put_attr` in
+  `server/core/src/https/v1.rs` takes `Json<Vec<String>>`. Leave that payload as
+  `["team"]`.
+
+The one-line POST change in `ab/services/kanidm/helper.sh` and its request-body
+fixture in `ab/services/kanidm/tests/test_helper.py` are candidates to carry
+back together. An offline Rust probe using the exact `v1.12.2` reference adapter
+and vendored dependencies decoded the name-only object and UUID-only object into
+their respective branches and rejected `["team"]`. Resolution was checked in
+source; neither test starts a server or proves authorization.
+
 [gate]: https://github.com/kanidm/kanidm/blob/v1.12.2/server/lib/src/server/migrations.rs#L150-L162

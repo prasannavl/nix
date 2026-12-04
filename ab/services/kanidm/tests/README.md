@@ -7,17 +7,13 @@ OAuth scopes, redirect/PKCE policy, image fingerprints, malformed/failed read
 handling, bounded transport, and failed post-apply verification preserving
 ledgers and stamps. Matching stamps authenticate and verify before skipping
 writes. `default.nix` checks canonical normalization and
-unsupported/legacy-field rejection. Both are registered in
-`lib/tests/default.nix`.
+unsupported/legacy-field rejection. The consuming repository registers these
+leaf checks and owns its deployment-specific fixtures and acceptance proofs.
 
-Repository-specific fixtures, real-host acceptance proofs, and their
-documentation stay in repository-owned identity homes per
-`.agents/docs/design-patterns/shared-test-areas.md`; they do not move into the
-portable service component. Identity checks are registered from repository-owned
-flake wiring, not from the shared `lib/tests/default.nix`. This repository's
-Gap3 identity check remains at `lib/services/kanidm/tests/abird/gap3.nix`.
-
-The Entry and CLI fixtures describe exact Kanidm 1.10.4 and 1.11.2 contracts.
+In addition to the 1.10.4 and 1.11.2 fixtures, the 1.12.2 cases cover raw UUID
+entry managers and single SCIM `linked_group` references. Creating a SCIM
+application sends one `{value: ...}` reference as in `ScimEntryApplicationPost`
+in all three releases; the separate v1 attribute update still takes an array.
 When upgrading, compare exact upstream parser/serialization and mutation
 semantics, build the actual CLI, run these fixtures and command/help checks,
 then run authenticated convergence against a disposable server. Mock fixtures
