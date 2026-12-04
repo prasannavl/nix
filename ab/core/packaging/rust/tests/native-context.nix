@@ -50,6 +50,7 @@
   };
   mocks = {
     craneLib = library "default";
+    rustPlatform.buildRustPackage = mkDrv "platform-package";
     stdenv = {
       buildPlatform.system = "x86_64-linux";
       hostPlatform.system = "x86_64-linux";
@@ -189,6 +190,31 @@
         meta.description = "final native package";
       };
     });
+  finalPatched = factory.mkRustDerivation (args // {finalPrePatch = "echo final-patch";});
+  platformArgs = {
+    src = ./fixtures/workspace;
+    pkgs = packages;
+    pname = "application";
+    prePatch = "echo common";
+    buildAttrs.prePatch = "echo attrs";
+  };
+  workspace = extra: helper.mkCargoWorkspacePackage (platformArgs // extra);
+  fallback = extra: helper.mkRustDerivation (platformArgs // {pkgs = builtins.removeAttrs packages ["craneLib" "toolchains"];} // extra);
+  isolatedFinalPatch = make: let
+    plain = make {};
+    patched = make {
+      finalPrePatch = "echo final-patch";
+      extraPassthru = drv: {seenFinal = drv.drvPath;};
+    };
+  in
+    patched.prePatch
+    == "echo common\necho attrs\necho final-patch"
+    && patched.drvPath != plain.drvPath
+    && patched.passthru.checks.build.drvPath == patched.drvPath
+    && (make {finalPrePatch = "";}).drvPath == plain.drvPath
+    && patched.passthru.seenFinal == patched.drvPath
+    && builtins.attrNames (builtins.removeAttrs patched.passthru ["seenFinal"]) == builtins.attrNames plain.passthru
+    && builtins.all (name: patched.passthru.checks.${name}.drvPath == plain.passthru.checks.${name}.drvPath) ["fmt" "lint" "test"];
   emptyBase = ctor helper {} null;
   emptyOldBase = previous.mkClosureBase (context
     // {
@@ -302,6 +328,25 @@
       packagingDoesNotChangeLayer = packaged.passthru.memberLayer.drvPath == layer.drvPath;
       packagingDoesNotChangeBase = packaged.passthru.depsBase.drvPath == base.drvPath;
       packagingDoesNotChangeChecks = builtins.all (name: packaged.passthru.checks.${name}.drvPath == checks.${name}.drvPath) ["fmt" "lint" "test"];
+      finalPatchOnlyFinal = hasInfix "echo final-patch" finalPatched.prePatch && finalPatched.drvPath != package.drvPath;
+      finalPatchDoesNotChangeLayer = finalPatched.passthru.memberLayer.drvPath == layer.drvPath;
+      finalPatchDoesNotChangeBase = finalPatched.passthru.depsBase.drvPath == base.drvPath;
+      finalPatchDoesNotChangeChecks = builtins.all (name: finalPatched.passthru.checks.${name}.drvPath == checks.${name}.drvPath) ["fmt" "lint" "test"];
+      suppliedBuildFinalPatchRejected =
+        fails
+        (consumer {
+          build = package;
+          finalPrePatch = "echo ignored";
+        }).drvPath;
+      workspaceGeneratedFinalPatch = isolatedFinalPatch workspace;
+      fallbackGeneratedFinalPatch = isolatedFinalPatch fallback;
+      workspaceSuppliedBuildAccepted = (workspace {build = package;}).drvPath == package.drvPath;
+      workspaceSuppliedBuildFinalPatchRejected =
+        fails
+        (workspace {
+          build = package;
+          finalPrePatch = "echo ignored";
+        }).drvPath;
       producerNeverPostInstall = builtins.all (drv: (drv.postInstall or "") == "") [base branch leaf layer checks.fmt checks.lint checks.test];
       stageMetadataAbsent = builtins.all (drv: !(drv.meta or {}) ? description) [base branch leaf layer checks.fmt checks.lint checks.test];
       finalMetadata = packaged.meta.description == "final native package";

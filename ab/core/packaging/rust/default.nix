@@ -58,6 +58,7 @@
       "checkEnv"
       "buildAttrs"
       "prePatch"
+      "finalPrePatch"
       "fmtCargoArgs"
       "lintFixCargoArgs"
       "lintFixLintArgs"
@@ -645,6 +646,28 @@
       )
       prePatch
     ];
+
+  # rustPlatform checks override the original build. Patch only its final
+  # package and checks.build alias, before evaluating caller passthru.
+  finishRustPackage = package: platformFinalPrePatch: extraPassthru: let
+    final =
+      if platformFinalPrePatch == ""
+      then package
+      else let
+        checks = package.passthru.checks;
+        build = checks.build.overrideAttrs (old: {
+          prePatch = joinLines [(old.prePatch or "") platformFinalPrePatch];
+        });
+      in
+        wirePassthru build (package.passthru // {checks = checks // {inherit build;};});
+    extra =
+      if builtins.isFunction extraPassthru
+      then extraPassthru final
+      else extraPassthru;
+  in
+    if extra == {}
+    then final
+    else wirePassthru final extra;
 in rec {
   # Source diagnostics only; this does not select bases or resolve Cargo units.
   rustPlan = sourceClosures.plan;
@@ -1269,6 +1292,7 @@ in rec {
     checkEnv ? {},
     buildAttrs ? {},
     prePatch ? "",
+    finalPrePatch ? "",
     fmtCargoArgs ? [],
     lintFixCargoArgs ? null,
     lintFixLintArgs ? ["--" "-D" "warnings"],
@@ -1287,7 +1311,8 @@ in rec {
     __rustSourceContext ? null,
     ...
   } @ args:
-    assert projectDir == null || throw "pkg-helper.mkCargoWorkspacePackage builds isolated workspaces; omit `projectDir` and pass package-local `src`"; let
+    assert projectDir == null || throw "pkg-helper.mkCargoWorkspacePackage builds isolated workspaces; omit `projectDir` and pass package-local `src`";
+    assert build == null || finalPrePatch == "" || throw "pkg-helper.mkCargoWorkspacePackage: finalPrePatch cannot be applied to a supplied build"; let
       cargoArgsForPackages = packageNames:
         ["--locked"]
         ++ builtins.concatLists (map (packageName: ["-p" packageName]) packageNames);
@@ -1335,6 +1360,7 @@ in rec {
         "checkEnv"
         "buildAttrs"
         "prePatch"
+        "finalPrePatch"
         "fmtCargoArgs"
         "lintFixCargoArgs"
         "lintFixLintArgs"
@@ -1384,14 +1410,11 @@ in rec {
               cargoLock = resolvedCargoLock;
             }
           );
-    in
-      builtins.seq (scopedSourceGuard __rustSourceContext (
-        if build == null
-        then commonBuildAttrs.src
-        else inferBuildSrc build
-      )) (mkRustDerivation (
+      package = mkRustDerivation (
         (builtins.removeAttrs args [
           "build"
+          "extraPassthru"
+          "finalPrePatch"
           "cargoBuildArgs"
           "cargoBuildPackages"
           "cargoPackage"
@@ -1408,7 +1431,13 @@ in rec {
           lintFixCargoArgs = resolvedLintFixCargoArgs;
           testCargoArgs = resolvedTestCargoArgs;
         }
-      ));
+      );
+    in
+      builtins.seq (scopedSourceGuard __rustSourceContext (
+        if build == null
+        then commonBuildAttrs.src
+        else inferBuildSrc build
+      )) (finishRustPackage package finalPrePatch extraPassthru);
 
   mkRustDerivation = {
     pkgs,
@@ -1454,6 +1483,7 @@ in rec {
     checkEnv ? {},
     buildAttrs ? {},
     prePatch ? "",
+    finalPrePatch ? "",
     fmtCargoArgs ? [],
     lintFixCargoArgs ? ["--locked" "-p" pname],
     lintFixLintArgs ? ["--" "-D" "warnings"],
@@ -1593,6 +1623,7 @@ in rec {
             (buildAttrs.prePatch or "")
           ];
         };
+        finalBuildPrePatch = joinLines [buildPrePatch finalPrePatch];
         buildAttrsNoPrePatch = builtins.removeAttrs buildAttrs ["prePatch" "nativeCheckInputs"];
         resolvedCraneBuildCargoArgs = resolvedCraneWorkspaceCargoArgs resolvedBuildCargoArgs;
         resolvedCraneCheckCargoArgs = resolvedCraneWorkspaceCargoArgs resolvedCheckCargoArgs;
@@ -1865,6 +1896,7 @@ in rec {
                 cargoExtraArgs = shellWords resolvedCraneBuildCargoArgs;
               }
               // finalAttrs
+              // (attrIf (finalPrePatch != "") "prePatch" finalBuildPrePatch)
             )
           else
             buildRustPlatformPackage pkgs.rustPlatform {inherit src buildSrc;} (
@@ -1921,6 +1953,8 @@ in rec {
     suppliedBuildGuard =
       if base != null && build != null
       then throw "pkg-helper.mkRustDerivation: explicit base cannot be used with a supplied build"
+      else if build != null && finalPrePatch != ""
+      then throw "pkg-helper.mkRustDerivation: finalPrePatch cannot be applied to a supplied build"
       else if build == null
       then true
       else if (producerPassthru.memberLayer or null) != null && producerId != selectedToolchain.id
@@ -2092,14 +2126,11 @@ in rec {
       );
     });
     baseDrv = wirePassthru resolvedBuild (basePassthru // devShellPassthru);
-    resolvedExtraPassthru =
-      if builtins.isFunction extraPassthru
-      then extraPassthru baseDrv
-      else extraPassthru;
-    drv =
-      if resolvedExtraPassthru == {}
-      then baseDrv
-      else wirePassthru baseDrv resolvedExtraPassthru;
+    platformFinalPrePatch =
+      if finalPrePatch != "" && build == null && craneLib == null
+      then finalPrePatch
+      else "";
+    drv = finishRustPackage baseDrv platformFinalPrePatch extraPassthru;
   in
     builtins.seq scopeGuard (builtins.seq buildContractGuard (builtins.seq baseInjectionGuard drv));
 }
