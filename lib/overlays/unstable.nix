@@ -26,12 +26,10 @@ in {
   # apps
   inherit (unstable) vscode;
   inherit (unstable) keyd;
-  # nixos-26.05 still ships obsidian.desktop with
-  # StartupWMClass=md.Obsidian, which does not match the Electron app-id
-  # md.obsidian.Obsidian; unstable renamed the entry and fixed the class.
-  #
-  # electron 43 default -> blank window, main-process rejections
-  # `webFrame[...] is not a function`; 45 ok for store 1.14.5 asar and
-  # auto-updated 1.15.0 asar. recheck after the next electron bump.
-  obsidian = unstable.obsidian.override {electron_43 = unstable.electron_45;};
+  # 26.05: obsidian.desktop / md.Obsidian ≠ app ID md.obsidian.Obsidian.
+  # Unstable: matching desktop entry + WM class.
+  # Keep electron_43 (upstream installer major); retest when slot moves past 43.
+  # 44.11.5+ / 45.4.0+: Obsidian 1.15.1 vault crash (`reading 'origin'`).
+  # nixos/nixpkgs#594743
+  inherit (unstable) obsidian;
 }
