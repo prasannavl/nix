@@ -271,7 +271,7 @@ struct ProgressState {
     stack: Vec<ActiveProgress>,
     workflow: WorkflowContext,
     timed_field: Option<String>,
-    /// Protocol output stays plain even when a key-reader clone refreshes it.
+    /// Neither protocol output nor the final summary owns a live region.
     suppress_live: bool,
     concurrency_handler: Option<ConcurrencyHandler>,
     key_feedback: Option<KeyFeedback>,
@@ -1064,10 +1064,11 @@ impl ProgressReporter {
             .unwrap_or_default()
     }
 
-    /// Retain summary data, but release the run heading/history before final output.
+    /// Retain summary data, but release the live region before final output.
     pub fn finish_workflow(&self) {
         if let Ok(mut state) = self.state.lock() {
             state.workflow.started = None;
+            state.suppress_live = true;
         }
         self.refresh();
     }
@@ -2849,10 +2850,7 @@ impl ProgressReporter {
     }
 
     fn redraw_current(&self, output_frame: &mut ProgressFrame<'_>) {
-        if !self.enabled()
-            || !self.interactive
-            || self.state.lock().is_ok_and(|state| state.suppress_live)
-        {
+        if !self.enabled() || !self.interactive {
             return;
         }
         let notice = self.cancel_notice();
@@ -3187,10 +3185,15 @@ fn footer_hints(
         let columns = 6
             + hints.iter().map(|hint| hint.width()).sum::<usize>()
             + hints.len().saturating_sub(1) * 3;
-        if width.is_none_or(|width| columns <= width) || groups.len() <= 1 {
+        let fits = width.is_none_or(|width| columns <= width);
+        if fits || groups.len() <= 1 {
             return format!(
                 "{}{}",
-                style.paint(Tone::Muted, "keys: "),
+                if fits {
+                    style.paint(Tone::Muted, "keys: ")
+                } else {
+                    String::new()
+                },
                 hints
                     .iter()
                     .map(|hint| hint.render(style, pressed))
@@ -3434,9 +3437,8 @@ fn verbose_overflow_line(style: TerminalStyle, above: usize, below: usize) -> Op
 /// section (when open), a blank separator or overflow marker, the dashboard, and
 /// the key footer. The result always fits inside the viewport so the region is
 /// cleared in place instead of scrolling, which is what lets hiding the verbose
-/// stream wipe it cleanly. Returns `None` when there is nothing to draw — no
-/// active span and no open verbose section. An open section still renders without
-/// a span, so a wait that owns no dashboard can show its logs.
+/// stream wipe it cleanly. A wait with no dashboard can still show open logs
+/// or the shortcut to retained errors.
 fn live_region_lines(
     style: TerminalStyle,
     footer: Option<&str>,
@@ -3445,6 +3447,9 @@ fn live_region_lines(
     viewport: Option<(usize, usize)>,
     dashboard: bool,
 ) -> Option<Vec<String>> {
+    if state.suppress_live {
+        return None;
+    }
     let active = state.stack.last();
     let mut context = workflow_lines(style, &state.workflow);
     context.extend(state.timed_field.iter().cloned());
@@ -3532,10 +3537,9 @@ fn live_region_lines(
             let detail = heartbeat_detail(active.detail.as_deref(), active.started.elapsed());
             vec![active_line(style, &active.label, Some(&detail))]
         }
-    } else if !context.is_empty() {
+    } else if !context.is_empty() || (footer.is_some() && state.has_retained_errors()) {
         Vec::new()
     } else {
-        // Nothing to draw: no span, workflow or open verbose section.
         return None;
     };
 
@@ -3543,10 +3547,11 @@ fn live_region_lines(
         lines.splice(0..0, context);
     }
     if let Some(footer) = footer {
-        // Keep one blank row between the dashboard and the footer so the keys
-        // read as chrome rather than another host row, then show the cancelling
-        // notice immediately above the keys.
-        lines.push(String::new());
+        // The keys are chrome rather than another host row; show the cancel
+        // notice immediately above them.
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
         if let Some(notice) = notice {
             lines.push(notice.to_owned());
         }
@@ -5176,11 +5181,54 @@ mod tests {
                 false,
                 false,
                 "confirm cancel",
-                Some(20),
+                Some(25),
                 None
             ),
-            "keys: ctrl-c: confirm cancel"
+            "ctrl-c: confirm cancel"
         );
+    }
+
+    #[test]
+    fn retained_error_shortcut_renders_without_a_dashboard() {
+        let plain = TerminalStyle::from_capabilities(false, false);
+        let footer = "keys: ctrl/alt-e: view errors · ctrl-c: cancel";
+        let mut state = ProgressState::default();
+        assert!(live_region_lines(plain, Some(footer), None, &state, None, true).is_none());
+
+        record_verbose_line(
+            &mut state,
+            Tone::Failure,
+            "failed".into(),
+            SystemTime::now(),
+        );
+        assert_eq!(
+            live_region_lines(plain, Some(footer), None, &state, None, true),
+            Some(vec![footer.to_owned()])
+        );
+    }
+
+    #[test]
+    fn retained_error_footer_ends_with_the_workflow_not_the_key_reader() {
+        let reporter = interactive_reporter();
+        reporter.begin_workflow();
+        reporter.retain_verbose_line(Tone::Failure, "failed");
+        reporter.end_silent_phase();
+
+        // The reader still owns stdin on both sides of finish_workflow.
+        let footer = "keys: ctrl/alt-e: view errors · ctrl-c: cancel";
+        let region = || {
+            let state = reporter.state.lock().unwrap();
+            live_region_lines(reporter.style, Some(footer), None, &state, None, true)
+        };
+        assert_eq!(region(), Some(vec![footer.to_owned()]));
+        reporter.finish_workflow();
+        assert!(region().is_none());
+
+        reporter.show_verbose_output(); // a late key during the summary
+        reporter.heading_with_metadata("Summary · build · failed", ["total elapsed 1s".into()]);
+        assert!(!is_painted(&reporter));
+        reporter.begin_workflow();
+        assert!(region().is_some());
     }
 
     #[test]
