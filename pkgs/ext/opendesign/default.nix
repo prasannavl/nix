@@ -3,8 +3,6 @@
   buildEnv,
   dockerTools,
   fetchFromGitHub,
-  fetchpatch,
-  fetchurl,
   fetchPnpmDeps,
   git,
   gnumake,
@@ -86,45 +84,13 @@
     export const MANAGED_BYOK_PROVIDER = ${builtins.toJSON managedByokProviderPayload} as ManagedByokProvider | null;
   '';
 
-  # Node 24.19.0 regressed native ObjectWrap cleanup and aborts OpenDesign's
-  # better-sqlite3 statements in RemoveEnvironmentCleanupHook. Keep the pin
-  # local to this image until the upstream Node fix is released and available
-  # through nixpkgs. OpenSSL 3.6.4 intentionally changed empty-message CCM
-  # finalization, so carry Node's upstream test compatibility fix while this
-  # older runtime remains pinned.
-  nodeVersion = source.node.version;
-  nodejsSlim = nodejs-slim_24.overrideAttrs (old: {
-    version = nodeVersion;
-    src = fetchurl {
-      url = "https://nodejs.org/dist/v${nodeVersion}/node-v${nodeVersion}.tar.xz";
-      hash = source.node.srcHash;
-    };
-    patches =
-      (old.patches or [])
-      ++ [
-        (fetchpatch {
-          url = "https://github.com/nodejs/node/commit/${source.node.opensslCcmPatch.rev}.patch";
-          hash = source.node.opensslCcmPatch.hash;
-        })
-      ];
-    # Nix 2.34 resolves symbolic output checks (e.g. libv8's
-    # `disallowedReferences = [ "out" ... ]`) against only the outputs it
-    # realizes in the current build. When a builder store holds a partial
-    # output set for this out-of-cache Node pin -- GC can retain `out` while
-    # collecting libv8/dev/npm/corepack -- rebuilding the missing outputs
-    # aborts with "output name 'out' ... not a valid output of this
-    # derivation", even though the derivation is correct. Drop the
-    # cross-output reference checks for this pin so partial store state cannot
-    # wedge a build. The build script is unchanged, so output contents are
-    # unaffected.
-    outputChecks = {};
-  });
+  nodeVersion = nodejs-slim_24.version;
   nodejs = buildEnv {
     name = "nodejs-${nodeVersion}";
     paths = [
-      nodejsSlim
-      nodejsSlim.npm
-      nodejsSlim.corepack
+      nodejs-slim_24
+      nodejs-slim_24.npm
+      nodejs-slim_24.corepack
     ];
   };
   pnpmCli = "${pnpm_10_latest}/libexec/pnpm/bin/pnpm.cjs";
@@ -172,9 +138,8 @@
     buildPhase = ''
       runHook preBuild
 
-      # pnpm's packaged launcher is tied to nixpkgs' default Node. Point
-      # OpenDesign's postinstall subprocesses at pnpm's JS entrypoint so they
-      # inherit the deliberately pinned runtime and its native-module ABI.
+      # Use the image runtime and headers for native builds, independent of
+      # the Node version in pnpm's launcher.
       export npm_execpath=${pnpmCli}
       export npm_config_nodedir=${nodejs}
       export npm_config_build_from_source=true
@@ -290,6 +255,7 @@
   };
 in
   assert lib.assertMsg managedByokProviderValid "OpenDesign managedByokProvider requires non-empty fields and a supported protocol";
+  assert lib.assertMsg (lib.versionAtLeast nodeVersion "24.22.0") "OpenDesign requires Node 24.22.0 or later for native addon cleanup";
     image
     // {
       passthru = {

@@ -1,5 +1,10 @@
 # OpenDesign Node.js Output Checks 2026-10
 
+**Superseded:** OpenDesign 0.27.2 uses stock `nodejs-slim_24` (minimum 24.22.0,
+with the native-addon cleanup fix). `better-sqlite3` is rebuilt with the image
+runtime's headers. The private Node pin, OpenSSL patch and output check override
+below are historical.
+
 ## Context
 
 `abird-host-manager fleet build` failed on `pvl-x2` while building the

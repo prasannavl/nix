@@ -42,9 +42,11 @@ via `PVL_OLLAMA_BASE_URL`.
 `pkgs/ext/opendesign/{default.nix,sources.nix,managed-byok-provider.patch}` is a
 verbatim copy of the abird unit:
 
-- `sources.nix` is `github-tags` on `nexu-io/open-design`, pinned to `0.23.0`
-  (`c2aba14421c7b6ee1ace4bee3636d3bf64ee1fa0`), with a pinned Node 24.18.0 build
-  and its OpenSSL CCM compatibility patch.
+- `sources.nix` is `github-tags` on `nexu-io/open-design`, pinned to `0.27.2`
+  (`d9691d7a8ba21ab57c52916dcf07ea87598e04fc`). Use stock nixpkgs Node 24 (at
+  least `24.22.0`) for both the image and native `better-sqlite3` rebuild. The
+  managed provider seeds absent browser config only; saved personal choices
+  survive the upgrade.
 - Registered in `pkgs/manifest.nix`, so it is exposed as `pkgs.opendesign` and
   discovered by `scripts/update.sh --report` through `pkgs/ext/*/sources.nix`.
 - No `update.sh`; the source report tracks the pin.
@@ -56,7 +58,11 @@ rebuild) and is not exercised by eval-only checks.
 
 - `/var/lib/pvl/librechat` (owned root for the parent, `1000:1000` for the
   `images`, `uploads`, `logs`, `skill`, `mongodb`, and `meilisearch` leaves).
-- `/var/lib/pvl/opendesign` (owned `1001:1001`).
+- `/var/lib/pvl/opendesign` (owned `1001:1001`). Before upgrading, stop the
+  OpenDesign daemon and take a cold backup of this entire state directory,
+  preserving ownership. Retain the matching old image with that backup. To roll
+  back, stop the daemon, restore the pre-upgrade state and start the old image
+  against it; do not run the old image on a database opened by the new release.
 - `librechat.env` is generated on first start by `preStart` (`MEILI_MASTER_KEY`,
   `CREDS_KEY`, `CREDS_IV`, `JWT_SECRET`, `JWT_REFRESH_SECRET`) and never
   committed.
@@ -136,6 +142,14 @@ artifact stays canonical block YAML.
 - `nginx-proxy-vhosts` includes `librechat-http` and `opendesign-http`, and the
   nginx instance `wants` both backends.
 - `nix run .#lint` passes.
+
+### OpenDesign 0.27.2 package checks
+
+On stock Node `24.22.3`, the patched source passed all 87 managed-provider,
+config and preference tests with the synthetic provider. A separate
+`better-sqlite3` rebuild passed in-memory integrity and teardown checks. The
+full `lib-opendesign-managed-byok-provider` image was evaluated, not built; its
+pnpm closure, image boot and state migration remain unqualified here.
 
 ## Follow-ups
 
