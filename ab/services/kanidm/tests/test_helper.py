@@ -431,6 +431,12 @@ class OwnedStateTest(unittest.TestCase):
         account = {"accountId": "robot", "displayName": "Robot", "entryManagedBy": "idm_admin", "mail": [], "sshPublicKeys": {}}
         live = {"robot": {"attrs": {"name": ["robot"], "displayname": ["Robot"], "entry_managed_by": ["idm_admin@example.test"]}}}
         self.assertEqual(self.run_fixture({"serviceAccounts": [account]}, live)[0].returncode, 0)
+        manager_uuid = "00000000-0000-0000-0000-000000000018"
+        live["robot"]["attrs"]["entry_managed_by"] = [manager_uuid]
+        live["idm_admin"] = {"attrs": {"name": ["idm_admin"], "uuid": [manager_uuid]}}
+        self.assertEqual(self.run_fixture({"serviceAccounts": [account]}, live)[0].returncode, 0)
+        del live["idm_admin"]
+        self.assertEqual(self.run_fixture({"serviceAccounts": [account]}, live)[0].returncode, 2)
         live["robot"]["attrs"]["entry_managed_by"] = ["other@example.test"]
         self.assertEqual(self.run_fixture({"serviceAccounts": [account]}, live)[0].returncode, 1)
 
@@ -601,7 +607,7 @@ class ApplyConvergenceTest(unittest.TestCase):
         self.assertNotIn("unexpected-mutation", result.stdout)
 
 class ServiceAccountFieldUpdateTest(unittest.TestCase):
-    def run_fixture(self, desired=None, attrs=None, deny_manager=False, missing=False, read_status=0):
+    def run_fixture(self, desired=None, attrs=None, deny_manager=False, missing=False, read_status=0, manager=None):
         helper = Path(__file__).resolve().parents[1] / "helper.sh"
         account = desired or {"accountId": "robot", "displayName": "Robot", "entryManagedBy": "idm_admin", "mail": [], "sshPublicKeys": {}}
         attributes = {"name": ["robot"], "displayname": ["Robot"], "entry_managed_by": ["idm_admin@example.test"]}
@@ -616,6 +622,10 @@ class ServiceAccountFieldUpdateTest(unittest.TestCase):
                 init_vars
                 kanidm_json_cmd() {
                     [ "$TEST_READ_STATUS" -eq 0 ] || return "$TEST_READ_STATUS"
+                    if [ "$3" != robot ]; then
+                        jq -c --arg kind "$1" --arg name "$3" '.[$kind][$name] // "No matching entries"' <<<"$TEST_MANAGERS"
+                        return
+                    fi
                     if [ "$TEST_MISSING" = true ] && [ ! -f "$TEST_WORK/created" ]; then
                         printf '%s' '"No matching entries"'
                     else printf '%s' "$TEST_LIVE"; fi
@@ -633,6 +643,7 @@ class ServiceAccountFieldUpdateTest(unittest.TestCase):
             '''], env=os.environ | {
                 "TEST_HELPER": str(helper), "TEST_WORK": str(work),
                 "TEST_ACCOUNT": json.dumps(account), "TEST_LIVE": json.dumps({"attrs": attributes}),
+                "TEST_MANAGERS": json.dumps(manager or {}),
                 "TEST_DENY_MANAGER": "true" if deny_manager else "false",
                 "TEST_MISSING": "true" if missing else "false", "TEST_READ_STATUS": str(read_status),
             }, text=True, capture_output=True)
@@ -648,6 +659,25 @@ class ServiceAccountFieldUpdateTest(unittest.TestCase):
         result, calls = self.run_fixture(attrs={"mail": ["unowned@example.test"]})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, [])
+
+    def test_uuid_manager_matches_named_account_or_group(self):
+        uuid = "00000000-0000-0000-0000-000000000018"
+        for kind, name in (("service-account", "idm_admin"), ("group", "owners"), ("person", "owner")):
+            account = {"accountId": "robot", "displayName": "Robot", "entryManagedBy": name, "mail": [], "sshPublicKeys": {}}
+            manager = {kind: {name: {"attrs": {"name": [name], "uuid": [uuid]}}}}
+            result, calls = self.run_fixture(account, {"entry_managed_by": [uuid]}, deny_manager=True, manager=manager)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(calls, [])
+            result, calls = self.run_fixture(account, {"entry_managed_by": ["00000000-0000-0000-0000-000000000099"]},
+                                             deny_manager=True, manager=manager)
+            self.assertEqual(result.returncode, 23, result.stderr)
+            self.assertEqual(calls, [f"service-account update robot --entry-managed-by {name}"])
+
+    def test_unresolved_uuid_fails_closed(self):
+        result, calls = self.run_fixture(attrs={"entry_managed_by": ["00000000-0000-0000-0000-000000000099"]})
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(calls, [])
+        self.assertIn("could not be resolved safely", result.stderr)
 
     def test_display_drift_does_not_request_manager_write(self):
         result, calls = self.run_fixture(attrs={"displayname": ["Old"]}, deny_manager=True)

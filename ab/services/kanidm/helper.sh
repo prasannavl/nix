@@ -874,6 +874,35 @@ apply_person() {
 	done < <(jq -r '.sshPublicKeys | to_entries[]? | [.key, .value] | @tsv' <<<"$person")
 }
 
+service_account_manager_matches() {
+	local live expected actual manager found kind rc uuid_pattern
+	live="$1"
+	expected="$2"
+	uuid_pattern='^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$'
+	if ! actual="$(jq -er '(.attrs.entry_managed_by // []) | if length == 0 then "" elif length == 1 then .[0] else error("multiple entry managers") end' <<<"$live")"; then return 2; fi
+	[ -n "$actual" ] || return 1
+	if [ "${actual%%@*}" = "${expected%%@*}" ]; then return 0; fi
+	[[ "$actual" =~ $uuid_pattern ]] || return 1
+	if [[ "$expected" =~ $uuid_pattern ]]; then
+		[[ "${actual,,}" = "${expected,,}" ]] && return 0
+		return 1
+	fi
+
+	# Kanidm can return a raw UUID instead of the manager's name or SPN.
+	manager="${expected%%@*}"
+	for kind in service-account group person; do
+		if found="$(read_verify_entry "$manager" "$kind" get)"; then
+			if ! manager="$(jq -er '.attrs.uuid | select(length == 1) | .[0]' <<<"$found")" || [[ ! "$manager" =~ $uuid_pattern ]]; then return 2; fi
+			[ "${actual,,}" = "${manager,,}" ]
+			return "$?"
+		else
+			rc="$?"
+			[ "$rc" -eq 1 ] || return 2
+		fi
+	done
+	return 2
+}
+
 apply_service_account() {
 	local account service_account_id display_name entry_managed_by live read_rc tag public_key
 	local -a update_args mail_args
@@ -902,8 +931,12 @@ apply_service_account() {
 	if ! jq -e --arg expected "$display_name" '.attrs.displayname == [$expected]' <<<"$live" >/dev/null; then
 		update_args+=(--displayname "$display_name")
 	fi
-	if ! jq -e --arg expected "$entry_managed_by" \
-		'(.attrs.entry_managed_by // [] | map(split("@")[0])) == [($expected | split("@")[0])]' <<<"$live" >/dev/null; then
+	if service_account_manager_matches "$live" "$entry_managed_by"; then :; else
+		read_rc="$?"
+		if [ "$read_rc" -ne 1 ]; then
+			printf 'Service account %s entry manager could not be resolved safely.\n' "$service_account_id" >&2
+			exit 2
+		fi
 		update_args+=(--entry-managed-by "$entry_managed_by")
 	fi
 	mail_args=()
@@ -1213,8 +1246,6 @@ verify_entry_contract() {
    issue(($a.displayname // []) == [$d.displayName]; "display name differs") +
    (if $kind == "person" and $d.legalName != null then
     issue(($a.legalname // []) == [$d.legalName]; "legal name differs") else [] end) +
-   (if $kind == "service-account" then
-    issue(any(($a.entry_managed_by // [])[]; short == ($d.entryManagedBy | short)); "entry manager differs") else [] end) +
    (if $d.posix.enable // false then
     issue((($a.class // []) | index("posixaccount")) != null; "POSIX account missing") +
     (if $d.posix.shell != null then issue(($a.loginshell // []) == [$d.posix.shell]; "POSIX shell differs") else [] end) +
@@ -1654,13 +1685,20 @@ verify_idm() {
 }
 
 verify_service_account() {
-	local account service_account_id live expected_mail primary_mail actual_primary_mail
+	local account service_account_id live entry_managed_by expected_mail primary_mail actual_primary_mail
 	account="$1"
 	service_account_id="$(jq_value '.accountId' "$account")"
+	entry_managed_by="$(jq_value '.entryManagedBy' "$account")"
 
 	if live="$(read_verify_entry "$service_account_id" service-account get)"; then :; else
 		if [ "$?" -eq 1 ]; then verify_fail "service-account get $service_account_id missing"; else verify_read_fail "service-account get $service_account_id read failed or invalid response"; fi
 		return 0
+	fi
+	if service_account_manager_matches "$live" "$entry_managed_by"; then :; else
+		case "$?" in
+		1) verify_fail "service-account $service_account_id entry manager differs" ;;
+		*) verify_read_fail "service-account $service_account_id entry manager could not be resolved safely" ;;
+		esac
 	fi
 	verify_entry_contract service-account "$account" "$live"
 
