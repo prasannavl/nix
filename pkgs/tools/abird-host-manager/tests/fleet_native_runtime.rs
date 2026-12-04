@@ -1181,6 +1181,8 @@ fn remote_build_holds_gc_lease_and_returns_verified_closure_to_local_store() {
         ("signature", true, &[SSH, CACHE, VERIFY][..]),
         ("cache-failure", false, &[SSH, CACHE][..]),
         ("ssh-failure", false, &[SSH][..]),
+        ("later-error", false, &[SSH][..]),
+        ("malformed-path", false, &[SSH][..]),
     ] {
         remote_build_copyback_case(case, success, expected);
     }
@@ -1223,11 +1225,14 @@ case "$*" in
   *'.#nixbot.plans --apply builtins.attrNames') printf '%s\n' '["app"]' ;;
   *'.#nixbot.plans.app.drvPath') printf '%s\n' '/nix/store/aaaaaaaa-system.drv' ;;
   'copy --from ssh-ng://'* )
+    # Reject a dependency, not the root that the cache must supply.
+    rejected="error: cannot add path '/nix/store/cccccccccccccccccccccccccccccccc-dep' because it lacks a signature by a trusted key"
     case "$COPYBACK_CASE" in
       ssh-success) ;;
-      # Reject a dependency, not the root that the cache must supply.
-      signature|cache-failure) echo "error: cannot add path '/nix/store/cccccccc-dep' because it lacks a signature by a trusted key" >&2; exit 1 ;;
+      signature|cache-failure) printf 'error:\n       … copying a store closure\n       %s\n\n' "$rejected" >&2; exit 1 ;;
       ssh-failure) echo 'error: SSH connection refused' >&2; exit 1 ;;
+      later-error) printf '%s\nerror: SSH connection refused\n' "$rejected" >&2; exit 1 ;;
+      malformed-path) echo "error: cannot add path '/nix/store/cccccccc-dep' because it lacks a signature by a trusted key" >&2; exit 1 ;;
     esac ;;
   'copy --option require-sigs true --from http://builder:5000 '*)
     [ "$COPYBACK_CASE" != cache-failure ] || { echo 'error: cache unavailable' >&2; exit 1; } ;;

@@ -3872,12 +3872,32 @@ fn automatic_relay_owner<'a>(
 
 fn copy_rejected_unsigned_path(output: &ProcessOutput) -> bool {
     output.status == ProcessStatus::Code(1)
-        && output.stderr.lines().any(|line| {
-            line.trim()
-                .strip_prefix("error: cannot add path '")
-                .and_then(|s| s.strip_suffix("' because it lacks a signature by a trusted key"))
-                .is_some_and(|path| NixStorePath::closure_output(path).is_ok())
-        })
+        && output
+            .stderr
+            .lines()
+            .map(str::trim)
+            .rfind(|line| !line.is_empty())
+            .and_then(|line| line.strip_prefix("error: cannot add path '"))
+            .and_then(|line| line.strip_suffix("' because it lacks a signature by a trusted key"))
+            .is_some_and(is_canonical_store_object)
+}
+
+fn is_canonical_store_object(path: &str) -> bool {
+    let Some((hash, name)) = path
+        .strip_prefix("/nix/store/")
+        .and_then(|object| object.split_once('-'))
+    else {
+        return false;
+    };
+    hash.len() == 32
+        && hash
+            .bytes()
+            .all(|b| b"0123456789abcdfghijklmnpqrsvwxyz".contains(&b))
+        && (1..=211).contains(&name.len())
+        && !matches!(name.split('-').next(), Some("." | ".."))
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"+-._?=".contains(&b))
 }
 
 fn relay_step(target: &HostExecutionTarget) -> TransferStep {

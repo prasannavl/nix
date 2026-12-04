@@ -30,8 +30,9 @@
   The configured cache served that dependency and the exact `hv5lm3ki…` system
   root with trusted `pvl-1` signatures. Copying the closure from the cache and
   verifying it locally succeeded; no rebuild or activation was needed.
-- Native build-only copy-back still tries SSH first. Only Nix's explicit
-  missing-trusted-signature error triggers one copy of the same root from the
-  configured signed cache. The operator's existing trust policy applies; an
-  absent, unreachable or untrusted cache cannot turn a failed import into
-  success. Deployment is unchanged.
+- Native build-only copy-back still tries SSH first. Only a final Nix
+  missing-trusted-signature error for a canonical store path triggers one copy
+  of the same root from the configured signed cache. Newly copied paths must
+  satisfy the operator store's existing Nix trust policy. The final offline
+  check confirms local closure presence; it does not re-attest paths already
+  present. Deployment is unchanged.
