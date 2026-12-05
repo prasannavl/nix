@@ -2,7 +2,7 @@
 
 - [`pkgs/tools/auto-power-profile`](../../../../pkgs/tools/auto-power-profile/README.md)
   is a standalone watcher with an opt-in `nixosModules.auto-power-profile`
-  export. It is not enabled in any host configuration.
+  export. Enabled only in the `pvl-a1` NixOS configuration.
 - The systemd unit supervises the existing binary and requires UPower and
   power-profiles-daemon. Startup and restart record a baseline without writing a
   profile.

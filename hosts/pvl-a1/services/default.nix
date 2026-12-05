@@ -9,6 +9,8 @@
     ./pi-web.nix
   ];
 
+  services.auto-power-profile.enable = true;
+
   services.podman-compose.pvl = {
     backend = "compose";
     user = "pvl";
