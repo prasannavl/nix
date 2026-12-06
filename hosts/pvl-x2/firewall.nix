@@ -1,6 +1,9 @@
-{...}: {
+{config, ...}: {
   networking.firewall = {
     logRefusedConnections = false;
+
+    # Tailnet nodes reach every local port; Tailscale ACLs are the gate.
+    trustedInterfaces = [config.services.tailscale.interfaceName];
   };
 
   # Internal network only
