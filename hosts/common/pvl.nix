@@ -59,6 +59,7 @@
     vulkan-tools
 
     # Development
+    bun
     fish
     gdb
     vim.xxd
