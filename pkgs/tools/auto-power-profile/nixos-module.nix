@@ -6,7 +6,7 @@
 }: let
   cfg = config.services.auto-power-profile;
   project = import ../../../lib/project.nix;
-  dependencies = ["dbus.service" "upower.service" "power-profiles-daemon.service"];
+  earlyUnits = ["dbus.service" "upower.service"];
 in {
   options.services.auto-power-profile = {
     enable = lib.mkEnableOption "switching power profiles on observed AC/battery transitions";
@@ -32,8 +32,9 @@ in {
     systemd.services.auto-power-profile = {
       description = "Switch power profiles on AC/battery transitions";
       wantedBy = ["multi-user.target"];
-      wants = dependencies;
-      after = dependencies;
+      # PPD starts after multi-user.target; ordering after it cycles.
+      wants = earlyUnits ++ ["power-profiles-daemon.service"];
+      after = earlyUnits;
 
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
