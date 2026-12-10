@@ -250,12 +250,14 @@ def pageviews(line, browser_routes=frozenset()):
         return []
     hits = []
     for event in events:
-        if not isinstance(event, list) or len(event) not in (2, 3):
+        if not isinstance(event, list) or not 2 <= len(event) <= 4:
             continue
-        path, timestamp = event[:2]
-        referrer = event[2] if len(event) == 3 else ""
-        if not isinstance(referrer, str):
+        path, timestamp, *extra = event
+        # A trailing integer is optional; old outboxes only carried a referrer.
+        width = extra.pop() if extra and type(extra[-1]) is int else None
+        if len(extra) > 1 or (extra and not isinstance(extra[0], str)):
             continue
+        referrer = extra[0] if extra else ""
         if (not isinstance(path, str) or path not in browser_routes
                 or not eligible_path(path) or type(timestamp) is not int):
             continue
@@ -273,6 +275,8 @@ def pageviews(line, browser_routes=frozenset()):
         hit = normalized_hit(
             record, path, min(observed, received).isoformat(), address, agent, referrer
         )
+        if width is not None and 0 < width <= 32767:
+            hit["width"] = width
         if age > 60:
             hit["delayed"] = True
         hits.append(hit)

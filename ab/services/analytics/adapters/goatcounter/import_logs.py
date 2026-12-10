@@ -15,6 +15,7 @@ def deliver(config, hits, key):
             "user_agent": hit["user_agent"],
             "ref": hit["referrer"],
         }
+        | ({"size": str(hit["width"])} if "width" in hit else {})
         | ({"ip": hit["ip"]} if not hit.get("delayed") else {})
         | ({"language": hit["language"]} if config.get("collectLanguage") and hit.get("language") else {})
         for hit in hits

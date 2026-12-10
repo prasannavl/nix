@@ -98,6 +98,13 @@ managed page log for the site. To write that log on its own, set
 passing its other static site declarations through `additionalSites` under
 distinct names. DNS, TLS and public traffic selection belong to the deployment.
 
+For sites enrolled in browser pageviews, upgrade the analytics readers and Nginx
+intake before serving clients that send screen width. Older readers skip
+width-bearing events entirely. On rollback, keep the compatible readers and
+intake until newer clients, outboxes and log records have drained. The width is
+measured in CSS pixels at presentation, not on replay; missing widths are not
+backfilled.
+
 The website module includes `ab.services.nginx.logsModule`. An ingress with its
 own Compose files can import `logsModule` directly with `stackName`, `runtime`,
 `boundary = "ingress"` and its host-side `logDirectory`. That ingress supplies

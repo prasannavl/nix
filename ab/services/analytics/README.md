@@ -71,16 +71,21 @@ available, and request-driven flush/retry timers. No additional server-side
 database, daemon, SDK, or persistent visitor ID.
 
 The same-origin POST `/_telemetry/pageviews` carries the bodyless
-`X-Telemetry-Batch` header: compact JSON arrays of at most 16
-`[canonicalPath, epochSeconds, optionalReferrerOrigin]` records, at most 4096
-encoded bytes. Nginx requires the enrolled origin, an exact vhost, the valid
-route grammar, and its independent request budget (2/s, burst 12; 60/min, burst
-30). A successful 204 logs one batch record. Rejected requests do not enter the
-product telemetry log. The log is not a transactional acknowledgement;
-occasional browser loss/duplication is accepted. Future service workers must
-keep this endpoint network-only. The existing `analytics.*` bindings, log paths,
-credentials, and reader checkpoint identities remain compatible; telemetry is
-the producer contract, analytics the destination.
+`X-Telemetry-Batch` header: compact JSON arrays of at most 16 records, at most
+4096 encoded bytes. Each starts with the canonical path and Unix time; an
+optional referrer origin (string) and optional screen width (integer) follow, in
+that order. Width is `screen.width` in CSS pixels at presentation, not viewport
+width, physical resolution or a phone identifier. The importer limits widths to
+1–32767 for GoatCounter's signed 16-bit storage. A missing width (including old
+outbox rows and document-log hits) remains unknown. Nginx requires the enrolled
+origin, an exact vhost, the valid route grammar, and its independent request
+budget (2/s, burst 12; 60/min, burst 30). A successful 204 logs one batch
+record. Rejected requests do not enter the product telemetry log. The log is not
+a transactional acknowledgement; occasional browser loss/duplication is
+accepted. Future service workers must keep this endpoint network-only. The
+existing `analytics.*` bindings, log paths, credentials, and reader checkpoint
+identities remain compatible; telemetry is the producer contract, analytics the
+destination.
 
 Browser timestamps are validated against receipt time (24-hour history, 60
 seconds clock skew). Delayed GoatCounter views omit the receipt IP to avoid

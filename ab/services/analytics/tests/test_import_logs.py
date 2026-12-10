@@ -149,6 +149,26 @@ class ImportTests(unittest.TestCase):
         for malformed in ("{", "[]", "[1]", json.dumps([["/az", received]] * 17)):
             self.assertEqual(reader.pageviews(json.dumps(row | {"batch": malformed}), set(routes)), [])
 
+    def test_browser_screen_width_is_optional_and_retained_for_offline_hits(self):
+        row = json.loads(record())
+        now = int(reader.parse_stamp(row["time"]).timestamp())
+        batch = [["/az", now], ["/az", now, "https://example.test"],
+                 ["/az", now, 390], ["/az", now - 300, "https://example.test", 1920],
+                 ["/az", now, 32767], ["/az", now, 32768]]
+        def read(events):
+            return reader.pageviews(json.dumps(row | {
+                "kind": "pageview.batch", "batch": json.dumps(events),
+            }), {"/az"})
+        hits = read(batch)
+        self.assertEqual([hit.get("width") for hit in hits], [None, None, 390, 1920, 32767, None])
+        self.assertEqual(read([["/az", now, True], ["/az", now, 390, 844]]), [])
+        with patch.object(reader, "post_json") as post:
+            importer.deliver(self.config, [reader.pageview(record()), *hits], "test-key")
+            counts = post.call_args.args[2]["hits"]
+        self.assertEqual([hit.get("size") for hit in counts], [None, None, None, "390", "1920", "32767", None])
+        self.assertNotIn("ip", counts[4])
+        self.assertEqual(counts[4]["ref"], "https://example.test")
+
     def test_telemetry_admission_uses_budget_without_pruning_data(self):
         marker = self.log.with_name("." + self.log.name + ".telemetry-paused")
         log = {"pauseFile": str(marker)}

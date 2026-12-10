@@ -336,10 +336,13 @@ def main():
             # of the directory index. The same log receives accepted batches.
             endpoint = "/_telemetry/pageviews"
             header = {"Origin": "https://public.test", "Accept-Language": "ko-KR",
-                      "X-Telemetry-Batch": '[["/docs",1796800000,"https://example.org"]]'}
+                      "X-Telemetry-Batch": '[["/docs",1796800000,"https://example.org",390],["/docs",1796800001,1920],["/docs",1796800002]]'}
             check("public.test", endpoint, 204, body=b"", extra=header)
             check("public.test", endpoint, 403, body=b"", extra=header | {"Origin":"https://other.test"})
             check("public.test", endpoint, 400, body=b"", extra=header | {"X-Telemetry-Batch":'[["/unknown",1796800000]]'})
+            for width in ("0", "-390", "1.5", "123456", '"model-name"'):
+                check("public.test", endpoint, 400, body=b"", extra=header | {
+                    "X-Telemetry-Batch": '[["/docs",1796800000,' + width + ']]'})
             check("public.test", endpoint, 400, body=b"x", extra=header)
             check("public.test", endpoint, 405, extra=header)
             accepted = [json.loads(line) for line in log.read_text().splitlines()]

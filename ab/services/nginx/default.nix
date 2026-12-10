@@ -1228,7 +1228,7 @@
     origin = site.browserTelemetryOrigin;
     # Only compact arrays of allow-listed routes and epoch seconds reach
     # the log. Avoid storing arbitrary strings from untrusted headers.
-    event = ''\["(${lib.concatStringsSep "|" (map routeRegexEscape paths)})",[0-9]{10}(,"https?://[A-Za-z0-9.:[\]-]{1,253}")?\]'';
+    event = ''\["(${lib.concatStringsSep "|" (map routeRegexEscape paths)})",[0-9]{10}(,"https?://[A-Za-z0-9.:[\]-]{1,253}")?(,[1-9][0-9]{0,4})?\]'';
     batch = ''^\[${event}(,${event}){0,15}\]$'';
   in ''
     location = /_telemetry/pageviews {

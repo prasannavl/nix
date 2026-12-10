@@ -77,7 +77,11 @@ try {
     ignoreDefaultArgs: ["--disable-back-forward-cache"],
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    screen: { width: 390, height: 844 },
+    viewport: { width: 360, height: 700 },
+    deviceScaleFactor: 3,
+  });
   let page = await context.newPage();
   await page.goto(origin + "/az", {
     referer: "https://example.test/private?token=ignored",
@@ -85,7 +89,7 @@ try {
   await page.waitForFunction(() => typeof window.navigate === "function");
   await until(() => accepted.length === 1, "initial presentation");
   assert.equal(accepted[0][0], "/az");
-  assert.equal(accepted[0][2], "https://example.test");
+  assert.deepEqual(accepted[0].slice(2), ["https://example.test", 390]);
   await until(
     async () => (await page.evaluate(() => window.readQueue())).length === 0,
     "initial ack",
@@ -103,12 +107,15 @@ try {
   );
   const queued = await page.evaluate(() => window.readQueue());
   assert.deepEqual(queued.map((row) => row.path), ["/az/why", "/az/how"]);
-  assert(queued.every((row) => !row.referrer));
+  assert(queued.every((row) => !row.referrer && row.width === 390));
   assert.equal(accepted.length, 1);
   await page.close(); // The outbox must survive the document.
   await context.setOffline(false);
   rejectNext = true;
   page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(window.screen, "width", { value: 1920 });
+  });
   await page.goto(origin + "/az");
   await page.waitForFunction(() => typeof window.navigate === "function");
   await until(() => rejected === 1, "collector admission backoff");
@@ -121,6 +128,9 @@ try {
     "/az/why",
     "/az/how",
     "/az",
+  ]);
+  assert.deepEqual(accepted.slice(1).map((event) => event.slice(2)), [
+    [390], [390], [1920],
   ]);
   assert.deepEqual(
     accepted.slice(1, 3).map((event) => event[1]),

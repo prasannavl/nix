@@ -24,11 +24,12 @@ function entryReferrer() {
 }
 
 function encode(rows) {
-  return JSON.stringify(
-    rows.map((row) =>
-      row.referrer ? [row.path, row.time, row.referrer] : [row.path, row.time]
-    ),
-  );
+  return JSON.stringify(rows.map((row) => {
+    const event = [row.path, row.time];
+    if (row.referrer) event.push(row.referrer);
+    if (row.width) event.push(row.width);
+    return event;
+  }));
 }
 
 function openOutbox() {
@@ -107,6 +108,11 @@ function createOutbox() {
   return {
     async add(path, referrer) {
       const row = { path, time: now(), ...(referrer ? { referrer } : {}) };
+      // CSS screen pixels at presentation, not viewport or upload-time size.
+      const width = window.screen?.width;
+      if (Number.isInteger(width) && width > 0 && width <= 32767) {
+        row.width = width;
+      }
       const db = await store();
       if (db) {
         try {
