@@ -126,7 +126,7 @@ in {
             - ${librechatDataDir}/skill:/app/skill
 
         mongodb:
-          image: docker.io/library/mongo:9.0.8
+          image: docker.io/library/mongo:9.0.9
           restart: unless-stopped
           user: "1000:1000"
           command: mongod --noauth
@@ -135,7 +135,7 @@ in {
 
         meilisearch:
           # Startup upgrades mutate persisted data; back up before deployment.
-          image: docker.io/getmeili/meilisearch:v1.58.0
+          image: docker.io/getmeili/meilisearch:v1.60.0
           restart: unless-stopped
           user: "1000:1000"
           env_file:

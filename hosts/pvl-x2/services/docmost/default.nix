@@ -27,7 +27,7 @@ in {
 
         services:
           docmost:
-            image: docker.io/docmost/docmost:0.98.0
+            image: docker.io/docmost/docmost:0.98.1
             user: 0:0
             depends_on:
               - db
