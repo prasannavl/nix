@@ -551,6 +551,7 @@ in
         touch "$out"
       '';
     lib-flake-isolated = assert flakeLib.stacks == {};
+    assert import ./extended-checks.nix {inherit (pkgs) lib;};
     assert builtins.all (
       entry:
         builtins.isPath entry

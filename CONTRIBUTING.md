@@ -28,10 +28,11 @@ nix run .#lint                   # standard lint and check flow
 nix run .#lint -- fix            # apply safe auto-fixes, then re-run lint
 ```
 
-Extended checks run on demand. Use `nix build .#extendedChecks.x86_64-linux.all`
-for the full group or select one suite, for example
-`nix build .#extendedChecks.x86_64-linux.bun-repro`. Choose the Linux system you
-want to exercise. See the [suite registry](lib/extended-checks.nix).
+Extended checks are opt-in, even during full lint. Select one with
+`nix build .#extendedChecks.x86_64-linux.bun-repro` or run the group with
+`nix build .#extendedChecks.x86_64-linux.all`. Choose the Linux system you want
+to exercise. See the [suite registry](lib/extended-checks.nix) and
+[how to register a suite](.agents/docs/design-patterns/shared-test-areas.md#opt-in-extended-suites).
 
 The Git hook is intentionally on `pre-push`, not `pre-commit`: commit-time
 iteration stays fast, and the full lint flow does not run on every local commit.

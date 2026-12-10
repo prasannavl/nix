@@ -97,6 +97,37 @@ with their own injected composition. Force products, promotions and generic
 checks only, never that instance's identity checks: doing so would recurse
 through `repo-checks.nix` into the same identity suite.
 
+### Opt-in extended suites
+
+`checks` and `extendedChecks` are separate outputs. Neither full nor diff lint
+selects extended suites. Use `nix build .#extendedChecks.x86_64-linux.<name>`
+for one suite or `.all` for the whole extended set.
+
+The [shared registry](../../../lib/extended-checks.nix) names portable suites.
+Put a test with its owner, regardless of when it runs. For repository-specific
+acceptance, use `lib/tests/repository/<identity>/extended.nix` beside the
+routine `default.nix`. This file registers named derivations; the fixtures keep
+their ordinary feature names. Do not add an empty identity registry.
+
+A manifest with only generic suites passes `import ./lib/extended-checks.nix` as
+`repositoryExtendedChecksFor`. A manifest with local suites composes them
+explicitly, for example:
+
+```nix
+repositoryExtendedChecksFor = args:
+  import ./lib/extended-checks.nix (args // {
+    repositorySuites = import ./lib/tests/repository/abird/extended.nix args;
+  });
+```
+
+The local registry receives `{ pkgs, packageSet }`. Keep product-specific checks
+out of the shared registry and use distinct names. The shared registry builds
+`all` once; neither set may supply `all` or shadow a suite from the other set.
+Non-Linux sets are empty without evaluating Linux-only package dependencies. If
+a new shared name overlaps an existing product check, give the product check an
+identity-prefixed name and update its callers in the same change. A passing
+generic fixture is not a substitute for product acceptance.
+
 ## Documentation and maintenance
 
 - Shared test READMEs describe generic contracts only and stay byte-identical.
