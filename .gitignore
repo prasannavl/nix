@@ -25,6 +25,7 @@ crash.log
 .codex
 .kilo/
 .ruff_cache/
+.playwright-mcp/
 
 # Repo-specific
 flake.lock
