@@ -2,7 +2,7 @@
   pkgs,
   ab,
 }: let
-  build = pkgs.buildNpmPackage {
+  cli = ab.build.node.npm {
     pname = "hello-node";
     version = "0.1.0";
 
@@ -16,11 +16,8 @@
       mainProgram = "hello-node";
     };
   };
-in
-  ab.package.wire
-  (ab.build.web {
-    inherit pkgs;
-    build = build;
+  tooling = ab.web.devTools {
+    src = ./.;
     lintParts = [
       (ab.tasks.node.projectLint pkgs {})
       {
@@ -28,7 +25,9 @@ in
         commands = ["node --check index.js"];
       }
     ];
-  })
-  {
+  };
+  project = ab.package.wire cli tooling;
+in
+  ab.package.wire project {
     nixosModule = ab.nixos.service {};
   }

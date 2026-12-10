@@ -8,6 +8,8 @@ internal `pkg-helper.nix`. Portable implementations live under
 | --------------------------- | ----------------------------------------------------------------------------------------- |
 | `rust/`                     | Cargo/Crane constructors, planning, toolchains, exports, Trunk, mirrors and qualification |
 | `go/`, `nodejs/`, `python/` | Native build and check operations and language-specific resolver policy                   |
+| `bun/`                      | Frozen dependencies, offline package builds and static site builds                        |
+| `web/`                      | Static-root composition, HTML tools and source preview                                    |
 | `deno/`                     | Deno toolchain resolution                                                                 |
 | `shell/`                    | Script packages and formatter/check operations                                            |
 
@@ -16,6 +18,26 @@ disjoint operations to the internal helper. Do not route by project discovery,
 normalize manifests, or select named products in the portable library. Use
 ordinary Nixpkgs builders unless the package needs a
 [toolchain selection contract](language-toolchains.md).
+
+## Web packages
+
+- [`ab.build.bun`](../../../ab/core/packaging/bun/README.md) builds locked Bun
+  packages. Use `ab.build.bun.webStatic` for a single deployable document root.
+  Each site's `default.nix` selects the sources, dependency hash, output
+  directory and project checks. Shared build phases live in `ab/`.
+- `ab.build.node.npm` is the bound Nixpkgs `buildNpmPackage` builder. A CLI can
+  define its development shell, formatting and checks with
+  `tooling = ab.web.devTools { src = ./.; };` and attach them using
+  `ab.package.wire cli tooling`.
+- `ab.build.web` attaches the same development tools to an existing website
+  build. `ab.package.wire` adds product-owned exports such as a built-asset
+  preview, a deployment command or a NixOS module. Use `ab.build.staticWeb` for
+  a site that serves live edits from the checkout.
+- [`ab.web.static.compose`](../../../ab/core/packaging/web/README.md) combines
+  selected files from finished outputs. `ab.web.tools.externalizeInlineScript`
+  can run in a package's install phase or a composed root's build hook. Use
+  `ab.web.tools.validateStaticRoot` to check local HTML references in the
+  finished tree; it does not run JavaScript.
 
 ## Composition
 

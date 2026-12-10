@@ -33,7 +33,7 @@
     label = "probe";
     mountpoint = "/";
   };
-  coreNames = ["build" "flake" "nixos" "package" "tasks" "toolchains"];
+  coreNames = ["build" "flake" "nixos" "package" "tasks" "toolchains" "web"];
   namesWith = extra: builtins.sort builtins.lessThan (coreNames ++ extra);
 in
   assert builtins.attrNames registry == ["core" "forPkgs" "repo" "runtime" "services" "stack" "system" "withRepository"];
@@ -43,6 +43,13 @@ in
     optional = [];
   };
   assert builtins.attrNames base == coreNames;
+  assert builtins.attrNames base.build == ["aggregate" "bun" "cargoWorkspace" "crane" "go" "node" "python" "rust" "shell" "staticWeb" "trunk" "web"];
+  assert pkgs.lib.isFunction base.build.bun && pkgs.lib.isFunction base.build.bun.webStatic;
+  assert builtins.attrNames base.build.node == ["npm"];
+  assert builtins.attrNames base.web == ["devTools" "static" "tools"];
+  assert builtins.attrNames base.web.static == ["compose"];
+  assert builtins.attrNames base.web.tools == ["externalizeInlineScript" "validateStaticRoot"];
+  assert builtins.attrNames base.package == ["check" "checks" "installBin" "ops" "wire" "withDeps"];
   assert base.nixos.registryModule == core.registryModule;
   assert builtins.attrNames composed == namesWith ["runtime" "services" "system"];
   assert builtins.attrNames bound == namesWith ["repo" "runtime" "services" "system"];

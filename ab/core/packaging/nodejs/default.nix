@@ -1,6 +1,9 @@
 # Language implementation; pkg-helper.nix supplies the shared operations.
-{common}: let
-  inherit (common) commonAutoExcludes deriveProjectName inferBuildSrc joinWords mkAutoFilesPart mkPackageOpsBundle mkProjectApp projectFmtGlobal wirePassthru;
+{
+  common,
+  defaultPkgs,
+}: let
+  inherit (common) commonAutoExcludes deriveProjectName deriveProjectPath inferBuildSrc joinWords mkAutoFilesPart mkPackageOpsBundle mkProjectApp projectFmtGlobal wirePassthru;
 
   biomeExtensions = [
     "*.js"
@@ -75,9 +78,10 @@ in rec {
     };
 
   mkWebParts = {
-    pkgs,
+    pkgs ? defaultPkgs,
     src,
     pname ? deriveProjectName src,
+    projectPath ? deriveProjectPath src,
     fmtParts ? [
       (projectFmtGlobal {})
       (projectFmtBiome pkgs {})
@@ -104,7 +108,7 @@ in rec {
     extraDevShellPackages ? [],
   }:
     mkPackageOpsBundle {
-      inherit pkgs src pname;
+      inherit pkgs src pname projectPath;
       devShellPackages = devShellPackages ++ extraDevShellPackages;
       apps =
         {
@@ -141,61 +145,14 @@ in rec {
     };
 
   mkWebDerivation = args @ {
+    pkgs ? defaultPkgs,
     build,
     src ? inferBuildSrc build,
     ...
   }:
-    wirePassthru build (mkWebParts ((builtins.removeAttrs args ["build"]) // {inherit src;}));
+    wirePassthru build (mkWebParts ((builtins.removeAttrs args ["build"]) // {inherit pkgs src;}));
 
-  mkStaticWebDerivation = {
-    pkgs,
-    build,
-    src ? inferBuildSrc build,
-    pname ? deriveProjectName src,
-    devRoot ? "site",
-    devPort ? "8080",
-    devBind ? "127.0.0.1",
-    extraDevShellPackages ? [pkgs.python3],
-    extraPassthru ? {},
-    enableLint ? true,
-    enableLintFix ? true,
-    ...
-  } @ args: let
-    dev = mkProjectApp pkgs {
-      name = "${pname}-dev";
-      description = "Run the ${pname} static web development server";
-      inherit src;
-      runtimeInputs = [pkgs.python3];
-      text = ''
-        root="${devRoot}"
-        port="${devPort}"
-        bind="${devBind}"
-
-        if [ "$#" -gt 0 ]; then
-          root="$1"
-          shift
-        fi
-
-        cd "$root"
-        exec python -m http.server "$port" --bind "$bind" "$@"
-      '';
-    };
-    drv =
-      mkWebDerivation
-      ((builtins.removeAttrs args [
-          "extraDevShellPackages"
-          "extraPassthru"
-          "devBind"
-          "devPort"
-          "devRoot"
-          "pname"
-          "enableLint"
-          "enableLintFix"
-        ])
-        // {
-          inherit build pkgs src pname enableLint enableLintFix;
-          extraDevShellPackages = extraDevShellPackages;
-        });
-  in
-    wirePassthru drv ({dev = dev;} // extraPassthru);
+  mkStaticWebDerivation = import ../web/static-project.nix {
+    inherit defaultPkgs deriveProjectName deriveProjectPath inferBuildSrc mkProjectApp mkWebDerivation wirePassthru;
+  };
 }

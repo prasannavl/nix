@@ -2,14 +2,14 @@
   pkgs,
   ab,
 }: let
-  build = pkgs.runCommand "llmug-hello-dist" {} ''
+  assets = pkgs.runCommand "llmug-hello-dist" {} ''
     src="${./.}"
 
     mkdir -p "$out"
     cp "$src/index.html" "$src/favicon.ico" "$out/"
     cp -r "$src/css" "$src/js" "$src/icons" "$out/"
   '';
-  dev = pkgs.writeShellApplication {
+  previewBuiltAssets = pkgs.writeShellApplication {
     name = "llmug-hello-dev";
     meta = {
       description = "Preview llmug-hello built static assets locally";
@@ -40,7 +40,7 @@
         shift
       done
 
-      cd ${build}
+      cd ${assets}
       exec python -m http.server "$port" --bind "$bind"
     '';
   };
@@ -56,20 +56,19 @@
       set -euo pipefail
 
       cd ${./.}
-      exec wrangler deploy --assets ${build} "$@"
+      exec wrangler deploy --assets ${assets} "$@"
     '';
   };
-  drv = ab.build.web {
-    inherit pkgs;
+  site = ab.build.web {
     src = ./.;
-    build = build;
+    build = assets;
     extraDevShellPackages = with pkgs; [
       nix
       wrangler
     ];
   };
 in
-  ab.package.wire drv {
-    dev = dev;
+  ab.package.wire site {
+    dev = previewBuiltAssets;
     wrangler-deploy = deployWrangler;
   }

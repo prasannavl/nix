@@ -23,6 +23,9 @@ in {
   inherit (unstable) github-copilot-cli;
   inherit (unstable) jan;
 
+  # web tooling
+  inherit (unstable) bun;
+
   # apps
   inherit (unstable) vscode;
   inherit (unstable) keyd;

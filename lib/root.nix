@@ -281,6 +281,7 @@
       inherit pkgs;
       rootPackages = [
         pkgs.alejandra
+        pkgs.bun
         pkgs.git
         pkgs.jq
         pkgs.nix

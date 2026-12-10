@@ -1,0 +1,46 @@
+/* Each control keeps its own layout and artwork. The head bootstrap selects the visible state. */
+:root:not([data-theme-mode="dark"]) [data-theme-icon="dark"],
+:root:not([data-theme-mode="light"]) [data-theme-icon="light"],
+:root:is([data-theme-mode="dark"], [data-theme-mode="light"]) [data-theme-icon="auto"],
+:root:not([data-native-share]) [data-native-share-control] {
+  display: none;
+}
+
+/* A native popover may open before the app hydrates. Give both states the same geometry. */
+[data-anchored-popover] {
+  --_gutter: var(--popover-gutter, 12px);
+  --_gap: var(--popover-gap, 10px);
+  --_width: min(var(--popover-width, 360px), calc(100% - var(--_gutter) - var(--_gutter)));
+  --_last-top: max(var(--_gutter), calc(100dvh - var(--popover-min-space, 96px)));
+  --_top: min(calc(var(--popover-anchor-bottom, 3.125rem) + var(--_gap)), var(--_last-top));
+  position: fixed;
+  inset: auto;
+  top: var(--_top);
+  left: clamp(var(--_gutter), var(--popover-anchor-left, var(--_gutter)), calc(100% - var(--_width) - var(--_gutter)));
+  width: var(--_width);
+  max-height: calc(100dvh - var(--_top) - var(--_gutter));
+  margin: 0;
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+@supports (top: anchor(bottom)) and (position-anchor: --popover-invoker) {
+  [data-popover-scope] { anchor-scope: --popover-invoker; }
+  [data-popover-anchor] { anchor-name: --popover-invoker; }
+  [data-anchored-popover] {
+    position-anchor: --popover-invoker;
+    top: min(calc(anchor(bottom) + var(--_gap)), var(--_last-top));
+    left: clamp(var(--_gutter), anchor(left), calc(100% - var(--_width) - var(--_gutter)));
+    bottom: var(--_gutter);
+    height: max-content;
+    max-height: -webkit-fill-available;
+    max-height: stretch;
+  }
+}
+
+@media (max-width: 600px) {
+  [data-anchored-popover] {
+    left: var(--_gutter);
+    width: calc(100% - var(--_gutter) - var(--_gutter));
+  }
+}

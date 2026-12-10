@@ -44,6 +44,9 @@
     );
   supportFiles = [
     "ab/core/default.nix"
+    "ab/core/packaging/build.nix"
+    "ab/core/packaging/package.nix"
+    "ab/core/packaging/tasks.nix"
     "ab/core/packaging/pkg-helper.nix"
     "ab/core/packaging/toolchain-contract.nix"
     "ab/core/packaging/toolchains.nix"

@@ -8,8 +8,12 @@ publication metadata, not to repeat package dependencies.
 ## Package constructors
 
 Use a bound `ab.build` builder for the language: `rust`, `trunk`, `go`,
-`python`, `web`, `staticWeb`, `shell`, or `aggregate`. Do not import Nixpkgs, an
-overlay, or a package-helper file from the leaf.
+`python`, `web`, `staticWeb`, `shell`, or `aggregate`. For locked JavaScript
+packages, use [`bun` or `bun.webStatic`](../ab/core/packaging/bun/README.md), or
+`node.npm` for `buildNpmPackage`. Do not import Nixpkgs, an overlay, or a
+package-helper file from the leaf. For a working Bun example in this repository,
+see the [detached package fixture](../lib/tests/repository/bun/default.nix); it
+builds a static output and installs a runnable command from the same sources.
 
 For example, [`hello-rust`](../pkgs/examples/hello-rust/default.nix) uses its
 repo-root Cargo workspace and exports a NixOS service module:
@@ -45,6 +49,28 @@ shell application's `runtimeInputs`.
 `withDeps` resolves a Nix path in the same package scope. An explicitly supplied
 derivation or other non-path value passes through unchanged. Do not look up a
 repository sibling through `pkgs` or restate this dependency in the child flake.
+
+### Installing a command
+
+When writing a custom install phase, use `ab.package.installBin` to install an
+executable entry and expose it under `$out/bin`. The entry is relative to the
+build directory and keeps the same path inside the output. A relative link gives
+it the requested command name. With `entry = "bin/<name>"`, the installed file
+itself is the command. Set `meta.mainProgram` to select the default command.
+
+```nix
+installPhase = ''
+  runHook preInstall
+  ${ab.package.installBin { name = pname; entry = "server.mjs"; }}
+  runHook postInstall
+'';
+meta.mainProgram = pname;
+```
+
+A Node script can declare `#!/usr/bin/env node` in its entry point. Nixpkgs'
+standard fixup pins its interpreter to the Node supplied by `buildNpmPackage`.
+Packages using npm's standard install phase can declare commands in
+`package.json`'s `bin` field.
 
 ## Child flakes
 

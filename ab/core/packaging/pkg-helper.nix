@@ -1,4 +1,5 @@
 {
+  defaultPkgs ? throw "ab-core: pass pkgs to this constructor or use a bound ab context",
   projectRoot ? null,
   treefmtConfig ? null,
 }: let
@@ -713,6 +714,32 @@
       {}
       values;
 
+    # Keep the entry at the same relative path so its sibling resources resolve.
+    installBin = lib: {
+      name,
+      entry,
+    }: let
+      paths = import ../validation/paths.nix {inherit lib;};
+      command = "bin/${name}";
+    in
+      assert lib.assertMsg (builtins.isString name && builtins.match "[A-Za-z0-9][A-Za-z0-9._+-]*" name != null)
+      "installBin: name must be a command filename";
+      assert lib.assertMsg (paths.isRepositoryPath entry) "installBin: entry must be a canonical relative path"; ''
+        (
+          entry=${lib.escapeShellArg entry}
+          destination="$out/$entry"
+          if [[ -e "$destination" || -L "$destination" ]]; then
+            echo "installBin: entry already exists at $destination" >&2
+            exit 1
+          fi
+          install -Dm755 -T -- "$entry" "$destination"
+          ${lib.optionalString (command != entry) ''
+          mkdir -p "$out/bin"
+          ln -srT -- "$destination" "$out"/${lib.escapeShellArg command}
+        ''}
+        )
+      '';
+
     wirePassthru = drv: extra: let
       extraValues = builtins.attrValues extra;
       nestedFlakeExtraPackages = collectNestedFlakeExtras "flakeExtraPackages" extraValues;
@@ -920,7 +947,10 @@
   };
   go = import ./go {common = languageContext;};
   python = import ./python {common = languageContext;};
-  nodejs = import ./nodejs {common = languageContext;};
+  nodejs = import ./nodejs {
+    defaultPkgs = defaultPkgs;
+    common = languageContext;
+  };
   shell = import ./shell {common = languageContext;};
 
   # A new language must not silently replace another language's public API.
