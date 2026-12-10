@@ -26,7 +26,7 @@ in {
       source = ''
         services:
           llama-cpu:
-            image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-v1.1.1
             container_name: llama-cpu
             # Two resident workers cover the embedding model plus one chat
             # model without holding three CPU model sets in system RAM.
@@ -54,7 +54,7 @@ in {
       source = ''
         services:
           llama-rocm:
-            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
             container_name: llama-rocm
             # Three resident workers let the embedding model co-reside with
             # up to two chat models; the poll = 0 presets plus
@@ -91,7 +91,7 @@ in {
       source = ''
         services:
           llama-prism-rocm:
-            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
             container_name: llama-prism-rocm
             command:
               - --models-preset

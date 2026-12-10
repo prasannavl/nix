@@ -31,7 +31,7 @@ in {
       source = ''
         services:
           llama-cpu:
-            image: ghcr.io/ggml-org/llama.cpp:server-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-v1.1.1
             container_name: llama-cpu
             command:
               - --models-preset
@@ -59,7 +59,7 @@ in {
       source = ''
         services:
           llama-rocm:
-            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
             container_name: llama-rocm
             # Three resident workers let the embedding model co-reside with
             # up to two chat models (an /embeddings request no longer
@@ -95,7 +95,7 @@ in {
       source = ''
         services:
           llama-nvidia:
-            image: ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.1
             container_name: llama-nvidia
             # Three resident workers for the same co-residency reason as the
             # ROCm variant; the poll = 0 presets plus sleep-idle-seconds keep
@@ -134,7 +134,7 @@ in {
       source = ''
         services:
           llama-prism-rocm:
-            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-rocm-v1.1.1
             container_name: llama-prism-rocm
             # Fork engine for ternary Bonsai; same worker model as the
             # default engine.
@@ -171,7 +171,7 @@ in {
       source = ''
         services:
           llama-prism-nvidia:
-            image: ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.0
+            image: ghcr.io/ggml-org/llama.cpp:server-cuda-v1.1.1
             container_name: llama-prism-nvidia
             command:
               - --models-preset
