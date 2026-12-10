@@ -74,3 +74,36 @@ STARTTLS/IDLE/STORE/quota and calendar/iMIP interoperability and policy. Keep
 the OpenTelemetry source repair until vendoring and the build succeed without
 it. Neither this scenario nor the other host's rehearsal tests those patches or
 a PVL data migration.
+
+For an OSS patch comparison, record the effective Cargo features (exclude
+`enterprise` and `exchange`) and the digest of the tested archive. Track source
+inspection, wire behavior on that archive and restore/reopen results separately.
+A clean patch application or a CLI parser check is not behavioral parity. For
+registry extensions, verify stable property IDs **and positional encoding**: set
+a mix of true and false values, reopen the store, and query each property. An
+all-true fixture cannot detect swapped fields.
+
+## The 0.16.27 bridge and 1.2.1 target
+
+Abird's source comparison (`21e6b5134`) reviewed the same 15 patches; its two
+stock wire-test artifacts included enterprise code. These are candidates to
+**test**, not patches to retire:
+
+| Patch behavior                                           | What to establish on the exact OSS artifact                                                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenTelemetry vendoring                                  | Build the bridge's unmodified lock; the v1 exporter has no SDK-fork rewrite. Verify the collector output separately.                              |
+| IMAP STARTTLS/SASL, IDLE/NOOP, unlimited quota           | Check pre-TLS policy, selected vs. unselected mailbox updates, and the unlimited-quota reply separately. Both targets still differ in some cases. |
+| IMAP STORE ordering                                      | The bridge waits only in certain command batches; v1 waits generally. Test command ordering on each.                                              |
+| LDAP bind DN                                             | Neither stock target supplies the local application-scoped bind template. Keep it if that binding is required.                                    |
+| DMARC/SPF                                                | The upstream trigger is similar, but its generated input differs. Compare SMTP decisions and reports.                                             |
+| Default calendar label and floating-time summary         | Account suffixes and floating vs. explicit UTC/offset labels are separate behaviors.                                                              |
+| iMIP MIME/trust and scheduling `mailto:`                 | Test MIME compatibility, sender trust and address normalization independently. A compatible display does not establish delivery policy.           |
+| Organizer attendee export, CN and snapshot deduplication | Test outbound recipient data, stored display names and stored state separately; a deduplicated UI is not a deduplicated snapshot.                 |
+| Represented replies / HTTP RSVP                          | Qualify legitimate represented replies separately from address lookup and recurrence behavior.                                                    |
+
+Qualify the 0.16.27 bridge on a disposable restored 0.16 store. Qualify the
+matching OSS migration reader separately, migrating a copy into a **new** store;
+boot and reopen that store with OSS 1.2.1. Inventory custom fields and
+references on both sides. A successful bridge reopen, CLI scenario or
+source-level comparison does not qualify the reader or the target. No pin, patch
+or running service changes as a result of this comparison.
