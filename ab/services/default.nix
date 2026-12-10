@@ -18,6 +18,8 @@ assert core.name == "ab-core"; let
         inherit lib;
         paths = core.validationPaths {inherit lib;};
       };
+      nginx = import ./nginx {inherit lib;};
+      websites = import ./websites {inherit lib nginx support;};
     in {
       abirdHostAgent = {
         module = modules.abirdHostAgent;
@@ -26,7 +28,7 @@ assert core.name == "ab-core"; let
       };
       abirdHostManager.module = modules.abirdHostManager;
       activesync = import ./activesync;
-      inherit ai support;
+      inherit ai support websites;
       fail2banHelper = {
         module = ./fail2ban-helper/default.nix;
       };
@@ -53,7 +55,7 @@ assert core.name == "ab-core"; let
         inherit pkgs;
       };
       nginx =
-        (import ./nginx {lib = pkgs.lib;})
+        nginx
         // {
           helper = import ./nginx/helper.nix {inherit pkgs;};
           module = ./nginx/module.nix;

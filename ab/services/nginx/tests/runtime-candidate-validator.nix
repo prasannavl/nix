@@ -23,12 +23,13 @@
           case "''${VALIDATOR_TEST_CONTAINERS-one}" in
             one) printf '%s\n' test-container ;;
             many) printf '%s\n' test-container other-container ;;
+            error) printf '%s\n' test-container; exit 1 ;;
           esac
           ;;
         inspect)
           printf '%s\n' test-image
           ;;
-        run)
+        run|kill)
           printf '%s\n' "$@" > "$VALIDATOR_TEST_LOG"
           ;;
         *)
@@ -119,6 +120,32 @@ in
       --compose-service nginx \
       "$candidate"; then
       printf '%s\n' 'validator accepted an incomplete Compose identity' >&2
+      exit 1
+    fi
+
+    for backend in quadlet compose; do
+      export VALIDATOR_TEST_BACKEND="$backend"
+      export VALIDATOR_TEST_CONTAINERS=one
+      ${helper}/bin/nginx-helper reopen-logs \
+        --runtime-user test --runtime-uid 1234 --service-unit test-nginx.service \
+        --compose-working-dir /srv/test/nginx --compose-service nginx
+      grep -Fx -- '--signal' "$VALIDATOR_TEST_LOG"
+      grep -Fx USR1 "$VALIDATOR_TEST_LOG"
+      grep -Fx test-container "$VALIDATOR_TEST_LOG"
+    done
+    export VALIDATOR_TEST_CONTAINERS=many
+    if ${helper}/bin/nginx-helper reopen-logs \
+      --runtime-user test --runtime-uid 1234 --service-unit test-nginx.service \
+      --compose-working-dir /srv/test/nginx --compose-service nginx; then
+      printf '%s\n' 'reopen accepted ambiguous runtime containers' >&2
+      exit 1
+    fi
+
+    export VALIDATOR_TEST_CONTAINERS=error
+    if ${helper}/bin/nginx-helper reopen-logs \
+      --runtime-user test --runtime-uid 1234 --service-unit test-nginx.service \
+      --compose-working-dir /srv/test/nginx --compose-service nginx; then
+      printf '%s\n' 'reopen accepted incomplete runtime discovery' >&2
       exit 1
     fi
 

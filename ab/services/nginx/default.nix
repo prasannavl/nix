@@ -1,8 +1,18 @@
 {lib}: let
   ingressComposerLib = import ./ingress-composer.nix;
+  telemetry = import ./request-telemetry.nix {inherit lib;};
+  httpsOrigin = import ../support/origin.nix {inherit lib;};
   ingressPolicy = import ./ingress-policy.nix {inherit lib;};
   rateLimitProfiles = {
     default = ingressPolicy.defaultRateLimitProfile;
+    telemetry =
+      ingressPolicy.defaultRateLimitProfile
+      // {
+        requestsPerSecond = 2;
+        requestsPerSecondBurst = 12;
+        requestsPerMinute = 60;
+        requestsPerMinuteBurst = 30;
+      };
     web =
       ingressPolicy.defaultRateLimitProfile
       // {
@@ -253,50 +263,76 @@
     };
   };
 
-  authRequestTypeDef = lib.types.submodule {
-    options = {
-      provider = lib.mkOption {
-        type = lib.types.enum ["oauth2-proxy"];
-        default = "oauth2-proxy";
-        description = "Forward-auth provider implementation.";
-      };
-
-      upstream = lib.mkOption {
-        type = lib.types.str;
-        default = "oauth2-proxy:4180";
-        description = "Plain host:port for the auth provider nginx should proxy to.";
-      };
-
-      resolver = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx resolver directive value used to resolve the auth provider at request time.";
-      };
-
-      externalScheme = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional externally visible URL scheme for auth redirects and forwarded scheme headers.";
-      };
-
-      prefix = lib.mkOption {
-        type = lib.types.str;
-        default = "/oauth2";
-        description = "Path prefix mounted for the auth provider callbacks and sign-in flow.";
-      };
-
-      passHeaders = lib.mkOption {
-        type = lib.types.bool;
-        default = true;
-        description = "Whether to forward authenticated identity headers to the upstream.";
-      };
-
-      clientMaxBodySize = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx client_max_body_size override for the internal auth request location.";
-      };
+  authTransportOptions = {
+    provider = lib.mkOption {
+      type = lib.types.enum ["oauth2-proxy" "uauth"];
+      default = "oauth2-proxy";
+      description = "Forward-auth provider implementation.";
     };
+
+    upstream = lib.mkOption {
+      type = lib.types.str;
+      default = "oauth2-proxy:4180";
+      description = "Plain host:port for the auth provider nginx should proxy to.";
+    };
+
+    resolver = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx resolver directive value used to resolve the auth provider at request time.";
+    };
+
+    externalScheme = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional externally visible URL scheme for auth redirects and forwarded scheme headers.";
+    };
+
+    prefix = lib.mkOption {
+      type = lib.types.str;
+      default = "/oauth2";
+      description = "Path prefix mounted for the auth provider callbacks and sign-in flow.";
+    };
+
+    publicOrigin = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Public HTTPS origin. OAuth2 preserves the serving hostname and uses the external port; uauth binds to the exact origin.";
+    };
+
+    credentialIncludeFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Runtime nginx include setting X-Uauth-Proxy-Key; never a store secret.";
+    };
+
+    passHeaders = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Whether to forward authenticated identity headers to the upstream.";
+    };
+
+    clientMaxBodySize = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx client_max_body_size override for the internal auth request location.";
+    };
+  };
+  authPolicyOptions = {
+    allowedGroups = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [];
+      description = "Any of these trusted OAuth2 groups may access the resource.";
+    };
+
+    policy = lib.mkOption {
+      type = lib.types.enum ["approved" "admin"];
+      default = "approved";
+      description = "uauth authorization policy.";
+    };
+  };
+  authRequestTypeDef = lib.types.submodule {
+    options = authTransportOptions // authPolicyOptions;
   };
 
   proxyRedirectTypeDef = lib.types.submodule {
@@ -347,234 +383,233 @@
     };
   };
 
-  routeTypeDef = lib.types.submodule {
-    options = {
-      service = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Compose service name nginx should depend on for this route.";
-      };
+  routeOptions = {
+    service = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Compose service name nginx should depend on for this route.";
+    };
 
-      mode = lib.mkOption {
-        type = lib.types.enum [
-          "static"
-          "upstream"
-        ];
-        description = "Whether this route proxies to an upstream backend or a static site tree.";
-      };
+    mode = lib.mkOption {
+      type = lib.types.enum [
+        "static"
+        "upstream"
+      ];
+      description = "Whether this route proxies to an upstream backend or a static site tree.";
+    };
 
-      serverName = lib.mkOption {
-        type = lib.types.str;
-        description = "Hostname served by this nginx route.";
-      };
+    serverName = lib.mkOption {
+      type = lib.types.str;
+      description = "Hostname served by this nginx route.";
+    };
 
-      path = lib.mkOption {
-        type = lib.types.str;
-        description = "Path prefix on the host vhost that nginx should mount.";
-      };
+    path = lib.mkOption {
+      type = lib.types.str;
+      description = "Path prefix on the host vhost that nginx should mount.";
+    };
 
-      location = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional full nginx location match expression, such as '= /api/upload' or '~ ^/api/.*/upload$'. When set, path is still used for route-local rewrite and cookie path defaults.";
-      };
+    location = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional full nginx location match expression, such as '= /api/upload' or '~ ^/api/.*/upload$'. When set, path is still used for route-local rewrite and cookie path defaults.";
+    };
 
-      port = lib.mkOption {
-        type = lib.types.nullOr lib.types.port;
-        default = null;
-        description = "Optional local backend port nginx should forward to.";
-      };
+    port = lib.mkOption {
+      type = lib.types.nullOr lib.types.port;
+      default = null;
+      description = "Optional local backend port nginx should forward to.";
+    };
 
-      upstreams = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [];
-        description = "Backend server addresses (host:port).";
-      };
+    upstreams = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [];
+      description = "Backend server addresses (host:port).";
+    };
 
-      resolver = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx resolver directive value used to resolve this route's single upstream at request time.";
-      };
+    resolver = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx resolver directive value used to resolve this route's single upstream at request time.";
+    };
 
-      upstreamProtocol = lib.mkOption {
-        type = lib.types.enum [
-          "http"
-          "https"
-        ];
-        default = "http";
-        description = "Protocol nginx should use when proxying to this backend route.";
-      };
+    upstreamProtocol = lib.mkOption {
+      type = lib.types.enum [
+        "http"
+        "https"
+      ];
+      default = "http";
+      description = "Protocol nginx should use when proxying to this backend route.";
+    };
 
-      upstreamHost = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional origin host for the Host header when proxying to this backend route.";
-      };
+    upstreamHost = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional origin host for the Host header when proxying to this backend route.";
+    };
 
-      upstreamTlsName = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = "auto";
-        description = "TLS SNI name for HTTPS upstream routes. \"auto\" derives it from upstreamHost when upstreamHost is host-only; null disables SNI.";
-      };
+    upstreamTlsName = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = "auto";
+      description = "TLS SNI name for HTTPS upstream routes. \"auto\" derives it from upstreamHost when upstreamHost is host-only; null disables SNI.";
+    };
 
-      upstreamCaCertificate = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "CA bundle nginx should use to verify HTTPS upstream route certificates. When null, upstream certificate verification is not enabled by this renderer.";
-      };
+    upstreamCaCertificate = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "CA bundle nginx should use to verify HTTPS upstream route certificates. When null, upstream certificate verification is not enabled by this renderer.";
+    };
 
-      prependPath = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional fixed path prefix to prepend when proxying to this backend route.";
-      };
+    prependPath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional fixed path prefix to prepend when proxying to this backend route.";
+    };
 
-      stripPath = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Whether nginx should strip the configured path prefix before proxying to the backend.";
-      };
+    stripPath = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether nginx should strip the configured path prefix before proxying to the backend.";
+    };
 
-      siteMountPath = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Mounted static-site directory for static routes.";
-      };
+    siteMountPath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Mounted static-site directory for static routes.";
+    };
 
-      siteIndex = lib.mkOption {
-        type = lib.types.str;
-        default = "index.html";
-        description = "Index file name for static routes.";
-      };
+    siteIndex = lib.mkOption {
+      type = lib.types.str;
+      default = "index.html";
+      description = "Index file name for static routes.";
+    };
 
-      siteSinglePageApp = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Whether static routes should fall back to their index file for unknown paths.";
-      };
+    siteSinglePageApp = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Whether static routes should fall back to their index file for unknown paths.";
+    };
 
-      rateLimit = lib.mkOption {
-        type = lib.types.nullOr ingressPolicy.rateLimitProfileType;
-        default = null;
-        description = "Optional resolved ingress rate-limiting policy for this route.";
-      };
+    rateLimit = lib.mkOption {
+      type = lib.types.nullOr ingressPolicy.rateLimitProfileType;
+      default = null;
+      description = "Optional resolved ingress rate-limiting policy for this route.";
+    };
 
-      useUpstreamCsp = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "If true, suppress nginx's global Content-Security-Policy for this route and let the upstream's CSP pass through. Other security headers remain applied.";
-      };
+    useUpstreamCsp = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "If true, suppress nginx's global Content-Security-Policy for this route and let the upstream's CSP pass through. Other security headers remain applied.";
+    };
 
-      useUpstreamReferrer = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "If true, suppress nginx's global Referrer-Policy for this route and let the upstream's Referrer-Policy pass through. Other security headers remain applied.";
-      };
+    useUpstreamReferrer = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "If true, suppress nginx's global Referrer-Policy for this route and let the upstream's Referrer-Policy pass through. Other security headers remain applied.";
+    };
 
-      useUpstreamPermissionsPolicy = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "If true, suppress nginx's global Permissions-Policy for this route and let the upstream's Permissions-Policy pass through. Other security headers remain applied.";
-      };
+    useUpstreamPermissionsPolicy = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "If true, suppress nginx's global Permissions-Policy for this route and let the upstream's Permissions-Policy pass through. Other security headers remain applied.";
+    };
 
-      proxyBufferSize = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx proxy_buffer_size override for large upstream response headers.";
-      };
+    proxyBufferSize = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx proxy_buffer_size override for large upstream response headers.";
+    };
 
-      proxyBuffering = lib.mkOption {
-        type = lib.types.nullOr lib.types.bool;
-        default = null;
-        description = "Optional nginx proxy_buffering override for streaming upstream responses.";
-      };
+    proxyBuffering = lib.mkOption {
+      type = lib.types.nullOr lib.types.bool;
+      default = null;
+      description = "Optional nginx proxy_buffering override for streaming upstream responses.";
+    };
 
-      proxyReadTimeout = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx proxy_read_timeout override for long-running upstream responses.";
-      };
+    proxyReadTimeout = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx proxy_read_timeout override for long-running upstream responses.";
+    };
 
-      proxySendTimeout = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx proxy_send_timeout override for long-running upstream requests.";
-      };
+    proxySendTimeout = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx proxy_send_timeout override for long-running upstream requests.";
+    };
 
-      proxyRequestBuffering = lib.mkOption {
-        type = lib.types.nullOr lib.types.bool;
-        default = null;
-        description = "Optional nginx proxy_request_buffering override for streaming large request bodies to the upstream.";
-      };
+    proxyRequestBuffering = lib.mkOption {
+      type = lib.types.nullOr lib.types.bool;
+      default = null;
+      description = "Optional nginx proxy_request_buffering override for streaming large request bodies to the upstream.";
+    };
 
-      clientMaxBodySize = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx client_max_body_size override for uploads to this route.";
-      };
+    clientMaxBodySize = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "[0-9]+[kKmMgG]?");
+      default = null;
+      description = "Optional nginx client_max_body_size override for uploads to this route.";
+    };
 
-      proxyCookiePath = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional replacement path for nginx proxy_cookie_path. Defaults to the served route prefix.";
-      };
+    proxyCookiePath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional replacement path for nginx proxy_cookie_path. Defaults to the served route prefix.";
+    };
 
-      proxyRedirects = lib.mkOption {
-        type = lib.types.listOf proxyRedirectTypeDef;
-        default = [];
-        description = "Additional nginx proxy_redirect rewrites to apply before the default path-preserving redirect rewrite.";
-      };
+    proxyRedirects = lib.mkOption {
+      type = lib.types.listOf proxyRedirectTypeDef;
+      default = [];
+      description = "Additional nginx proxy_redirect rewrites to apply before the default path-preserving redirect rewrite.";
+    };
 
-      responseHeaders = lib.mkOption {
-        type = lib.types.listOf responseHeaderTypeDef;
-        default = [];
-        description = "Additional nginx response headers to add in this route's proxy location.";
-      };
+    responseHeaders = lib.mkOption {
+      type = lib.types.listOf responseHeaderTypeDef;
+      default = [];
+      description = "Additional nginx response headers to add in this route's proxy location.";
+    };
 
-      requestHeaders = lib.mkOption {
-        type = lib.types.listOf responseHeaderTypeDef;
-        default = [];
-        description = "Additional nginx request headers to set before proxying to this route's upstream.";
-      };
+    requestHeaders = lib.mkOption {
+      type = lib.types.listOf responseHeaderTypeDef;
+      default = [];
+      description = "Additional nginx request headers to set before proxying to this route's upstream.";
+    };
 
-      proxyMethod = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx proxy_method override for requests to this route.";
-      };
+    proxyMethod = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx proxy_method override for requests to this route.";
+    };
 
-      proxyPassRequestBody = lib.mkOption {
-        type = lib.types.nullOr lib.types.bool;
-        default = null;
-        description = "Optional nginx proxy_pass_request_body override for requests to this route.";
-      };
+    proxyPassRequestBody = lib.mkOption {
+      type = lib.types.nullOr lib.types.bool;
+      default = null;
+      description = "Optional nginx proxy_pass_request_body override for requests to this route.";
+    };
 
-      proxySetBody = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional nginx proxy_set_body expression for requests to this route.";
-      };
+    proxySetBody = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional nginx proxy_set_body expression for requests to this route.";
+    };
 
-      proxyRewritePath = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-        description = "Optional fixed upstream request path rewrite for this route.";
-      };
+    proxyRewritePath = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional fixed upstream request path rewrite for this route.";
+    };
 
-      errorRedirects = lib.mkOption {
-        type = lib.types.listOf errorRedirectTypeDef;
-        default = [];
-        description = "Optional upstream error statuses to convert into redirects from this route.";
-      };
+    errorRedirects = lib.mkOption {
+      type = lib.types.listOf errorRedirectTypeDef;
+      default = [];
+      description = "Optional upstream error statuses to convert into redirects from this route.";
+    };
 
-      authRequest = lib.mkOption {
-        type = lib.types.nullOr authRequestTypeDef;
-        default = null;
-        description = "Optional nginx auth_request integration for this route.";
-      };
+    authRequest = lib.mkOption {
+      type = lib.types.nullOr authRequestTypeDef;
+      default = null;
+      description = "Optional nginx auth_request integration for this route.";
     };
   };
+  routeTypeDef = lib.types.submodule {options = routeOptions;};
 
   streamProxyTypeDef = lib.types.submodule {
     options = {
@@ -1173,19 +1208,198 @@
       "    limit_req_status ${toString rateLimit.statusCode};\n"
     ];
 
+  browserTelemetryRateLimit = rateLimitProfiles.telemetry;
+  browserTelemetryZoneName = "browser_telemetry";
+  browserTelemetryEnabled = site:
+    site
+    != null
+    && (site.analyticsLog or null) != null
+    && (site.browserPageviews or []) != [];
+  browserPagePattern = paths:
+    "^("
+    + lib.concatStringsSep "|" (map (path:
+      if path == "/"
+      then "/(index[.]html)?"
+      else "${routeRegexEscape path}(/|/index[.]html|[.]html)?")
+    paths)
+    + ")$";
+  browserTelemetryLocation = site: logging: let
+    paths = site.browserPageviews;
+    origin = site.browserTelemetryOrigin;
+    # Only compact arrays of allow-listed routes and epoch seconds reach
+    # the log. Avoid storing arbitrary strings from untrusted headers.
+    event = ''\["(${lib.concatStringsSep "|" (map routeRegexEscape paths)})",[0-9]{10}(,"https?://[A-Za-z0-9.:[\]-]{1,253}")?\]'';
+    batch = ''^\[${event}(,${event}){0,15}\]$'';
+  in ''
+    location = /_telemetry/pageviews {
+        ${logging.browserDirectives}
+        ${lib.optionalString logging.enabled "set $request_telemetry_route /_telemetry/pageviews;"}
+        add_header Cache-Control "no-store" always;
+        ${locationRateLimitDirectives browserTelemetryZoneName browserTelemetryRateLimit}
+        if ($request_site_match = 0) { return 421; }
+        if ($request_method != POST) { return 405; }
+        if (-f ${telemetry.pauseFile site.analyticsLog}) { return 503; }
+        if ($http_origin != "${origin}") { return 403; }
+        if ($args != "") { return 400; }
+        if ($http_content_length ~ '[^0]') { return 400; }
+        if ($http_transfer_encoding != "") { return 400; }
+        if ($http_x_telemetry_batch !~ '^.{1,4096}$') { return 400; }
+        if ($http_x_telemetry_batch !~ '${batch}') { return 400; }
+        # try_files runs after preaccess (limit_req), unlike return.
+        try_files "" =204;
+    }
+  '';
+
   authPrefix = auth: normalizeRoutePath (auth.prefix or "/oauth2");
+  authNamespacePaths = auth:
+    if (auth.provider or "oauth2-proxy") == "uauth"
+    then ["/auth" "/api/auth" "/_uauth" "/internal"]
+    else [(authPrefix auth)];
+  staticReservedPaths = ["/api" "/auth" "/oauth2" "/_uauth" "/_telemetry" "/internal"];
 
-  authLoginLocationName = auth: "@oauth2_login_${sanitizeVariableName (authPrefix auth)}";
+  authLoginLocationName = auth:
+    if (auth.provider or "oauth2-proxy") == "uauth"
+    then "@uauth_login"
+    else if (auth.publicOrigin or null) == null
+    then "@oauth2_login_${sanitizeVariableName (authPrefix auth)}"
+    else "@oauth2_login_${builtins.substring 0 24 (builtins.hashString "sha256" (authPrefix auth))}";
 
-  mkOauth2ProxyAuthLocations = auth: let
+  authGroups = auth: lib.sort builtins.lessThan (lib.unique (auth.allowedGroups or []));
+
+  # Rendering accepts both raw helper values and option-evaluated values. Reduce
+  # each provider to its transport contract so defaults and route-local identity
+  # forwarding cannot duplicate callbacks on a shared virtual host.
+  canonicalAuth = auth: let
+    provider = auth.provider or "oauth2-proxy";
+  in
+    {
+      inherit provider;
+      inherit (auth) upstream;
+    }
+    // (
+      if provider == "oauth2-proxy"
+      then {
+        prefix = authPrefix auth;
+        resolver = auth.resolver or null;
+        externalScheme = auth.externalScheme or null;
+        publicOrigin = auth.publicOrigin or null;
+        clientMaxBodySize = auth.clientMaxBodySize or null;
+        allowedGroups = authGroups auth;
+      }
+      else if provider == "uauth"
+      then {
+        publicOrigin = auth.publicOrigin or null;
+        credentialIncludeFile = auth.credentialIncludeFile or null;
+        policy = auth.policy or "approved";
+      }
+      else throw "Unsupported auth_request provider: ${provider}"
+    );
+
+  uniqueAuthBy = keyFor: values:
+    builtins.attrValues (lib.foldl' (acc: value: let
+      key = keyFor value;
+    in
+      assert lib.assertMsg (!(builtins.hasAttr key acc) || acc.${key} == value)
+      "Conflicting authentication providers for nginx endpoint ${key}";
+        acc // {${key} = value;}) {}
+    values);
+
+  authCheckPath = auth:
+    if (auth.provider or "oauth2-proxy") == "uauth"
+    then "/_uauth/authorize-${auth.policy or "approved"}"
+    else let
+      groups = authGroups auth;
+      suffix =
+        lib.optionalString (groups != [])
+        "-${builtins.substring 0 12 (builtins.hashString "sha256" (builtins.toJSON groups))}";
+    in "${authPrefix auth}/auth${suffix}";
+
+  cacheHeaders = ["cache-control" "expires" "pragma" "surrogate-control" "cdn-cache-control" "cloudflare-cdn-cache-control"];
+  hideUpstreamCacheHeaders = lib.concatMapStringsSep "\n" (header: "proxy_hide_header ${header};") cacheHeaders + "\n";
+
+  # Keep the browser authority separate from the socket used for proxy_pass.
+  oauthScheme = auth:
+    if (auth.externalScheme or null) == null
+    then "$scheme"
+    else auth.externalScheme;
+  oauthHeaders = serverName: auth: {check ? false}: let
+    origin = httpsOrigin (auth.publicOrigin or null);
+    scheme =
+      if origin != null
+      then "https"
+      else oauthScheme auth;
+    host =
+      if origin == null
+      then "$host"
+      else if httpsOrigin ("https://" + serverName) != null
+      then serverName
+      else origin.host;
+    port =
+      if origin == null
+      then null
+      else origin.port;
+    authority = host + lib.optionalString (port != null) ":${port}";
+    forwardedPort =
+      if port == null
+      then "443"
+      else port;
+    forwardRequest = origin != null || !check;
+  in
+    assert lib.assertMsg ((auth.publicOrigin or null) == null || origin != null)
+    "authRequest.publicOrigin must be a canonical HTTPS origin."; ''
+      proxy_set_header Host ${authority};
+      proxy_set_header X-Real-IP $remote_addr;
+      ${lib.optionalString forwardRequest "proxy_set_header X-Scheme ${scheme};"}
+      proxy_set_header X-Forwarded-Host ${authority};
+      proxy_set_header X-Forwarded-Proto ${scheme};
+      ${lib.optionalString (origin != null) "proxy_set_header X-Forwarded-Port ${forwardedPort};"}
+      proxy_set_header X-Forwarded-Uri $request_uri;
+      ${lib.optionalString forwardRequest "proxy_set_header X-Auth-Request-Redirect ${scheme}://${authority}$request_uri;"}
+    '';
+
+  # nginx checks the original Content-Length on internal auth subrequests,
+  # even though their bodies never reach the provider. The public route owns
+  # the limit unless the operator explicitly sets a stricter auth limit.
+  authBodyLimit = auth:
+    if (auth.clientMaxBodySize or null) == null
+    then "0"
+    else auth.clientMaxBodySize;
+  mkGroupAuthLocation = serverName: auth: let
+    groups = authGroups auth;
     prefix = authPrefix auth;
-    requestScheme = auth.externalScheme or "$scheme";
+    upstream = validatePlainUpstreamValue "authRequest.upstream" auth.upstream;
+    groupQuery = lib.strings.escapeURL (lib.concatStringsSep "," groups);
+    dynamic = (auth.resolver or null) != null;
+    target =
+      if dynamic
+      then "$group_auth_upstream"
+      else upstream;
+  in
+    assert builtins.all (group: builtins.match "[a-zA-Z0-9_@.:-]+" group != null) groups;
+      lib.optionalString (groups != []) ''
+        location = ${authCheckPath auth} {
+            internal;
+            access_log off;
+            client_max_body_size ${authBodyLimit auth};
+            ${lib.optionalString dynamic "resolver ${auth.resolver};"}
+            ${lib.optionalString dynamic "set $group_auth_upstream ${upstream};"}
+            proxy_pass http://${target}${prefix}/auth?allowed_groups=${groupQuery};
+            proxy_pass_request_body off;
+            proxy_set_header Content-Length "";
+            ${oauthHeaders serverName auth {check = true;}}
+        }
+      '';
+
+  uauth = import ./uauth.nix {
+    inherit lib validatePlainUpstreamValue mkLocationSecurityHeaderIncludes httpsOrigin hideUpstreamCacheHeaders;
+  };
+
+  mkOauth2ProxyAuthLocations = serverName: auth: let
+    prefix = authPrefix auth;
+    website = (auth.publicOrigin or null) != null;
     loginLocationName = authLoginLocationName auth;
     upstream = validatePlainUpstreamValue "authRequest.upstream" auth.upstream;
     dynamicUpstream = (auth.resolver or null) != null;
-    clientBodyDirectives =
-      lib.optionalString ((auth.clientMaxBodySize or null) != null)
-      "        client_max_body_size ${auth.clientMaxBodySize};\n";
     authSecurityHeaderDirectives = mkLocationSecurityHeaderIncludes {
       useUpstreamCsp = true;
     };
@@ -1197,68 +1411,88 @@
       if dynamicUpstream
       then "$auth_request_upstream"
       else upstream;
+    proxy = options: ''
+      ${resolverDirective}proxy_pass http://${proxyPassTarget};
+      ${oauthHeaders serverName auth options}
+    '';
+    publicResponse =
+      authSecurityHeaderDirectives
+      + lib.optionalString website ''
+        ${hideUpstreamCacheHeaders}
+        add_header Cache-Control "private, no-store" always;
+      '';
+    # A website owns its browser origin and sends the complete original URL in
+    # a header, preserving query parameters across the sign-in request.
+    login =
+      if website
+      then ''
+        ${publicResponse}
+        ${proxy {}}
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        rewrite ^ ${prefix}/sign_in? break;
+      ''
+      else "return 302 ${oauthScheme auth}://$host${prefix}/sign_in?rd=${oauthScheme auth}://$host$request_uri;";
   in ''
-        location ${prefix}/ {
-    ${authSecurityHeaderDirectives}
-    ${resolverDirective}        proxy_pass http://${proxyPassTarget};
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Scheme ${requestScheme};
-            proxy_set_header X-Forwarded-Host $host;
-            proxy_set_header X-Forwarded-Proto ${requestScheme};
-            proxy_set_header X-Forwarded-Uri $request_uri;
-            proxy_set_header X-Auth-Request-Redirect ${requestScheme}://$host$request_uri;
+        location ${lib.optionalString website "^~ "}${prefix}/ {
+            ${lib.optionalString website "access_log off;"}
+            ${publicResponse}
+            ${proxy {}}
         }
 
         location = ${prefix}/auth {
             internal;
+            ${lib.optionalString website "access_log off;"}
+            ${lib.optionalString (website || (auth.clientMaxBodySize or null) != null) "client_max_body_size ${authBodyLimit auth};"}
     ${authSecurityHeaderDirectives}
-    ${clientBodyDirectives}
-    ${resolverDirective}        proxy_pass http://${proxyPassTarget};
-            proxy_set_header Host $host;
-            proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-Host $host;
-            proxy_set_header X-Forwarded-Proto ${requestScheme};
-            proxy_set_header X-Forwarded-Uri $request_uri;
+            ${proxy {check = true;}}
             proxy_set_header Content-Length "";
             proxy_pass_request_body off;
         }
 
         location ${loginLocationName} {
-            if ($oauth2_login_redirect_allowed = 0) {
-                return 401;
-            }
-
-            return 302 ${requestScheme}://$host${prefix}/sign_in?rd=${requestScheme}://$host$request_uri;
+            if ($oauth2_login_redirect_allowed = 0) { return 401; }
+            ${login}
         }
 
   '';
 
+  identityHeaders = {
+    X-Auth-Request-User = "user";
+    X-Auth-Request-Email = "email";
+    X-Auth-Request-Groups = "groups";
+    X-Auth-Request-Preferred-Username = "preferred_username";
+    X-Forwarded-User = "user";
+    X-Forwarded-Email = "email";
+    X-Forwarded-Groups = "groups";
+  };
+  identityHeaderDirectives = auth: let
+    forward = auth != null && (auth.provider or "oauth2-proxy") == "oauth2-proxy" && (auth.passHeaders or true);
+  in
+    lib.optionalString forward (lib.concatMapStringsSep "\n" (field: "auth_request_set $auth_request_${field} $upstream_http_x_auth_request_${field};")
+      (lib.unique (builtins.attrValues identityHeaders)))
+    + "\n"
+    + lib.concatStrings (lib.mapAttrsToList (
+        name: field:
+          "proxy_set_header ${name} "
+          + (
+            if forward
+            then "$auth_request_${field}"
+            else "\"\""
+          )
+          + ";\n"
+      )
+      identityHeaders);
   mkAuthRequestDirectives = auth:
     if auth == null
     then ""
-    else let
-      prefix = authPrefix auth;
-      loginLocationName = authLoginLocationName auth;
-      authHeaderDirectives = lib.optionalString (auth.passHeaders or true) ''
-        auth_request_set $auth_request_user $upstream_http_x_auth_request_user;
-        auth_request_set $auth_request_email $upstream_http_x_auth_request_email;
-        auth_request_set $auth_request_groups $upstream_http_x_auth_request_groups;
-        auth_request_set $auth_request_preferred_username $upstream_http_x_auth_request_preferred_username;
-        proxy_set_header X-Auth-Request-User $auth_request_user;
-        proxy_set_header X-Auth-Request-Email $auth_request_email;
-        proxy_set_header X-Auth-Request-Groups $auth_request_groups;
-        proxy_set_header X-Auth-Request-Preferred-Username $auth_request_preferred_username;
-        proxy_set_header X-Forwarded-User $auth_request_user;
-        proxy_set_header X-Forwarded-Email $auth_request_email;
-        proxy_set_header X-Forwarded-Groups $auth_request_groups;
-      '';
-    in ''
-                auth_request ${prefix}/auth;
-                error_page 401 = ${loginLocationName};
-                auth_request_set $auth_request_cookie $upstream_http_set_cookie;
-                add_header Set-Cookie $auth_request_cookie always;
-      ${authHeaderDirectives}
+    else ''
+      auth_request ${authCheckPath auth};
+      error_page 401 = ${authLoginLocationName auth};
+      auth_request_set $auth_request_cookie $upstream_http_set_cookie;
+      add_header Set-Cookie $auth_request_cookie always;
+      ${lib.optionalString ((auth.passHeaders or true) || (auth.publicOrigin or null) != null || (auth.provider or null) == "uauth") (identityHeaderDirectives auth)}
     '';
 
   locationRateLimitDirectives = name: rateLimit:
@@ -1275,6 +1509,8 @@
         then mkRateLimitZone name vhost.rateLimit
         else "")
       vhosts);
+
+  requestTelemetryRoute = telemetry.route;
 
   locationProxyPassDirectives = name: route: let
     routeRateLimit = route.rateLimit or null;
@@ -1305,8 +1541,25 @@
     rateLimitEnabled = routeRateLimit != null && routeRateLimit.enable;
     rateLimitDirectives =
       lib.optionalString rateLimitEnabled (locationRateLimitDirectives name routeRateLimit);
-    securityHeaderDirectives = mkLocationSecurityHeaderIncludes route;
-    authRequestDirectives = mkAuthRequestDirectives (route.authRequest or null);
+    auth = route.authRequest or null;
+    protected = auth != null && (websiteMount || (auth.publicOrigin or null) != null || (auth.provider or null) == "uauth");
+    websiteMount = route.websiteMount or false;
+    filterCookies = websiteMount || (route.uauthBoundary or false) || (auth.provider or null) == "uauth";
+    responseHeaders =
+      if protected
+      then
+        builtins.filter (header: !(builtins.elem (lib.toLower header.name) cacheHeaders)) (route.responseHeaders or [])
+        ++ [
+          {
+            name = "Cache-Control";
+            value = "\"private, no-store\"";
+          }
+        ]
+      else route.responseHeaders or [];
+    securityHeaderDirectives = mkLocationSecurityHeaderIncludes (route // {inherit responseHeaders;});
+    authRequestDirectives =
+      mkAuthRequestDirectives auth
+      + lib.optionalString (!protected && websiteMount) (identityHeaderDirectives null);
     proxyBufferSize = route.proxyBufferSize or null;
     proxyBuffering = route.proxyBuffering or null;
     proxyBufferDirectives =
@@ -1394,8 +1647,16 @@
     proxyRedirectDirectives = lib.concatMapStringsSep "" (redirect: ''
       proxy_redirect ${redirect.from} ${redirect.to};
     '') (route.proxyRedirects or []);
-    responseHeaderDirectives = lib.concatMapStringsSep "" (header: "        add_header ${header.name} ${header.value} always;\n") (route.responseHeaders or []);
-    requestHeaderDirectives = lib.concatMapStringsSep "" (header: "        proxy_set_header ${header.name} ${header.value};\n") (route.requestHeaders or []);
+    responseHeaderDirectives =
+      lib.concatMapStringsSep "" (header: "        add_header ${header.name} ${header.value} always;\n") responseHeaders
+      + lib.optionalString protected hideUpstreamCacheHeaders;
+    requestHeaderDirectives =
+      lib.concatMapStringsSep "" (header: "        proxy_set_header ${header.name} ${header.value};\n")
+      (builtins.filter (header:
+        !(filterCookies && lib.toLower header.name == "cookie")
+        && (!(protected || websiteMount)
+          || !(builtins.elem (lib.toLower header.name) (map lib.toLower (builtins.attrNames identityHeaders)))))
+      (route.requestHeaders or []));
     proxyRewritePathDirective =
       lib.optionalString (proxyRewritePath != null)
       "        rewrite ^.*$ ${proxyRewritePath} break;\n";
@@ -1445,15 +1706,28 @@
     forwardedPrefixDirective =
       lib.optionalString (basePath != "/")
       "            proxy_set_header X-Forwarded-Prefix ${prefixPath};\n";
+    # Hosting mounts forward the full public path. Only translated ingress
+    # routes need prefix, HTML, cookie-path and redirect adaptation.
+    mountDirectives =
+      if websiteMount
+      then ''
+        proxy_redirect off;
+        proxy_cookie_path off;
+        proxy_set_header X-Forwarded-Prefix "";
+      ''
+      else ''
+        proxy_cookie_path / ${effectiveProxyCookiePath};
+        ${proxyRedirectDirectives}${prependRedirectDirective}${defaultRedirectDirective}${forwardedPrefixDirective}
+        ${htmlRewriteDirectives}
+      '';
   in ''
-      ${rateLimitDirectives}${securityHeaderDirectives}${responseHeaderDirectives}${proxyBufferDirectives}${proxyTimeoutDirectives}${proxyRequestBufferingDirective}${proxyPassRequestBodyDirective}${proxyMethodDirective}${proxySetBodyDirective}${errorRedirectDirectives}${clientBodyDirectives}${authRequestDirectives}        proxy_set_header Accept-Encoding "";
+      ${requestTelemetryRoute route}${rateLimitDirectives}${securityHeaderDirectives}${responseHeaderDirectives}${proxyBufferDirectives}${proxyTimeoutDirectives}${proxyRequestBufferingDirective}${proxyPassRequestBodyDirective}${proxyMethodDirective}${proxySetBodyDirective}${errorRedirectDirectives}${clientBodyDirectives}${authRequestDirectives}        ${lib.optionalString (!websiteMount) ''proxy_set_header Accept-Encoding "";''}
                 ${hostHeaderDirective}
+                ${lib.optionalString filterCookies "proxy_set_header Cookie $uauth_application_cookie;"}
     ${requestHeaderDirectives}
                 ${forwardedHeaderDirectives}
     ${upstreamTlsDirectives}${upstreamTlsVerifyDirectives}            proxy_http_version 1.1;
-                proxy_cookie_path / ${effectiveProxyCookiePath};
-    ${proxyRedirectDirectives}${prependRedirectDirective}${defaultRedirectDirective}${forwardedPrefixDirective}
-                ${htmlRewriteDirectives}
+                ${mountDirectives}
     ${resolverDirective}${proxyRewritePathDirective}${exactRewriteDirective}${rewriteDirective}        proxy_pass ${routeUpstreamProtocol}://${proxyPassTarget};
   '';
 
@@ -1461,6 +1735,8 @@
     rootRoute =
       {
         path = "/";
+        requestTelemetry = proxy.requestTelemetry or false;
+        uauthBoundary = proxy.uauthBoundary or false;
         stripPath = false;
         upstreamProtocol = proxy.upstreamProtocol or "http";
         upstreamHost = proxy.upstreamHost or null;
@@ -1599,26 +1875,83 @@
     ''
     else exactLocation + prefixLocation;
 
-  staticSiteLocation = name: site: rateLimit: let
+  staticResponseDirectives = site: let
+    auth = site.authRequest or null;
+    cache =
+      if auth != null
+      then "private, no-store"
+      else site.cacheControl or null;
+  in
+    mkLocationSecurityHeaderIncludes {
+      responseHeaders = lib.optional (auth != null || cache != null) "Cache-Control";
+    }
+    + lib.optionalString (cache != null) ''
+      add_header Cache-Control "${cache}" always;
+    '';
+
+  staticPolicyDirectives = site:
+    staticResponseDirectives site
+    + mkAuthRequestDirectives (
+      if (site.authRequest or null) == null
+      then null
+      else site.authRequest // {passHeaders = false;}
+    );
+
+  hasStaticPathPolicy = site: (site.authRequest or null) != null || (site.reservedPaths or []) != [];
+
+  staticSiteLocation = name: site: rateLimit: logging: reservedPattern: let
+    policy = staticPolicyDirectives site;
+    notFoundPage = site.notFoundPage or null;
+    documentError = lib.optionalString (notFoundPage != null) ''
+      error_page 404 =404 @static_not_found;
+    '';
+    # Only misses in the root static location enter here, after its access check.
+    notFoundLocation = lib.optionalString (notFoundPage != null) ''
+      location @static_not_found {
+          if ($request_method !~ "^(GET|HEAD)$") { return 404; }
+          if ($uri ~ "${reservedPattern}") { return 404; }
+          if ($uri ~* "[.](?!html?$)[^./]+$") { return 404; }
+          ${staticResponseDirectives site}
+          try_files /${notFoundPage} =404;
+      }
+    '';
+    fallbackGuard = lib.optionalString (site.singlePageApp && hasStaticPathPolicy site) ''
+      if ($uri ~ "${reservedPattern}") { return 404; }
+    '';
+    redirects = lib.concatMapStringsSep "\n" (redirect:
+      assert builtins.match "/[a-zA-Z0-9_./-]*" redirect.from != null;
+      assert builtins.match "(/[a-zA-Z0-9_./-]*|https://[a-zA-Z0-9_./:-]+)" redirect.to != null;
+      assert !(lib.hasPrefix "//" redirect.to);
+      assert builtins.elem (redirect.status or 308) [301 302 303 307 308]; ''
+        location = ${redirect.from} {
+            return ${toString (redirect.status or 308)} ${redirect.to}$is_args$args;
+        }
+      '') (site.redirects or []);
     rateLimitDirectives =
-      lib.optionalString (rateLimit != null) (locationRateLimitDirectives name rateLimit);
+      logging.staticDirectives
+      + policy
+      + lib.optionalString (rateLimit != null) (locationRateLimitDirectives name rateLimit);
     staticAssetLocation = lib.optionalString site.singlePageApp ''
             location ~ \.[^/]+$ {
-      ${rateLimitDirectives}                try_files $uri =404;
+      ${rateLimitDirectives}${fallbackGuard}                try_files $uri =404;
             }
     '';
   in
-    staticAssetLocation
+    redirects
+    + staticAssetLocation
+    + notFoundLocation
     + (
       if site.singlePageApp
       then ''
               location / {
-        ${rateLimitDirectives}                try_files $uri $uri/ /${site.index};
+        ${rateLimitDirectives}
+        ${fallbackGuard}
+        try_files $uri $uri/ /${site.index};
               }
       ''
       else ''
               location / {
-        ${rateLimitDirectives}                try_files $uri $uri/ =404;
+        ${rateLimitDirectives}${documentError}                try_files $uri $uri/ =404;
               }
       ''
     );
@@ -1650,6 +1983,14 @@
               siteMountPath = staticSiteMountPath siteName site;
               siteIndex = site.index;
               siteSinglePageApp = site.singlePageApp;
+              reservedPaths = site.reservedPaths or [];
+              authRequest =
+                if (site.authRequest or null) == null
+                then route.authRequest or null
+                else
+                  assert (route.authRequest or null) == null || canonicalAuth route.authRequest == canonicalAuth site.authRequest;
+                    site.authRequest;
+              cacheControl = site.cacheControl or null;
               rateLimit = null;
             };
           })
@@ -1667,11 +2008,14 @@
     then "${route.path}/${route.siteIndex}"
     else "=404";
 
-  mkStaticRouteLocation = name: route: let
+  mkStaticRouteLocation = name: route: logging: let
     basePath = normalizeRoutePath route.path;
     rateLimitEnabled = route.rateLimit != null && route.rateLimit.enable;
     rateLimitDirectives =
-      lib.optionalString rateLimitEnabled (locationRateLimitDirectives name route.rateLimit);
+      logging.staticDirectives
+      + requestTelemetryRoute route
+      + staticPolicyDirectives route
+      + lib.optionalString rateLimitEnabled (locationRateLimitDirectives name route.rateLimit);
     prefixPath = "${basePath}/";
   in ''
         location = ${basePath} {
@@ -1683,6 +2027,12 @@
             index ${route.siteIndex};
             ${routeHtmlRewriteDirectives route null}
             try_files $uri $uri/ ${routeTryFilesTarget route};
+            ${lib.optionalString (route.siteSinglePageApp && hasStaticPathPolicy route) ''
+      location ~ \.[^/]+$ {
+          ${rateLimitDirectives}
+          try_files $uri =404;
+      }
+    ''}
         }
   '';
 
@@ -1731,36 +2081,24 @@
         redirect.serverNames))
     redirectVhosts;
 
-  rootHostnames = {
-    redirectVhosts,
-    staticSites,
-    proxyVhosts,
-  }:
-    (lib.flatten
-      (lib.mapAttrsToList
-        (_: redirect: redirect.serverNames)
-        redirectVhosts))
-    ++ (lib.flatten
-      (lib.mapAttrsToList
-        (_: site: site.serverNames)
-        staticSites))
-    ++ (lib.flatten
-      (lib.mapAttrsToList
-        (_: proxy: proxy.serverNames)
-        proxyVhosts));
-
-  duplicateRootHostnames = serverNames:
-    builtins.attrNames
-    (lib.filterAttrs
-      (_: count: count > 1)
-      (lib.foldl'
-        (acc: serverName:
-          acc
-          // {
-            ${serverName} = (acc.${serverName} or 0) + 1;
-          })
-        {}
-        serverNames));
+  rootHostnameConflicts = {
+    staticSites ? {},
+    proxyVhosts ? {},
+    redirectVhosts ? {},
+  }: let
+    claims = kind: roots:
+      lib.concatLists (lib.mapAttrsToList (name: root:
+        map (host: {
+          inherit host;
+          owner = "${kind} ${name}";
+        }) (builtins.filter builtins.isString root.serverNames))
+      roots);
+    byHost =
+      lib.groupBy (claim: claim.host)
+      (claims "site" staticSites ++ claims "proxy" proxyVhosts ++ claims "redirect" redirectVhosts);
+  in
+    lib.mapAttrsToList (host: owners: "Nginx hostname ${host} has multiple root owners: ${lib.concatMapStringsSep ", " (claim: claim.owner) owners}.")
+    (lib.filterAttrs (_: owners: builtins.length owners > 1) byHost);
 
   mkMergedServer = {
     serverName,
@@ -1771,29 +2109,113 @@
     staticRateLimit,
     listenDirectives,
     serverExtraDirectives,
+    requestTelemetry,
   }: let
+    canonical = httpsOrigin (
+      if rootStaticSite == null
+      then null
+      else rootStaticSite.canonicalOrigin or null
+    );
+    alias = canonical != null && serverName != canonical.host;
+    logging = telemetry.server {
+      accessLog = rootProxy == null || (rootProxy.accessLog or true);
+      analyticsLog =
+        if rootStaticSite == null
+        then null
+        else rootStaticSite.analyticsLog or null;
+      analyticsLanguage = rootStaticSite != null && (rootStaticSite.analyticsLanguage or false);
+      browserPagePattern =
+        if browserTelemetryEnabled rootStaticSite
+        then browserPagePattern rootStaticSite.browserPageviews
+        else null;
+      mode =
+        if !requestTelemetry
+        then "off"
+        else if rootStaticSite != null && rootStaticSite ? telemetryHosts
+        then
+          if builtins.elem serverName rootStaticSite.telemetryHosts
+          then rootStaticSite.telemetryMode
+          else "off"
+        else rootStaticSite.telemetryMode or "logs-and-metrics";
+      inherit reservedPattern;
+      exactHost = rootStaticSite != null && httpsOrigin ("https://" + serverName) != null;
+      # Static aliases share the canonical site label; a proxy has only
+      # its own configured vhost and mount identities.
+      site =
+        if rootStaticSite == null
+        then null
+        else rootStaticSite.telemetrySite or (builtins.head rootStaticSite.serverNames);
+    };
+    rootAuth =
+      if rootStaticSite == null
+      then null
+      else rootStaticSite.authRequest or null;
+    protectedRoutes = lib.mapAttrs (_: route:
+      if rootAuth == null
+      then route
+      else
+        assert (route.authRequest or null) == null || canonicalAuth route.authRequest == canonicalAuth rootAuth;
+          route
+          // {
+            authRequest = rootAuth;
+          })
+    routes;
     authRequests =
       lib.unique
       (lib.filter
         (auth: auth != null)
-        ((lib.optional (rootProxy != null) (rootProxy.authRequest or null))
-          ++ map (route: route.authRequest or null) (builtins.attrValues routes)));
+        ([rootAuth]
+          ++ (lib.optional (rootProxy != null) (rootProxy.authRequest or null))
+          ++ map (route: route.authRequest or null) (builtins.attrValues protectedRoutes)));
+    authChecks = uniqueAuthBy authCheckPath (map canonicalAuth authRequests);
+    authProviders =
+      uniqueAuthBy
+      (auth:
+        if auth.provider == "uauth"
+        then "uauth"
+        else "oauth2-proxy:${auth.prefix}")
+      (map (auth: builtins.removeAttrs auth ["allowedGroups" "policy"]) authChecks);
+    reservedPattern =
+      "^("
+      + lib.concatStringsSep "|" (map routeRegexEscape (lib.unique (
+        staticReservedPaths
+        ++ (
+          if rootStaticSite == null
+          then []
+          else rootStaticSite.reservedPaths or []
+        )
+        ++ lib.concatMap authNamespacePaths authProviders
+      )))
+      + ")(/|$)";
     authLocationBlocks =
       lib.concatStringsSep "\n"
       (map
         (auth:
           if (auth.provider or "oauth2-proxy") == "oauth2-proxy"
-          then mkOauth2ProxyAuthLocations auth
+          then mkOauth2ProxyAuthLocations serverName auth
+          else if auth.provider == "uauth"
+          then uauth.locations auth
           else throw "Unsupported auth_request provider: ${auth.provider}")
-        authRequests);
+        authProviders)
+      + lib.concatMapStringsSep "\n" (auth:
+        if (auth.provider or "oauth2-proxy") == "uauth"
+        then uauth.checkLocation auth (authCheckPath auth)
+        else mkGroupAuthLocation serverName auth)
+      authChecks;
+    uauthBoundary = builtins.any (auth: auth.provider == "uauth") authProviders;
     routeBlocks =
       lib.concatStringsSep "\n"
       (lib.mapAttrsToList
         (name: route:
           if route.mode == "static"
-          then mkStaticRouteLocation name route
-          else mkProxyRouteLocation name route)
-        routes);
+          then mkStaticRouteLocation name (route // {requestTelemetry = logging.enabled;}) logging
+          else
+            mkProxyRouteLocation name (route
+              // {
+                inherit uauthBoundary;
+                requestTelemetry = logging.enabled;
+              }))
+        protectedRoutes);
     rootBlock =
       if rootRedirectVhost != null
       then ''
@@ -1808,34 +2230,80 @@
         root ${mountPath};
         index ${rootStaticSite.index};
 
-        ${staticSiteLocation rootStaticSite.name rootStaticSite staticRateLimit}
+        ${staticSiteLocation rootStaticSite.name rootStaticSite staticRateLimit logging reservedPattern}
       ''
       else if rootProxy != null
-      then mkProxyRootLocation rootProxy.name rootProxy
+      then
+        mkProxyRootLocation rootProxy.name (rootProxy
+          // {
+            inherit uauthBoundary;
+            requestTelemetry = logging.enabled;
+          })
       else defaultServerBlock;
   in
-    assert rootRedirectVhost != null || rootStaticSite != null || rootProxy != null || routes != {}; ''
-            server {
-      ${lib.concatMapStringsSep "\n" (directive: "        ${directive}") listenDirectives}
-              server_name ${serverName};
-      ${serverExtraDirectives}${lib.optionalString (rootProxy != null && !(rootProxy.accessLog or true)) "\n        access_log off;"}
+    if alias
+    then ''
+      server {
+        ${lib.concatStringsSep "\n" listenDirectives}
+        server_name ${serverName};
+        ${serverExtraDirectives}
+        access_log off;
+        include /etc/nginx/conf.d/lib/http-security.conf;
+        if ($request_method !~ "^(GET|HEAD)$") { return 421; }
+        return 308 ${canonical.origin}$request_uri;
+      }
+    ''
+    else
+      assert rootRedirectVhost != null || rootStaticSite != null || rootProxy != null || routes != {};
+      assert lib.assertMsg (!browserTelemetryEnabled rootStaticSite || rootAuth == null)
+      "Browser telemetry currently requires a public static site.";
+      assert lib.assertMsg (logging.directives == "" || !(lib.hasInfix "access_log" serverExtraDirectives))
+      "nginx: selected access logs are owned by the renderer; do not override them with serverExtraDirectives."; ''
+              server {
+        ${lib.concatMapStringsSep "\n" (directive: "        ${directive}") listenDirectives}
+                server_name ${serverName};
+        ${lib.optionalString (!(rootStaticSite.absoluteRedirect or true)) "        absolute_redirect off;"}
+        ${serverExtraDirectives}${lib.optionalString (logging.directives != "") "\n        ${logging.directives}"}
 
-              include /etc/nginx/conf.d/lib/http-security.conf;
+                include /etc/nginx/conf.d/lib/http-security.conf;
 
-      ${authLocationBlocks}
-      ${lib.optionalString (routeBlocks != "") routeBlocks}
-      ${rootBlock}
-            }
-    '';
+        ${authLocationBlocks}
+        ${lib.optionalString (routeBlocks != "") routeBlocks}
+        ${lib.optionalString (browserTelemetryEnabled rootStaticSite) (browserTelemetryLocation rootStaticSite logging)}
+        ${rootBlock}
+              }
+      '';
 in rec {
-  inherit mkTimeout mkTimeouts rateLimitProfiles;
+  inherit mkTimeout mkTimeouts rateLimitProfiles rootHostnameConflicts;
   ingressComposerFor = serviceRegistry:
     ingressComposerLib.mkIngressComposer {
       inherit lib rateLimitProfiles serviceRegistry;
     };
+  authRequestType = authRequestTypeDef;
+  inherit authTransportOptions authPolicyOptions authNamespacePaths staticReservedPaths;
   proxyVhostType = proxyVhostTypeDef;
   redirectVhostType = redirectVhostTypeDef;
   routeType = routeTypeDef;
+  backendOptions =
+    lib.getAttrs [
+      "upstreams"
+      "resolver"
+      "upstreamProtocol"
+      "upstreamHost"
+      "upstreamTlsName"
+      "upstreamCaCertificate"
+      "proxyBufferSize"
+      "proxyBuffering"
+      "proxyReadTimeout"
+      "proxySendTimeout"
+      "proxyRequestBuffering"
+      "clientMaxBodySize"
+      "useUpstreamCsp"
+      "useUpstreamReferrer"
+      "useUpstreamPermissionsPolicy"
+    ]
+    routeOptions;
+  routeRateLimitOption = routeOptions.rateLimit;
 
   podman = {
     policy = import ./podman-policy.nix {inherit lib;};
@@ -1996,23 +2464,77 @@ in rec {
       inherit proxyVhosts;
     };
 
+  requestTelemetryLogName = telemetry.logName;
+  requestTelemetryModes = telemetry.modes;
+
   mkStaticSite = {
     serverNames ? [],
     rootPath,
     mountPath ? null,
     index ? "index.html",
     singlePageApp ? false,
+    notFoundPage ? null,
     routes ? [],
-  }: {
-    inherit serverNames rootPath mountPath index singlePageApp routes;
-  };
+    authRequest ? null,
+    redirects ? [],
+    cacheControl ? null,
+    analyticsLog ? null,
+    analyticsLanguage ? false,
+    browserPageviews ? [],
+    browserTelemetryOrigin ? null,
+    telemetrySite ? null,
+    telemetryMode ? null,
+    canonicalOrigin ? null,
+    absoluteRedirect ? true,
+    reservedPaths ? [],
+  }:
+    assert canonicalOrigin == null || (let parsed = httpsOrigin canonicalOrigin; in parsed != null && builtins.elem parsed.host serverNames);
+    assert builtins.all (path: builtins.match "/[A-Za-z0-9_/-]+" path != null) reservedPaths;
+    assert lib.assertMsg (notFoundPage == null || (!singlePageApp && builtins.match "[A-Za-z0-9_-][A-Za-z0-9._-]*[.]html" notFoundPage != null))
+    "Static site notFoundPage requires a document site and an HTML filename in its root.";
+    assert telemetryMode == null || builtins.elem telemetryMode telemetry.modes;
+    assert telemetrySite == null || telemetry.safeSite telemetrySite;
+    assert analyticsLog == null || builtins.match "/[a-zA-Z0-9_./-]+" analyticsLog != null;
+    assert lib.allUnique browserPageviews
+    && lib.all (
+      path:
+        builtins.stringLength path
+        <= 160
+        && builtins.match "/([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?" path != null
+        && !(lib.any (prefix: path == prefix || lib.hasPrefix "${prefix}/" path) staticReservedPaths)
+    )
+    browserPageviews;
+    assert browserPageviews
+    == []
+    || (let
+      parsed = httpsOrigin browserTelemetryOrigin;
+    in
+      parsed != null && builtins.elem parsed.host serverNames);
+    assert cacheControl == null || builtins.match "[a-zA-Z0-9_,= -]+" cacheControl != null;
+      {
+        inherit serverNames rootPath mountPath index singlePageApp routes;
+      }
+      // lib.optionalAttrs (authRequest != null) {authRequest = authRequest;}
+      // lib.optionalAttrs (redirects != []) {redirects = redirects;}
+      // lib.optionalAttrs (notFoundPage != null) {notFoundPage = notFoundPage;}
+      // lib.optionalAttrs (cacheControl != null) {cacheControl = cacheControl;}
+      // lib.optionalAttrs (analyticsLog != null) {analyticsLog = analyticsLog;}
+      // lib.optionalAttrs analyticsLanguage {analyticsLanguage = true;}
+      // lib.optionalAttrs (browserPageviews != []) {inherit browserPageviews browserTelemetryOrigin;}
+      // lib.optionalAttrs (telemetryMode != null) {telemetryMode = telemetryMode;}
+      // lib.optionalAttrs (telemetrySite != null) {telemetrySite = telemetrySite;}
+      // lib.optionalAttrs (!absoluteRedirect) {inherit absoluteRedirect;}
+      // lib.optionalAttrs (canonicalOrigin != null) {canonicalOrigin = canonicalOrigin;}
+      // lib.optionalAttrs (reservedPaths != []) {reservedPaths = reservedPaths;};
 
   renderStaticServers = {
     rateLimit ? null,
     nginxRoutes ? {},
+    requestTelemetry ? false,
+    telemetryExcludeHosts ? [],
   }: staticSites:
     renderServers {
-      inherit rateLimit nginxRoutes staticSites;
+      inherit rateLimit nginxRoutes staticSites requestTelemetry telemetryExcludeHosts;
       proxyVhosts = {};
     };
 
@@ -2026,6 +2548,8 @@ in rec {
     includeSharedHttpPreamble ? true,
     listenDirectives ? ["listen 80;"],
     serverExtraDirectives ? "",
+    requestTelemetry ? false,
+    telemetryExcludeHosts ? [],
   }: let
     resolvedRateLimit = resolveRateLimit rateLimit;
     namedStaticSites =
@@ -2045,16 +2569,14 @@ in rec {
       (lib.filterAttrs (_: site: site.serverNames != []) namedStaticSites);
     rootProxyVhostsByServerName = proxyRootsByServerName proxyVhosts;
     rootStaticSitesByServerName = staticRootsByServerName namedStaticSites;
-    duplicateHostnames = duplicateRootHostnames (rootHostnames {
-      redirectVhosts = redirectVhosts;
+    hostnameConflicts = rootHostnameConflicts {
+      inherit redirectVhosts proxyVhosts;
       staticSites = namedStaticSites;
-      proxyVhosts = proxyVhosts;
-    });
-    duplicateHostnamesError =
-      "Duplicate nginx root hostnames are not supported: "
-      + lib.concatStringsSep ", " duplicateHostnames;
+    };
     rateLimitZones =
-      renderRateLimitZones (staticVhosts // staticRoutes // nginxRoutes // proxyVhosts);
+      renderRateLimitZones (staticVhosts // staticRoutes // nginxRoutes // proxyVhosts)
+      + lib.optionalString (lib.any browserTelemetryEnabled (builtins.attrValues namedStaticSites))
+      (mkRateLimitZone browserTelemetryZoneName browserTelemetryRateLimit);
     rateLimitPreamble =
       lib.optionalString
       (includeSharedHttpPreamble && rateLimitZones != "")
@@ -2091,11 +2613,12 @@ in rec {
               routes = routesForServer serverName (staticRoutes // nginxRoutes);
               staticRateLimit = resolvedRateLimit;
               inherit listenDirectives serverExtraDirectives;
+              requestTelemetry = requestTelemetry && !(builtins.elem serverName telemetryExcludeHosts);
             })
         serverNames);
   in
-    if duplicateHostnames != []
-    then throw duplicateHostnamesError
+    if hostnameConflicts != []
+    then throw (lib.concatStringsSep "\n" hostnameConflicts)
     else if includeHttpPreamble
     then
       lib.optionalString
@@ -2212,6 +2735,8 @@ in rec {
     listenPort ? 443,
     rejectUnknownServerNames ? false,
     includeTlsPreamble ? true,
+    requestTelemetry ? false,
+    telemetryExcludeHosts ? [],
   }: let
     tlsDirectives = [
       "listen ${toString listenPort} ssl;"
@@ -2241,7 +2766,7 @@ in rec {
   in
     lib.optionalString includeTlsPreamble tlsPreamble
     + renderServers {
-      inherit rateLimit nginxRoutes proxyVhosts redirectVhosts staticSites;
+      inherit rateLimit nginxRoutes proxyVhosts redirectVhosts staticSites requestTelemetry telemetryExcludeHosts;
       includeHttpPreamble = false;
       listenDirectives = tlsDirectives;
       serverExtraDirectives = ''

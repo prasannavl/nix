@@ -6,6 +6,8 @@ usage() {
 Usage:
   nginx-helper install-config --source PATH --target PATH [--preserve]
   nginx-helper reload-user-service --runtime-user USER --service-unit UNIT [--best-effort]
+  nginx-helper reopen-logs --runtime-user USER --runtime-uid UID --service-unit UNIT \
+    [--compose-working-dir DIR --compose-service SERVICE]
   nginx-helper validate-runtime-candidate \
     --runtime-user USER \
     --runtime-uid UID \
@@ -20,6 +22,8 @@ Commands:
     runtime-owned file.
   reload-user-service
     Ask a user's systemd manager to reload or restart an Nginx service.
+  reopen-logs
+    Signal the single running nginx container to reopen its logs.
   validate-runtime-candidate
     Validate a candidate Nginx fragment with the image and volumes owned by the
     running service, but in an isolated network namespace.
@@ -45,7 +49,11 @@ run_as_runtime_user() {
 	local runtime_user="$1" runtime_dir="$2"
 	shift 2
 
-	runuser -u "${runtime_user}" -- env XDG_RUNTIME_DIR="${runtime_dir}" "$@"
+	if [ "$(id -un)" = "${runtime_user}" ]; then
+		env XDG_RUNTIME_DIR="${runtime_dir}" "$@"
+	else
+		runuser -u "${runtime_user}" -- env XDG_RUNTIME_DIR="${runtime_dir}" "$@"
+	fi
 }
 
 install_config_command() {
@@ -128,26 +136,20 @@ reload_user_service_command() {
 }
 
 discover_quadlet_containers() {
-	local runtime_user="$1" runtime_dir="$2" service_unit="$3" unit=""
-	local -a container_units=()
+	local runtime_user="$1" runtime_dir="$2" service_unit="$3" unit="" units=""
 
-	mapfile -t container_units < <(
-		run_as_runtime_user "${runtime_user}" "${runtime_dir}" \
-			systemctl --user show "${service_unit}" --property=ConsistsOf --value |
-			tr ' ' '\n' |
-			while IFS= read -r unit; do
-				case "${unit}" in
-				*-container.service) printf '%s\n' "${unit}" ;;
-				esac
-			done
-	)
+	units="$(run_as_runtime_user "${runtime_user}" "${runtime_dir}" \
+		systemctl --user show "${service_unit}" --property=ConsistsOf --value)" || return 1
 
-	for unit in "${container_units[@]}"; do
-		run_as_runtime_user "${runtime_user}" "${runtime_dir}" \
-			podman ps \
-			--filter "label=PODMAN_SYSTEMD_UNIT=${unit}" \
-			--format '{{.ID}}'
-	done
+	while IFS= read -r unit; do
+		case "${unit}" in
+		*-container.service)
+			run_as_runtime_user "${runtime_user}" "${runtime_dir}" \
+				podman ps --filter "label=PODMAN_SYSTEMD_UNIT=${unit}" \
+				--format '{{.ID}}' || return 1
+			;;
+		esac
+	done <<<"${units// /$'\n'}"
 }
 
 discover_compose_containers() {
@@ -160,12 +162,80 @@ discover_compose_containers() {
 		--format '{{.ID}}'
 }
 
+find_runtime_container() {
+	local runtime_user="$1" runtime_dir="$2" service_unit="$3"
+	local compose_working_dir="$4" compose_service="$5" found=""
+	local -a containers=()
+
+	found="$(discover_quadlet_containers \
+		"${runtime_user}" "${runtime_dir}" "${service_unit}")" ||
+		die "cannot inspect Quadlet containers for ${service_unit}"
+	if [ -z "${found}" ] && [ -n "${compose_working_dir}" ]; then
+		found="$(discover_compose_containers \
+			"${runtime_user}" "${runtime_dir}" "${compose_working_dir}" "${compose_service}")" ||
+			die "cannot inspect Compose containers for ${service_unit}"
+	fi
+	if [ -n "${found}" ]; then
+		mapfile -t containers <<<"${found}"
+	fi
+
+	if [ "${#containers[@]}" -ne 1 ]; then
+		printf 'expected exactly one running container owned by %s, found %s\n' \
+			"${service_unit}" "${#containers[@]}" >&2
+		exit 1
+	fi
+
+	printf '%s\n' "${containers[0]}"
+}
+
+reopen_logs_command() {
+	local runtime_user="" runtime_uid="" service_unit="" compose_working_dir="" compose_service="" container="" runtime_dir=""
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+		--runtime-user)
+			need_value "$@"
+			runtime_user="$2"
+			shift 2
+			;;
+		--runtime-uid)
+			need_value "$@"
+			runtime_uid="$2"
+			shift 2
+			;;
+		--service-unit)
+			need_value "$@"
+			service_unit="$2"
+			shift 2
+			;;
+		--compose-working-dir)
+			need_value "$@"
+			compose_working_dir="$2"
+			shift 2
+			;;
+		--compose-service)
+			need_value "$@"
+			compose_service="$2"
+			shift 2
+			;;
+		*) die "unknown reopen-logs argument: $1" ;;
+		esac
+	done
+	[ -n "${runtime_user}" ] && [ -n "${service_unit}" ] ||
+		die "reopen-logs requires runtime user and service unit"
+	require_nonnegative_integer "--runtime-uid" "${runtime_uid}"
+	if [ -n "${compose_working_dir}" ] || [ -n "${compose_service}" ]; then
+		[ -n "${compose_working_dir}" ] && [ -n "${compose_service}" ] ||
+			die "compose working directory and service must be used together"
+	fi
+	runtime_dir="/run/user/${runtime_uid}"
+	container="$(find_runtime_container "${runtime_user}" "${runtime_dir}" "${service_unit}" "${compose_working_dir}" "${compose_service}")"
+	run_as_runtime_user "${runtime_user}" "${runtime_dir}" podman kill --signal USR1 "${container}"
+}
+
 validate_runtime_candidate_command() {
 	local runtime_user="" runtime_uid="" service_unit="" candidate_path=""
 	local compose_working_dir="" compose_service="" candidate="" container="" image=""
 	local runtime_dir=""
-	local -a containers=()
-
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 		--runtime-user)
@@ -233,25 +303,7 @@ validate_runtime_candidate_command() {
 	fi
 
 	runtime_dir="/run/user/${runtime_uid}"
-	mapfile -t containers < <(
-		discover_quadlet_containers \
-			"${runtime_user}" "${runtime_dir}" "${service_unit}"
-	)
-	if [ "${#containers[@]}" -eq 0 ] && [ -n "${compose_working_dir}" ]; then
-		mapfile -t containers < <(
-			discover_compose_containers \
-				"${runtime_user}" "${runtime_dir}" \
-				"${compose_working_dir}" "${compose_service}"
-		)
-	fi
-
-	if [ "${#containers[@]}" -ne 1 ]; then
-		printf 'expected exactly one running container owned by %s, found %s\n' \
-			"${service_unit}" "${#containers[@]}" >&2
-		exit 1
-	fi
-
-	container="${containers[0]}"
+	container="$(find_runtime_container "${runtime_user}" "${runtime_dir}" "${service_unit}" "${compose_working_dir}" "${compose_service}")"
 	image="$(
 		run_as_runtime_user "${runtime_user}" "${runtime_dir}" \
 			podman inspect --format '{{.Image}}' "${container}"
@@ -278,6 +330,10 @@ main() {
 	reload-user-service)
 		shift
 		reload_user_service_command "$@"
+		;;
+	reopen-logs)
+		shift
+		reopen_logs_command "$@"
 		;;
 	validate-runtime-candidate)
 		shift
