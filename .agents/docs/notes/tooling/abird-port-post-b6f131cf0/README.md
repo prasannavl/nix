@@ -21,11 +21,39 @@ Feature branches and uncommitted donor work are not alternative inputs.
   upstream behavior, including the cases where exact bytes do **not** mean a
   passing runtime test.
 
-The candidate is staged in `worktrees/abird-port-47aba00ec`, based on the
-unmodified receiver commit. There are no new receiver commits to cite or reverse
-writes to Abird. On integration, preserve the original donor SHAs in each
-logical commit. The primary checkout's existing `AGENTS.md` already has the same
-final bytes as the candidate's; do not replace or separately replay that edit.
+## Landing and reverse-port boundary
+
+The port landed on PVL `master` as 15 signed commits (`ee9e9c361..c9e2e8c65`),
+each with `Abird-source` trailers. The tree at `c9e2e8c65`,
+`3c17593fe8705e89de697d0b7636a2ba6fe2bb53`, matches the reviewed candidate
+exactly, including the pre-existing `AGENTS.md` edit. The parity table and TSV
+below describe **that tree**, not subsequent PVL work.
+
+`5dd9cdd8d` is the separate extended-registry refactor. Against the same donor,
+`lib/` now has **109/119 exact, 10 different, 62 PVL-only, 58 Abird-only**. Only
+four inventory entries changed:
+
+- `lib/extended-checks.nix` still differs: it now merges shared and injected
+  suites, reserving `all` and rejecting name collisions.
+- `lib/tests/repository/default.nix` now exercises registry composition in the
+  existing routine flake contract test, without executing opt-in suites.
+- `lib/tests/repository/{extended-checks,website-telemetry-browser}.nix` are new
+  neutral files: the registry contract and the extracted browser fixture.
+
+Routine names and **all extended derivation IDs** matched the port on every
+published system. The root callback remains optional; a strict legacy callback
+can still supply its own `all`. The fixture contract, Bun and browser outputs
+were realized on x86_64-linux. Offline diff lint from `ee9e9c361` passed,
+including all seven host evaluations and the affected package checks; no system
+was built. The locked two-D1 aggregate limit below remains.
+
+For the reverse port at Abird `47aba00ec`, take the neutral Bun and two-D1
+fixtures alongside the shared registry changes. Move the six product leaves to
+`lib/tests/repository/abird/extended.nix`, injected by Abird's `flake.nix`. Keep
+the other five names; change product `website-portability` to
+`abird-website-portability` in `docs/website-packages.md` and any qualification
+callers. The old selector will still succeed but exercise only the synthetic
+fixture. Expected Linux result: **9 leaves + `all`**. No Abird change was made.
 
 ## Logical port units
 
@@ -88,18 +116,18 @@ match. The protected fixture was compared only by Git metadata.
   state, key or product was replaced with donor policy. Do not confuse exact
   portable modules with identical deployments.
 
-Reproduce while the candidate is staged:
+Reproduce the frozen port independently of the current branch or index:
 
 ```sh
 git rev-list --count b6f131cf0..47aba00ec
-git diff --cached --exit-code 47aba00ec -- ab
-git diff --cached --raw --no-abbrev --no-renames 47aba00ec -- ab lib pkgs scripts
-git diff --cached --stat ee9e9c361
+git diff --exit-code 47aba00ec c9e2e8c65 -- ab
+git diff --raw --no-abbrev --no-renames 47aba00ec c9e2e8c65 -- ab lib pkgs scripts
+git diff --stat ee9e9c361 c9e2e8c65
+git diff --raw --no-abbrev --no-renames c9e2e8c65 5dd9cdd8d -- ab lib pkgs scripts
 ```
 
-In the raw diff (`donor → receiver`), `A` is PVL-only, `D` is donor-only. The
-receipt compares the union of stage-zero entries and donor tree entries; a
-second pass checks the set against this raw diff.
+In the donor → receiver diff, `A` is PVL-only and `D` is donor-only. The last
+command gives the follow-up delta to the original inventory, including blob IDs.
 
 ## Verification and limits
 
