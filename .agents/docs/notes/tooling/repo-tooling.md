@@ -42,7 +42,9 @@ scripts.
   not globs. Spaces work; avoid tabs, line breaks and backslashes in manifest
   paths (lint reads TSV). Tracked deletions relative to the diff base select
   packages too; file linters still receive only existing paths. Watches are
-  selection metadata, not build inputs.
+  selection metadata, not build inputs. With a clean worktree and `--base HEAD`,
+  both file and package selection use `HEAD^` if available. Dirty worktrees do
+  not use that fallback.
 - For a test that needs a host runtime, set
   `passthru.pkgOps.checks.test.command` to a command run from the package
   directory. Use `runtimeInputs = []` if the command checks its own
@@ -72,8 +74,8 @@ scripts.
   `.agents/docs/notes/hosts/pvl-a1-sway-ssh-agent-2026-04.md`.
 - `scripts/update.sh --only-flake` is the repo-wide flake-lock updater. It
   updates the root lock, delegates declared child URL synchronization to
-  `scripts/support/update-helper.py child-refs --write`, then refreshes existing
-  child locks. The same support helper owns read-only external-source reporting
+  `scripts/update/helper.py child-refs --write`, then refreshes existing child
+  locks. The same support helper owns read-only external-source reporting
   through `report-sources`; subcommands keep lookup and mutation behavior
   separate. Child-lock discovery is `flake-dirs`, which prunes Git-ignored trees
   such as `tmp/` and `worktrees/` so scratch or vendored flakes never reach
@@ -86,7 +88,9 @@ scripts.
   updates. `scripts/update.sh` scans both `lib/ext` and `pkgs/ext`.
 - Podman Compose image maintenance uses one provenance-aware tool for read-only
   reports and atomic declarative updates. `--only-images` updates fixed image
-  tags; combine it with `--report` for the read-only view.
+  tags; combine it with `--report` for the read-only view. For shared manifests,
+  see
+  [updating image pins](../../../../docs/podman-compose.md#updating-image-pins).
 - Exact image-declaration matching must compare the complete declaration token,
   not a raw substring. Pins such as `ollama:0.34.0` and `ollama:0.34.0-rocm` may
   coexist in one owning file; treating the former as a match inside the latter
@@ -102,8 +106,8 @@ scripts.
 - `scripts/fmt.sh`
 - `scripts/git-install-hooks.sh`
 - `scripts/update.sh`
-- `scripts/support/update-helper.py`
-- `scripts/support/podman-image-updater.py`
+- `scripts/update/helper.py`
+- `scripts/update/podman-images.py`
 - `ab/repo/tasks.nix`
 - `ab/core/packaging/pkg-helper.nix`
 - `README.md`

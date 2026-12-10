@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import pathlib
+import subprocess
 import tempfile
 import unittest
 import urllib.error
@@ -353,6 +354,8 @@ class PodmanImageUpdaterTest(unittest.TestCase):
                 with (
                     mock.patch.object(podman_image_updater, "parse_args", return_value=args),
                     mock.patch.object(podman_image_updater, "run_nix_eval", return_value={}),
+                    mock.patch.object(podman_image_updater, "repository_root"),
+                    mock.patch.object(podman_image_updater, "build_inventory", return_value=({}, {})),
                     mock.patch.object(
                         podman_image_updater, "inspect_images", return_value={ref: check}
                     ),
@@ -927,6 +930,77 @@ class PodmanImageUpdaterTest(unittest.TestCase):
             )
 
         self.assertEqual(files, {("pvl", "example", "pvl"): {"app": [source_file]}})
+
+    def test_shared_manifests_and_host_overrides_update_their_own_pins(self):
+        ref = "registry.example/app:1.0"
+        manifest = f"services:\n  app:\n    image: {ref}  # stable\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            subprocess.run(["git", "init", "-q", directory], check=True)
+
+            def write(path, content):
+                path = root / path
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+                return path
+
+            shared_manifest = manifest + (
+                f"    environment:\n      image: {ref}\n"
+                f"    command: |\n      image: {ref}\n"
+                f"# image: {ref}\n"
+            )
+            selected = write("ab/services/web/compose/compose.yaml", shared_manifest)
+            fallback = write("ab/services/optional/compose.yaml", shared_manifest)
+            host = write("hosts/edge/default.nix", "source = ''\n" + manifest + "'';\n")
+            for name in ("tests", "fixtures", "examples"):
+                write(f"ab/services/optional/{name}/compose.yaml", manifest)
+            link = root / "ab/services/alias/compose.yaml"
+            link.parent.mkdir()
+            link.symlink_to(fallback)
+            subprocess.run(["git", "-C", directory, "add", "."], check=True)
+            write("ab/services/scratch/compose.yaml", manifest)
+
+            store = pathlib.Path("/nix/store/hash-source")
+            sources = {
+                "edge": {
+                    "repoSource": str(store),
+                    "stackName": "fleet",
+                    "definitions": [{
+                        "file": str(store / host.relative_to(root)),
+                        "instances": {"fleet": ["web", "optional"]},
+                    }],
+                    "podmanSources": {
+                        "fleet": {
+                            "web": {
+                                "source": shared_manifest,
+                                "sourcePath": str(store / selected.relative_to(root)),
+                            },
+                            "optional": {"source": manifest},
+                        }
+                    },
+                }
+            }
+            contexts, files = podman_image_updater.build_inventory(sources, root)
+            host_context = ("fleet", "edge", "fleet")
+            self.assertEqual(files[host_context], {"web": [selected], "optional": [host]})
+            [shared_context] = contexts.keys() - {host_context}
+            self.assertEqual(
+                set(contexts[shared_context]),
+                {str(path.relative_to(root)) for path in (selected, fallback)},
+            )
+            check = podman_image_updater.ImageCheck(
+                ref, "registry.example/app", "1.0", "1.1", "update"
+            )
+            edits, originals, errors = podman_image_updater.plan_updates(
+                contexts, files, {ref: check}
+            )
+            self.assertEqual(errors, [])
+            self.assertCountEqual([edit.path for edit in edits], [selected, fallback, host])
+            updated = podman_image_updater.updated_contents(edits, originals)
+            for path in (selected, fallback, host):
+                self.assertEqual(
+                    updated[path], path.read_text().replace(ref, "registry.example/app:1.1", 1)
+                )
 
     def test_plan_updates_exact_image_declaration(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -205,7 +205,7 @@
   ollamaTests = import ../../ab/services/ollama/tests {pkgs = pkgs;};
   podmanImageUpdaterTest =
     pkgs.runCommand "podman-image-updater-test" {
-      nativeBuildInputs = [pkgs.python3];
+      nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];
     } ''
       cp -R ${../../scripts/update} scripts-update
       chmod -R u+w scripts-update

@@ -45,6 +45,14 @@ SAME_MAJOR_REPOSITORIES = {
     ("registry-1.docker.io", "library/postgres"),
     ("docker.io", "library/postgres"),
 }
+YAML_IMAGE_RE = re.compile(
+    r"""^[ \t]*image:[ \t]+(?P<quote>["']?)(?P<ref>[^'"\s,;#]+)(?P=quote)"""
+    r"(?:[ \t]+#.*)?[ \t]*$"
+)
+YAML_BLOCK_KEY_RE = re.compile(
+    r"""(["']?)([A-Za-z0-9._-]+)\1:(?:[ \t]+&[\w.-]+)?(?:[ \t]+#.*)?"""
+)
+SHARED_SERVICES = ("", "ab/services", "")
 IMAGE_DECLARATION_RE = re.compile(
     r'^\s*(?:(?:[A-Za-z0-9_.-]+\.)?image|["\']image["\'])\s*[:=]\s*'
     r'(?P<quote>["\']?)(?P<ref>[^\'"\s,;#]+)(?P=quote)'
@@ -149,7 +157,7 @@ def floating_line(line, color):
     return f"- {line}"
 
 
-def run_nix_eval():
+def run_nix_eval(repo_root=None):
     expr = (
         "cfgs: builtins.mapAttrs "
         "(_: cfg: { "
@@ -165,8 +173,8 @@ def run_nix_eval():
         '}) cfg.options.services."podman-compose".definitionsWithLocations; '
         "podmanSources = builtins.mapAttrs "
         "(_: stack: builtins.mapAttrs "
-        "(_: inst: { "
-        "source = inst.renderedSource or inst.source; "
+        "(_: inst: let source = inst.renderedSource or inst.source; in { "
+        "source = if builtins.isPath source then builtins.readFile source else source; "
         "sourcePath = if builtins.isPath inst.source then toString inst.source else null; "
         "imageUpdateHolds = inst.imageUpdateHolds or {}; "
         "}) stack.instances) "
@@ -183,6 +191,7 @@ def run_nix_eval():
             expr,
             ".#nixosConfigurations",
         ],
+        cwd=repo_root,
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -195,13 +204,33 @@ def run_nix_eval():
     return json.loads(result.stdout)
 
 
+def compose_image_pins(text):
+    """Yield literal service image refs and their editable spans in block-form Compose."""
+    parents = []
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        body = line.strip()
+        start = offset
+        offset += len(line)
+        if not body or body.startswith("#"):
+            continue
+        indentation = len(line) - len(line.lstrip())
+        while parents and parents[-1][0] >= indentation:
+            parents.pop()
+        if len(parents) == 2 and parents[0][1] == "services" and parents[1][1] is not None:
+            match = YAML_IMAGE_RE.fullmatch(line.rstrip("\r\n"))
+            if match:
+                yield match.group("ref"), start + match.start("ref"), start + match.end("ref")
+        # Keep non-mapping parents too, so block scalar text and nested settings are skipped.
+        key = YAML_BLOCK_KEY_RE.fullmatch(body)
+        parents.append((indentation, key.group(2) if key else None))
+
+
 def images_from_yaml_text(text):
-    images = []
-    for line in text.splitlines():
-        match = re.match(r"^\s*image:\s*['\"]?([^'\"\s]+)['\"]?\s*$", line)
-        if match:
-            images.append(ImageUse(match.group(1)))
-    return images
+    return [
+        ImageUse(match.group("ref")) for line in text.splitlines()
+        if (match := YAML_IMAGE_RE.fullmatch(line))
+    ]
 
 
 def images_from_source(source, holds=None):
@@ -242,7 +271,7 @@ def reportable_image(image):
     return not image_ref(image).startswith("localhost/nix-local/")
 
 
-def collect_images_by_context_and_instance(sources):
+def collect_images_by_context_and_instance(sources, shared=None):
     contexts = {}
     for host_key, host in sources.items():
         if not isinstance(host, dict):
@@ -259,6 +288,11 @@ def collect_images_by_context_and_instance(sources):
             context_instances = contexts.setdefault(context, {})
             for instance_name, instance in instances.items():
                 if not isinstance(instance, dict):
+                    continue
+                manifest = repo_relative_path(instance.get("sourcePath"), host.get("repoSource"))
+                if shared is not None and manifest in shared:
+                    if shared[manifest]:
+                        context_instances[instance_name] = shared[manifest]
                     continue
                 images = set(
                     filter(
@@ -281,19 +315,27 @@ def collect_images_by_context_and_instance(sources):
     }
 
 
-def local_source_file(path, repo_source, repo_root):
+def repo_relative_path(path, repo_source):
     if not path or not repo_source:
         return None
     try:
         relative = Path(path).relative_to(repo_source)
     except ValueError:
         return None
+    return relative if ".." not in relative.parts else None
+
+
+def local_source_file(path, repo_source, repo_root, *, module=False):
+    relative = repo_relative_path(path, repo_source)
+    if relative is None:
+        return None
     local_path = repo_root / relative
-    if local_path.is_dir():
+    if module and local_path.is_dir():
         local_path = local_path / "default.nix"
     if not local_path.is_file():
         return None
-    return local_path
+    resolved = local_path.resolve()
+    return resolved if resolved.is_relative_to(repo_root.resolve()) else None
 
 
 def collect_source_files_by_context_and_instance(sources, repo_root):
@@ -309,7 +351,7 @@ def collect_source_files_by_context_and_instance(sources, repo_root):
             if not isinstance(definition, dict):
                 continue
             source_file = local_source_file(
-                definition.get("file"), repo_source, repo_root
+                definition.get("file"), repo_source, repo_root, module=True
             )
             if source_file is None:
                 continue
@@ -333,7 +375,7 @@ def collect_source_files_by_context_and_instance(sources, repo_root):
                     instance.get("sourcePath"), repo_source, repo_root
                 )
                 if source_file is not None:
-                    context_instances.setdefault(instance_name, set()).add(source_file)
+                    context_instances[instance_name] = {source_file}
 
     return {
         context: {
@@ -343,6 +385,34 @@ def collect_source_files_by_context_and_instance(sources, repo_root):
         for context, instances in contexts.items()
         if instances
     }
+
+
+def build_inventory(sources, repo_root):
+    owners = collect_source_files_by_context_and_instance(sources, repo_root)
+    tracked = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "-z", "--", ":(glob)ab/services/**/compose.yaml"],
+        check=True, stdout=subprocess.PIPE,
+    ).stdout
+    shared = {}
+    for name in os.fsdecode(tracked).split("\0"):
+        relative = Path(name)
+        if not name or {"examples", "fixtures", "tests"}.intersection(relative.parts):
+            continue
+        manifest = repo_root / relative
+        if not manifest.is_file() or manifest.resolve() != manifest:
+            continue
+        refs = {
+            ref for ref, _, _ in compose_image_pins(manifest.read_text()) if reportable_image(ref)
+        }
+        shared[relative] = [ImageUse(ref) for ref in sorted(refs)]
+
+    contexts = collect_images_by_context_and_instance(sources, shared)
+    for relative, images in shared.items():
+        if images:
+            name = relative.as_posix()
+            contexts.setdefault(SHARED_SERVICES, {})[name] = images
+            owners.setdefault(SHARED_SERVICES, {})[name] = [repo_root / relative]
+    return contexts, owners
 
 
 def parse_image_ref(ref):
@@ -939,6 +1009,8 @@ def image_context_key(context):
 
 
 def format_context(context):
+    if context == SHARED_SERVICES:
+        return "Shared services (ab/services)"
     stack_name, host_name, podman_stack = context
     if not stack_name:
         return ""
@@ -1059,7 +1131,7 @@ def replacement_ref(check):
     return f"{display_name}:{check.latest}"
 
 
-def candidate_edits(check, source_files, contents):
+def candidate_edits(check, source_files, contents, shared_manifests=()):
     if not source_files:
         raise ValueError(f"{check.ref}: no local owning source file")
 
@@ -1067,7 +1139,14 @@ def candidate_edits(check, source_files, contents):
     exact_matches = {}
     for path in source_files:
         content = contents.setdefault(path, path.read_text())
-        spans = image_reference_spans(content, check.ref)
+        if path in shared_manifests:
+            spans = [
+                (start, end) for ref, start, end in compose_image_pins(content) if ref == check.ref
+            ]
+            if not spans:
+                raise ValueError(f"{path}: no literal service image matching {check.ref}")
+        else:
+            spans = image_reference_spans(content, check.ref)
         if spans:
             exact_matches[path] = spans
 
@@ -1114,6 +1193,9 @@ def plan_updates(contexts, source_files, checks):
     errors = []
     candidate_cache = {}
     policies = {}
+    shared_manifests = {
+        path for paths in source_files.get(SHARED_SERVICES, {}).values() for path in paths
+    }
 
     for context in sorted(contexts, key=image_context_key):
         for instance_name, images in contexts[context].items():
@@ -1155,7 +1237,7 @@ def plan_updates(contexts, source_files, checks):
                 if cache_key not in candidate_cache:
                     try:
                         candidate_cache[cache_key] = candidate_edits(
-                            check, owning_files, contents
+                            check, owning_files, contents, shared_manifests
                         )
                     except (OSError, ValueError) as error:
                         candidate_cache[cache_key] = error
@@ -1272,11 +1354,12 @@ def main():
     args = parse_args()
     color = use_color(args.color)
     try:
-        sources = run_nix_eval()
-    except RuntimeError as error:
+        repo_root = repository_root()
+        sources = run_nix_eval(repo_root)
+        contexts, source_files = build_inventory(sources, repo_root)
+    except (OSError, RuntimeError, subprocess.CalledProcessError, UnicodeError) as error:
         print(error, file=sys.stderr)
         return 1
-    contexts = collect_images_by_context_and_instance(sources)
     checks = inspect_images(contexts, args.jobs)
     print_inventory(contexts, checks, color)
 
@@ -1287,9 +1370,6 @@ def main():
     if args.report:
         return 0
 
-    source_files = collect_source_files_by_context_and_instance(
-        sources, repository_root()
-    )
     edits, originals, errors = plan_updates(contexts, source_files, checks)
     if errors:
         print("", file=sys.stderr)

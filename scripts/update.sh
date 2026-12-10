@@ -8,7 +8,7 @@ Usage: update.sh [options]
 Runs all repo maintenance update scripts:
   flake lock updates
   external sources under lib/ext/* and pkgs/ext/*
-  Podman Compose image pin updates
+  Podman Compose image pins from host deployments and shared defaults under ab/services/
 
 GitHub auth: GITHUB_TOKEN, GH_TOKEN, then a gh login for github.com; otherwise public.
 
@@ -462,6 +462,11 @@ run_source_report() {
 	((status == 0)) || return "$status"
 }
 
+run_podman_images() (
+	cd "$REPO_ROOT"
+	scripts/update/podman-images.py "$@"
+)
+
 run_report() {
 	local status=0
 	local printed_section=0
@@ -492,7 +497,7 @@ run_report() {
 	if ((RUN_IMAGES)); then
 		((printed_section)) && echo
 		print_section_title "podman-compose images:"
-		"${REPO_ROOT}/scripts/update/podman-images.py" \
+		run_podman_images \
 			--report --jobs "$REPORT_JOBS" "--color=${COLOR_MODE}" || {
 			status=$?
 			REPORT_FAILURES+=("scripts/update/podman-images.py (exit $status)")
@@ -520,7 +525,7 @@ run_updates() {
 	fi
 	if ((RUN_IMAGES)); then
 		echo "Updating podman-compose images:"
-		"${REPO_ROOT}/scripts/update/podman-images.py" \
+		run_podman_images \
 			--jobs "$REPORT_JOBS" "--color=${COLOR_MODE}"
 	fi
 }

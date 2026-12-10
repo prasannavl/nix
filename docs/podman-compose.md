@@ -172,6 +172,20 @@ Use one of these shapes:
 - inline `files` overrides: when the base compose file is stable but host-local
   overlays or `.env` files are generated in Nix
 
+### Updating image pins
+
+Put a shared service's default manifest in a Git-tracked regular file named
+`compose.yaml` under `ab/services/`. Declare each managed pin directly under its
+Compose service on a separate `image: registry/repository:tag` line. The updater
+checks these defaults even when every host has the service disabled or uses an
+override. Paths under `tests/`, `fixtures/` and `examples/` are excluded from
+shared discovery.
+
+Run `scripts/update.sh --only-images --report` to check versions,
+`scripts/update/podman-images.py --dry-run` to preview the source edits, or
+`scripts/update.sh --only-images` to apply them. A normal `scripts/update.sh`
+run includes image updates.
+
 ## Exposed Ports
 
 `exposedPorts` is the shared ingress metadata for a stack. It can drive:
