@@ -88,6 +88,19 @@ config = lib.mkIf cfg.enable {
 7. Add `systemd.timers.<name>` if scheduled.
 8. Import and enable the module from the target host.
 
+## Shared service checks
+
+The [PostgreSQL allocation compiler](../ab/services/postgres/README.md) is
+available without selecting a database or changing a host's HBA rules. In this
+repository its routine check is `checks.x86_64-linux.lib-postgres-policy`. The
+separate PostgreSQL 18 rehearsal in the component guide uses disposable state;
+the routine check does not run it.
+
+For Vector, start with the [agent and hub guide](observability.md) and the
+[request-storage fixture](../ab/services/observability/tests/request-storage.nix).
+The host examples named in the shared component README belong to the Abird
+repository, not to a PVL deployment.
+
 ## Further Reading
 
 - [`docs/podman-compose.md`](./podman-compose.md)

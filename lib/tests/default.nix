@@ -326,6 +326,12 @@ in
     lib-protected-ingress = import ./repository/protected-ingress.nix {inherit pkgs;};
     lib-uauth-service = sharedServices.uauth.check;
     lib-website-request-storage = import ../../ab/services/observability/tests/request-storage.nix {inherit pkgs;};
+    lib-postgres-policy = assert builtins.deepSeq (import ../../ab/services/postgres/tests/fixture.nix {
+      inherit (pkgs) lib;
+      credential = "/run/test/postgres-password";
+    })
+    true;
+      pkgs.runCommand "postgres-policy-test" {} ''touch "$out"'';
     lib-abird-host-agent-transfer = import ../../ab/services/abird-host-agent/tests/abird-host-agent-transfer.nix {inherit pkgs;};
     lib-podman-compose-quadlet-conversion = podmanComposeTests.quadlet-conversion;
     lib-profiles-incus-lxc = import ../profiles/tests/incus-lxc.nix {inherit pkgs;};

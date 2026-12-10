@@ -64,6 +64,7 @@ assert core.name == "ab-core"; let
         inherit pkgs;
       };
       piWeb = import ./pi-web;
+      postgres = import ./postgres {inherit pkgs;};
       postgresExtensions =
         (import ./postgres-extensions {inherit pkgs;})
         // {

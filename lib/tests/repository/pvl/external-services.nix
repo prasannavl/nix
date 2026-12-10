@@ -48,6 +48,7 @@ in
     required = ["core"];
     optional = [];
   };
+  assert builtins.attrNames fixture.ab.services.postgres == ["compile" "mkReconciler"];
   assert builtins.attrNames fixture.ab.services.uauth == ["check" "module"];
   assert builtins.attrNames support == ["httpsOrigin" "httpsOriginHost" "isLoopbackUpstream" "isRuntimePath" "parseIpAddress" "parseUpstreamHost" "privateIPv4Type" "userService" "validUpstream"];
   assert support.parseUpstreamHost "[FD00::0001]:8080" == "fd00:0:0:0:0:0:0:1";
