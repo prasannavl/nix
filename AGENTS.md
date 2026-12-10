@@ -44,6 +44,20 @@ follow the markers below.
   awaiting human review of that set. Fresh, explicit approval each time; earlier
   or blanket approval does not carry over.
 
+## Store hygiene (Nix)
+
+- Never pass a filesystem path to `builtins.getFlake` (`"/abs/repo"`,
+  `"path:/abs/repo"`, `(toString ./.)`): it uses the path fetcher, copying the
+  whole worktree (`.git/`, `target/`, ignored files) into the store per call.
+  Since content changes, every call re-hashes — no dedup, cache or reuse — and
+  copies persist until manual GC (measured 13-86 GiB/call, ~200 GiB/day in
+  per-host eval loops). Use `"git+file:///abs/repo"` (tracked only, stable hash)
+  or the flake's `self`; keep build output out of the tree (`CARGO_TARGET_DIR`).
+  CLI refs (`nix build .`, `/abs/repo`, `nix flake metadata <path>`) are safe:
+  they detect the git tree.
+- Never leave `target/<name> -> /nix/store/...` symlinks: indirect GC roots that
+  pin store paths forever; `du` and mtime cleanup never reclaim them.
+
 <!-- END common -->
 
 <!-- BEGIN monorepo -->
@@ -79,7 +93,8 @@ follow the markers below.
   only before destructive operations.
 - Do not use `path:` flake refs for validation or builds. From the repo root use
   `.`; from outside use the absolute repo path; for committed snapshots use
-  `git+file://`.
+  `git+file://`. CLI only — a filesystem path is never safe in
+  `builtins.getFlake` (see Store hygiene).
 - Never read `data/secrets/**/*.key` (or equivalent). You may list filenames,
   but never read their contents, directly or indirectly.
 - Do not commit `.terraform/`, `*.tfstate` or `*.tfstate.*`.
