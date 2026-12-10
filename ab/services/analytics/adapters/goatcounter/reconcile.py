@@ -17,6 +17,7 @@ TOKEN_PREFIX = "managed:pageviews:"
 COUNT_PERMISSION = 2  # GoatCounter APIPermCount
 COLLECT_NOTHING = 1  # GoatCounter distinguishes no flags from unset/defaults.
 COLLECT_LANGUAGE = 64  # GoatCounter v2.7.0 CollectLanguage
+COLLECT_HITS = 256  # CollectHits: individual pageviews for CSV export, not Sessions.
 
 
 def ensure_admin(db, owner_id, email, password):
@@ -78,6 +79,26 @@ def ensure_token(db, owner_id, user_id, name, report_id):
     return row["token"]
 
 
+def reconcile_collection(db, report_id, language, individual_pageviews):
+    if language is None and individual_pageviews is None:
+        return
+    collect = db.execute(
+        "SELECT json_extract(settings, '$.collect') FROM sites WHERE site_id=?", (report_id,)
+    ).fetchone()[0]
+    if type(collect) is not int or not 0 < collect <= 65535:
+        raise ValueError("Unexpected GoatCounter collection settings.")
+    flags = collect & ~COLLECT_NOTHING
+    for bit, enabled in ((COLLECT_LANGUAGE, language), (COLLECT_HITS, individual_pageviews)):
+        if enabled is not None:
+            flags = flags | bit if enabled else flags & ~bit
+    desired = flags or COLLECT_NOTHING
+    if desired != collect:
+        db.execute(
+            "UPDATE sites SET settings=json_set(settings, '$.collect', ?) WHERE site_id=?",
+            (desired, report_id),
+        )
+
+
 def reconcile(db, spec, password):
     owner = spec["ownerSite"]
     row = db.execute(
@@ -108,24 +129,9 @@ def reconcile(db, spec, password):
                WHERE site_id=? AND json_extract(settings, '$.public') IS NOT 'public'""",
             (report_id,),
         )
-        collect_language = spec.get("collectLanguage")
-        if collect_language is not None:
-            collect = db.execute(
-                "SELECT json_extract(settings, '$.collect') FROM sites WHERE site_id=?",
-                (report_id,),
-            ).fetchone()[0]
-            if type(collect) is not int or not 0 < collect <= 65535:
-                raise ValueError("Unexpected GoatCounter collection settings.")
-            flags = collect & ~COLLECT_NOTHING
-            desired_collect = (
-                flags | COLLECT_LANGUAGE if collect_language
-                else (flags & ~COLLECT_LANGUAGE) or COLLECT_NOTHING
-            )
-            if collect != desired_collect:
-                db.execute(
-                    "UPDATE sites SET settings=json_set(settings, '$.collect', ?) WHERE site_id=?",
-                    (desired_collect, report_id),
-                )
+        reconcile_collection(
+            db, report_id, spec.get("collectLanguage"), site.get("collectIndividualPageviews")
+        )
         label = TOKEN_PREFIX + name
         desired.add(label)
         files[Path(site["apiKeyFile"])] = ensure_token(db, owner_id, user_id, label, report_id)

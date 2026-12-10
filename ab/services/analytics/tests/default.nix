@@ -1,9 +1,9 @@
 {pkgs}: {
   pageLogs =
     pkgs.runCommand "abird-goatcounter-log-import" {
-      nativeBuildInputs = [pkgs.python3 pkgs.logrotate];
+      nativeBuildInputs = [(pkgs.python3.withPackages (p: [p.bcrypt])) pkgs.logrotate];
     } ''
-      PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=${../.} python3 -m unittest discover -s ${../.}/tests -p test_import_logs.py -v
+      PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=${../.} python3 -m unittest discover -s ${../.}/tests -p 'test_*.py' -v
       touch "$out"
     '';
   events = pkgs.runCommand "abird-umami-website-events" {} ''

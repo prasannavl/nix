@@ -59,6 +59,11 @@ in {
           sites = lib.mkOption {
             type = lib.types.attrsOf (lib.types.submodule {
               options = {
+                collectIndividualPageviews = lib.mkOption {
+                  type = lib.types.nullOr lib.types.bool;
+                  default = null;
+                  description = "Store individual pageviews for CSV export; null leaves the report setting unmanaged.";
+                };
                 siteHost = lib.mkOption {type = lib.types.strMatching "[a-zA-Z0-9][a-zA-Z0-9.-]*";};
                 apiKeyFile = runtimeFile "Reader credential destination in a private directory owned by the service user.";
               };
