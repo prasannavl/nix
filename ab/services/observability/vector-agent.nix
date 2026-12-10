@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }: let
   cfg = config.services.vector-agent;
@@ -34,14 +35,17 @@
   mkCanonicalMetricTagsVrl = {
     host,
     job,
-  }: ''
-    if !exists(.tags) || !is_object(.tags) {
-      .tags = {}
-    }
-
-    .tags.host = "${host}"
-    .tags.instance = "${host}"
-    .tags.job = "${job}"
+    labels ? {},
+  }: let
+    # Embed data, not VRL templates. Keep the raw-string delimiter out of JSON.
+    tags = builtins.toJSON (labels
+      // {
+        inherit host job;
+        instance = host;
+      });
+    literal = lib.replaceStrings ["'"] ["\\u0027"] tags;
+  in ''
+    .tags = merge(object(.tags) ?? {}, object!(parse_json!(s'${literal}')))
   '';
 
   mkScrapeSource = {
@@ -50,7 +54,6 @@
     metricsPath ? "/metrics",
     scheme ? "http",
     scrapeInterval ? 15,
-    extraLabels ? {},
     tls ? null,
   }: {
     "scrape_${name}" =
@@ -60,7 +63,6 @@
         scrape_interval_secs = scrapeInterval;
         instance_tag = "instance";
         endpoint_tag = "endpoint";
-        extra_labels = extraLabels;
       }
       // lib.optionalAttrs (tls != null) {
         tls =
@@ -86,11 +88,13 @@
   mkScrapeRelabel = {
     name,
     jobName,
+    labels ? {},
   }: {
     "scrape_${name}_relabel" = {
       type = "remap";
       inputs = ["scrape_${name}"];
       source = mkCanonicalMetricTagsVrl {
+        labels = labels;
         host = hostLabel;
         job = jobName;
       };
@@ -170,7 +174,6 @@
       metricsPath = scrape.metricsPath;
       scheme = scrape.scheme;
       scrapeInterval = lib.toInt (lib.removeSuffix "s" scrape.scrapeInterval);
-      extraLabels = scrape.labels;
       tls =
         if scrape.tls.enable
         then scrape.tls
@@ -181,7 +184,7 @@
   extraScrapeRelabels = lib.foldl' (acc: scrape:
     acc
     // (mkScrapeRelabel {
-      name = scrape.name;
+      inherit (scrape) name labels;
       jobName =
         if scrape.jobName == ""
         then scrape.name
@@ -293,8 +296,19 @@
     };
   };
 
-  hubLogsInputs = ["journal_remap"] ++ lib.optional cfg.enableOtlp "otlp.logs";
-  hubMetricsInputs = scrapeRelabelInputs ++ lib.optional cfg.enableOtlp "otlp.metrics";
+  nginxRequests = import ./nginx-requests.nix {
+    inherit lib;
+    host = hostLabel;
+    inherit (cfg.nginxRequests) logPath boundary;
+  };
+  hubLogsInputs =
+    ["journal_remap"]
+    ++ lib.optional cfg.enableOtlp "otlp.logs"
+    ++ lib.optional cfg.nginxRequests.enable "nginx_request_log";
+  hubMetricsInputs =
+    scrapeRelabelInputs
+    ++ lib.optional cfg.enableOtlp "otlp.metrics"
+    ++ lib.optional cfg.nginxRequests.enable "nginx_request_rollup";
   hubTracesInputs = lib.optional cfg.enableOtlp "otlp.traces";
 
   vectorSettings = {
@@ -304,12 +318,14 @@
       journalSource
       // selfSource
       // otlpSource
-      // scrapeSources;
+      // scrapeSources
+      // lib.optionalAttrs cfg.nginxRequests.enable nginxRequests.sources;
 
     transforms =
       journalTransform
       // selfRelabel
-      // scrapeTransforms;
+      // scrapeTransforms
+      // lib.optionalAttrs cfg.nginxRequests.enable nginxRequests.transforms;
 
     sinks =
       {
@@ -340,6 +356,26 @@
 in {
   options.services.vector-agent = {
     enable = lib.mkEnableOption "observability Vector agent (journald + node/process exporter scrapes, ships to the central Vector hub)";
+
+    nginxRequests = lib.mkOption {
+      type = lib.types.submodule {
+        options = {
+          enable = lib.mkEnableOption "structured nginx request logs and latency histograms";
+          logPath = lib.mkOption {
+            type = lib.types.str;
+            default = "/var/log/nginx/request-telemetry.jsonl";
+            description = "Local nginx operational log (not product analytics).";
+          };
+          boundary = lib.mkOption {
+            type = lib.types.enum ["ingress" "origin"];
+            default = "origin";
+            description = "Serving boundary; select one boundary in aggregate dashboards.";
+          };
+        };
+      };
+      default = {};
+      description = "Optional local request-telemetry pipeline.";
+    };
 
     nginxExporter = lib.mkOption {
       type = lib.types.submodule {
@@ -489,6 +525,12 @@ in {
       description = "Central Vector hub routing and TLS configuration.";
     };
 
+    httpProbes = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.strMatching "https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9_./~-]*)?");
+      default = {};
+      description = "Named, credential-free HTTP(S) URLs to probe from this host; empty disables the local blackbox exporter.";
+    };
+
     extraMetricsScrapes = lib.mkOption {
       type = lib.types.listOf (lib.types.submodule {
         options = {
@@ -627,6 +669,35 @@ in {
           enableSelfMetrics = lib.mkDefault true;
           enableOtlp = lib.mkDefault true;
         };
+      })
+      (lib.mkIf (cfg.httpProbes != {}) {
+        services.prometheus.exporters.blackbox = {
+          enable = true;
+          listenAddress = "127.0.0.1";
+          configFile = pkgs.writeText "vector-http-probes.json" (builtins.toJSON {
+            modules.http_2xx = {
+              prober = "http";
+              timeout = "5s";
+              http = {preferred_ip_protocol = "ip4";};
+            };
+          });
+        };
+        services.vector-agent.extraMetricsScrapes =
+          lib.mapAttrsToList (name: url: {
+            name = "probe_" + name;
+            jobName = (import ./request-metrics.nix).probeJob;
+            targets = ["127.0.0.1:${toString config.services.prometheus.exporters.blackbox.port}"];
+            metricsPath = "/probe?module=http_2xx&target=${lib.strings.escapeURL url}";
+            scrapeInterval = "30s";
+            labels.probe = name;
+          })
+          cfg.httpProbes;
+        assertions = [
+          {
+            assertion = builtins.all (name: builtins.match "[a-z][a-z0-9_]*" name != null) (builtins.attrNames cfg.httpProbes);
+            message = "Vector HTTP probe names must be stable lowercase identifiers (letters, numbers and underscores).";
+          }
+        ];
       })
       (lib.mkIf cfg.enableNodeMetrics {
         services.prometheus.exporters.node = {

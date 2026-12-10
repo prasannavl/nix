@@ -58,7 +58,7 @@ assert core.name == "ab-core"; let
           helper = import ./nginx/helper.nix {inherit pkgs;};
           module = ./nginx/module.nix;
         };
-      observability.vectorAgent.module = ./observability/vector-agent.nix;
+      observability = import ./observability {inherit lib support;};
       ollama = import ./ollama {
         lib = pkgs.lib;
         inherit pkgs;
