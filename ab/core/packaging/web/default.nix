@@ -8,6 +8,7 @@
   '';
 in {
   devTools = devTools;
+  release = import ./release.nix {inherit (pkgs) lib;};
   static.compose = import ./compose-static-root.nix {inherit pkgs paths validateStaticRoot;};
   tools.validateStaticRoot = validateStaticRoot;
   tools.externalizeInlineScript = pkgs.writeScript "externalize-inline-script" (

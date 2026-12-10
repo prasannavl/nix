@@ -16,6 +16,11 @@ rec {
       base = {
         build = import ./packaging/build.nix {inherit pkgs paths helper;};
         package = import ./packaging/package.nix {inherit helper scope;};
+        platform = import ./platform {
+          pkgs = pkgs;
+          buildBun = base.build.bun;
+          inherit (base.package) installBin;
+        };
         tasks = import ./packaging/tasks.nix {helper = helper;};
         web = import ./packaging/web {
           inherit pkgs paths;

@@ -24,7 +24,7 @@
       manifest.packages.dependent = packageFile;
     }).repo.packagesFor
     scopedPkgs;
-  expectedContext = ["build" "flake" "nixos" "package" "tasks" "toolchains" "web"];
+  expectedContext = ["build" "flake" "nixos" "package" "platform" "tasks" "toolchains" "web"];
   rejects = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   publish = packages: ((abLib.withRepository {
       root = ./.;
@@ -109,6 +109,12 @@
     name = "ab-core-extraction-test";
   });
   isolated = isolatedCore.mk {pkgs = pkgs;};
+  nativeTool = isolated.platform.target.bunHttp.executable {
+    pname = "stateless-entry";
+    version = "1";
+    src = pkgs.writeTextDir "main.ts" ''console.log("ready");'';
+    entry = "main.ts";
+  };
   startup = "window.ready = true;";
   inlineScript = ''<script id="startup">${startup}</script>'';
   startupAsset = "setup-${builtins.hashString "sha256" startup}.js";
@@ -194,6 +200,7 @@ in
     pkgs.runCommand "ab-package-contracts-test" {
       nativeBuildInputs = [pkgs.python3];
     } ''
+      test "$(${pkgs.lib.getExe nativeTool})" = ready
       test "$(cat ${composed}/${startupAsset})" = '${startup}'
       for page in ${composed}/index.html ${composed}/docs/index.html; do
         grep -Fq 'src="/${startupAsset}"' "$page"

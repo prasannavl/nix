@@ -1,0 +1,35 @@
+{
+  "name": "@abird/platform-db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./types.d.ts"
+    },
+    "./bun-postgres": {
+      "types": "./bun-postgres.d.mts",
+      "import": "./bun-postgres.mjs"
+    },
+    "./hyperdrive-postgres": {
+      "types": "./hyperdrive-postgres.d.mts",
+      "import": "./hyperdrive-postgres.mjs"
+    },
+    "./d1": {
+      "types": "./d1.d.mts",
+      "import": "./d1.mjs"
+    },
+    "./bun-sqlite": {
+      "types": "./bun-sqlite.d.mts",
+      "import": "./bun-sqlite.mjs"
+    }
+  },
+  "peerDependencies": {
+    "pg": "^8.23.1"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  }
+}

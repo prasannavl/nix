@@ -17,8 +17,10 @@ ab.build
 ab.flake
 ab.nixos
 ab.package
+ab.platform
 ab.tasks
 ab.toolchains
+ab.web
 ```
 
 Optional component bindings add:

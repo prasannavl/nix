@@ -33,7 +33,7 @@
     label = "probe";
     mountpoint = "/";
   };
-  coreNames = ["build" "flake" "nixos" "package" "tasks" "toolchains" "web"];
+  coreNames = ["build" "flake" "nixos" "package" "platform" "tasks" "toolchains" "web"];
   namesWith = extra: builtins.sort builtins.lessThan (coreNames ++ extra);
 in
   assert builtins.attrNames registry == ["core" "forPkgs" "repo" "runtime" "services" "stack" "system" "withRepository"];
@@ -46,7 +46,10 @@ in
   assert builtins.attrNames base.build == ["aggregate" "bun" "cargoWorkspace" "crane" "go" "node" "python" "rust" "shell" "staticWeb" "trunk" "web"];
   assert pkgs.lib.isFunction base.build.bun && pkgs.lib.isFunction base.build.bun.webStatic;
   assert builtins.attrNames base.build.node == ["npm"];
-  assert builtins.attrNames base.web == ["devTools" "static" "tools"];
+  assert builtins.attrNames base.platform == ["db" "target"];
+  assert builtins.attrNames base.platform.db == ["bunPostgres" "bunSqlite" "d1" "hyperdrivePostgres"];
+  assert builtins.attrNames base.platform.target == ["bunHttp" "cloudflareWorker"];
+  assert builtins.attrNames base.web == ["devTools" "release" "static" "tools"];
   assert builtins.attrNames base.web.static == ["compose"];
   assert builtins.attrNames base.web.tools == ["externalizeInlineScript" "validateStaticRoot"];
   assert builtins.attrNames base.package == ["check" "checks" "installBin" "ops" "wire" "withDeps"];
