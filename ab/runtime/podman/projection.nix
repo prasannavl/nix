@@ -46,4 +46,12 @@
     stack.instances;
 in {
   inherit factFor projectedInstances;
+  forInstance = config: stackName: serviceName: let
+    stack = config.services.podman-compose.${stackName};
+  in
+    factFor {
+      inherit stack serviceName;
+      service = stack.instances.${serviceName};
+      facts = config._ab.runtime.podman.facts;
+    };
 }

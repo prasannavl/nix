@@ -13,7 +13,7 @@
   };
 
   # Exercise the public constructors with caller-supplied CLI packages; never run the helpers.
-  inherit (fixture.ab.services) kanidm stalwart;
+  inherit (fixture.ab.services) kanidm stalwart support;
   kanidmProbe = kanidm.mkApplyScript {
     name = "kanidm-probe";
     kanidmPackage = fixture.pkgs.hello;
@@ -48,6 +48,13 @@ in
     required = ["core"];
     optional = [];
   };
+  assert builtins.attrNames fixture.ab.services.uauth == ["check" "module"];
+  assert builtins.attrNames support == ["httpsOrigin" "httpsOriginHost" "isLoopbackUpstream" "isRuntimePath" "parseIpAddress" "parseUpstreamHost" "privateIPv4Type" "userService" "validUpstream"];
+  assert support.parseUpstreamHost "[FD00::0001]:8080" == "fd00:0:0:0:0:0:0:1";
+  assert support.parseUpstreamHost "[::1]:65536" == null;
+  assert support.parseIpAddress "::ffff:127.0.0.1" == "0:0:0:0:0:ffff:7f00:1";
+  assert builtins.all (ip: support.parseIpAddress ip == null) ["127.1" "fe80::1%eth0" "::ffff:999.0.0.1"];
+  assert !support.validUpstream "[::ffff:0.0.0.0]:80";
   assert fixture.ab ? services;
   assert !(fixture.ab ? runtime);
   assert !(fixture.ab ? repo);

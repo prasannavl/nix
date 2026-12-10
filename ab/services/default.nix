@@ -12,7 +12,13 @@ assert core.name == "ab-core"; let
   };
 
   mk = {pkgs}:
-    assert builtins.isAttrs pkgs; {
+    assert builtins.isAttrs pkgs; let
+      inherit (pkgs) lib;
+      support = import ./support {
+        inherit lib;
+        paths = core.validationPaths {inherit lib;};
+      };
+    in {
       abirdHostAgent = {
         module = modules.abirdHostAgent;
         nixosAdapter = modules.abirdHostAgentNixosAdapter;
@@ -20,7 +26,7 @@ assert core.name == "ab-core"; let
       };
       abirdHostManager.module = modules.abirdHostManager;
       activesync = import ./activesync;
-      inherit ai;
+      inherit ai support;
       fail2banHelper = {
         module = ./fail2ban-helper/default.nix;
       };
@@ -64,8 +70,12 @@ assert core.name == "ab-core"; let
           release = import ./postgres-extensions/release.nix {inherit pkgs;};
         };
       stalwart = import ./stalwart {inherit pkgs;};
-      support.userService = import ./support/user-service.nix;
       tailscale = import ./tailscale {lib = pkgs.lib;};
+      uauth = {
+        module = import ./uauth/module.nix {inherit support;};
+        check = assert import ./uauth/tests/module.nix {inherit pkgs support;};
+          pkgs.runCommand "abird-uauth-service-test" {} ''touch "$out"'';
+      };
       zerobyte = import ./zerobyte {inherit pkgs;};
     };
 
