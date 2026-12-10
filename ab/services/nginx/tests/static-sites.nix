@@ -229,6 +229,29 @@
       };
     };
   };
+  telemetrySite = host:
+    nginx.mkStaticSite {
+      serverNames = [host];
+      rootPath = /tmp;
+      analyticsLog = "/tmp/static-analytics.jsonl";
+      browserPageviews = ["/docs"];
+      browserTelemetryOrigin = "https://${host}";
+    };
+  # A site's ordinary limits must not collide with the shared telemetry budget.
+  first.browser-telemetry = telemetrySite "first.test";
+  second.docs = telemetrySite "second.test";
+  shared = nginx.renderHttpSharedPreambleFor (first // second);
+  composed =
+    shared
+    + nginx.renderer.http {
+      includeSharedHttpPreamble = false;
+      ingress.http.staticSites = first;
+    }
+    + nginx.renderStaticServers {
+      includeSharedHttpPreamble = false;
+      rateLimit.enable = false;
+    }
+    second;
   vector =
     (import ../../observability/nginx-requests.nix {
       lib = pkgs.lib;
@@ -244,9 +267,14 @@
       };
     };
 in
-  pkgs.runCommand "nginx-static-sites-test" {
-    nativeBuildInputs = [pkgs.nginx pkgs.python3 pkgs.vector];
-  } ''
-    PYTHONPATH=${../../analytics} python3 -B ${./static-sites.py} ${pkgs.writeText "static-sites.conf" cfg} ${../compose} ${pkgs.writeText "nginx-telemetry.json" (builtins.toJSON vector)}
-    touch "$out"
-  ''
+  assert shared == nginx.renderHttpSharedPreamble;
+  assert !(pkgs.lib.hasInfix "limit_req_zone" (nginx.renderHttpSharedPreambleFor {}));
+    pkgs.runCommand "nginx-static-sites-test" {
+      nativeBuildInputs = [pkgs.nginx pkgs.python3 pkgs.vector];
+    } ''
+      PYTHONPATH=${../../analytics} python3 -B ${./static-sites.py} \
+        ${pkgs.writeText "static-sites.conf" cfg} ${../compose} \
+        ${pkgs.writeText "nginx-telemetry.json" (builtins.toJSON vector)} \
+        ${pkgs.writeText "composed-telemetry.conf" composed}
+      touch "$out"
+    ''

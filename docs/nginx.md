@@ -105,6 +105,12 @@ intake until newer clients, outboxes and log records have drained. The width is
 measured in CSS pixels at presentation, not on replay; missing widths are not
 backfilled.
 
+When combining separately rendered HTTP fragments, set
+`includeSharedHttpPreamble = false` on each and emit one
+`nginxLib.renderHttpSharedPreambleFor allStaticSites` at HTTP scope. Pass the
+sites from every fragment so they share one telemetry rate budget. Standalone
+`renderServers` calls need no change.
+
 The website module includes `ab.services.nginx.logsModule`. An ingress with its
 own Compose files can import `logsModule` directly with `stackName`, `runtime`,
 `boundary = "ingress"` and its host-side `logDirectory`. That ingress supplies

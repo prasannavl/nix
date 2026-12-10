@@ -130,17 +130,33 @@ def main():
         maps = base.split("    # ---------- proxy headers ----------")[1].split("    proxy_http_version")[0]
         analytics = base.split("    # Page analytics")[1].split("    # log_not_found")[0]
         analytics = "\n".join(analytics.splitlines()[1:])
-        config = (
+        preamble = (
             f"daemon off;\npid {root}/nginx.pid;\nerror_log {root}/error.log;\n"
             "events {}\nhttp {\n"
             "types { text/html html; application/javascript js; application/pdf pdf; }\n"
             f"log_format main '$server_name $request';\naccess_log off;\nclient_body_temp_path {root}/body;\n"
             f"proxy_temp_path {root}/proxy;\n"
-            + maps + analytics + config + "\n}\n"
+            + maps + analytics
         )
         conf = root / "nginx.conf"
-        conf.write_text(config)
-        proc = subprocess.Popen(["nginx", "-e", str(root / "error.log"), "-p", str(root), "-c", str(conf)])
+        composed = Path(sys.argv[4]).read_text().replace("/etc/nginx/conf.d/lib", str(root / "security"))
+        composed = composed.replace("/tmp/static-analytics.jsonl", str(log))
+        composed = composed.replace("listen 80;", f"listen 127.0.0.1:{port};")
+        conf.write_text(preamble + composed + "\n}\n")
+        nginx = ["nginx", "-p", str(root), "-c", str(conf)]
+        subprocess.run([*nginx, "-t", "-e", "stderr"], check=True)
+        # Both endpoints charge the same address, not a fresh allowance per vhost.
+        for suffix, key, rate, burst in [
+            ("", "$binary_remote_addr", "2r/s", 12),
+            ("_prefix", "$client_addr_prefix_key", "10r/s", 60),
+            ("_minute", "$binary_remote_addr", "60r/m", 30),
+            ("_minute_prefix", "$client_addr_prefix_key", "300r/m", 150),
+        ]:
+            zone = "browser_telemetry_rate_limit" + suffix
+            assert composed.count(f"limit_req_zone {key} zone={zone}:10m rate={rate};") == 1, zone
+            assert composed.count(f"limit_req zone={zone} burst={burst} nodelay;") == 2, zone
+        conf.write_text(preamble + config + "\n}\n")
+        proc = subprocess.Popen([*nginx, "-e", str(root / "error.log")])
         count = 0
 
         def get(host, path="/", cookie=None, browser=False, extra=None, body=None):

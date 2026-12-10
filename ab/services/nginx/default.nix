@@ -1063,20 +1063,21 @@
         "~^::" 0:0:0:0;
     }
   '';
-  rateLimitZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit";
-  rateLimitPrefixZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_prefix";
-  rateLimitMinuteZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_minute";
-  rateLimitMinutePrefixZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_minute_prefix";
-  rateLimitQuarterHourZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_quarter_hour";
-  rateLimitQuarterHourPrefixZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_quarter_hour_prefix";
-  rateLimitHourZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_hour";
-  rateLimitHourPrefixZoneName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_hour_prefix";
-  rateLimitBypassCidrsVarName = name: "$" + "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_bypass_cidrs";
-  rateLimitTrustedProxyVarName = name: "$" + "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_trusted_proxy";
-  rateLimitBypassTunnelVarName = name: "$" + "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_bypass_tunnel";
-  rateLimitBypassVarName = name: "$" + "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_bypass";
-  rateLimitKeyVarName = name: "$" + "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_key";
-  rateLimitPrefixKeyVarName = name: "$" + "proxy_${builtins.replaceStrings ["-"] ["_"] name}_rate_limit_prefix_key";
+  proxyRateLimitName = name: "proxy_${builtins.replaceStrings ["-"] ["_"] name}";
+  rateLimitZoneName = name: "${name}_rate_limit";
+  rateLimitPrefixZoneName = name: "${rateLimitZoneName name}_prefix";
+  rateLimitMinuteZoneName = name: "${rateLimitZoneName name}_minute";
+  rateLimitMinutePrefixZoneName = name: "${rateLimitMinuteZoneName name}_prefix";
+  rateLimitQuarterHourZoneName = name: "${rateLimitZoneName name}_quarter_hour";
+  rateLimitQuarterHourPrefixZoneName = name: "${rateLimitQuarterHourZoneName name}_prefix";
+  rateLimitHourZoneName = name: "${rateLimitZoneName name}_hour";
+  rateLimitHourPrefixZoneName = name: "${rateLimitHourZoneName name}_prefix";
+  rateLimitBypassCidrsVarName = name: "$" + "${rateLimitZoneName name}_bypass_cidrs";
+  rateLimitTrustedProxyVarName = name: "$" + "${rateLimitZoneName name}_trusted_proxy";
+  rateLimitBypassTunnelVarName = name: "$" + "${rateLimitZoneName name}_bypass_tunnel";
+  rateLimitBypassVarName = name: "$" + "${rateLimitZoneName name}_bypass";
+  rateLimitKeyVarName = name: "$" + "${rateLimitZoneName name}_key";
+  rateLimitPrefixKeyVarName = name: "$" + "${rateLimitZoneName name}_prefix_key";
   lanBypassCidrs = [
     "127.0.0.0/8"
     "::1/128"
@@ -1215,6 +1216,10 @@
     != null
     && (site.analyticsLog or null) != null
     && (site.browserPageviews or []) != [];
+  sitesUseBrowserTelemetry = sites: lib.any browserTelemetryEnabled (builtins.attrValues sites);
+  mkHttpSharedPreamble = withBrowserTelemetry:
+    mkClientAddrPrefixKeyMap
+    + lib.optionalString withBrowserTelemetry (mkRateLimitZone browserTelemetryZoneName browserTelemetryRateLimit);
   browserPagePattern = paths:
     "^("
     + lib.concatStringsSep "|" (map (path:
@@ -1506,7 +1511,7 @@
     (lib.mapAttrsToList
       (name: vhost:
         if vhost.rateLimit != null
-        then mkRateLimitZone name vhost.rateLimit
+        then mkRateLimitZone (proxyRateLimitName name) vhost.rateLimit
         else "")
       vhosts);
 
@@ -1540,7 +1545,7 @@
     routeStripPath = route.stripPath or false;
     rateLimitEnabled = routeRateLimit != null && routeRateLimit.enable;
     rateLimitDirectives =
-      lib.optionalString rateLimitEnabled (locationRateLimitDirectives name routeRateLimit);
+      lib.optionalString rateLimitEnabled (locationRateLimitDirectives (proxyRateLimitName name) routeRateLimit);
     auth = route.authRequest or null;
     protected = auth != null && (websiteMount || (auth.publicOrigin or null) != null || (auth.provider or null) == "uauth");
     websiteMount = route.websiteMount or false;
@@ -1930,7 +1935,7 @@
     rateLimitDirectives =
       logging.staticDirectives
       + policy
-      + lib.optionalString (rateLimit != null) (locationRateLimitDirectives name rateLimit);
+      + lib.optionalString (rateLimit != null) (locationRateLimitDirectives (proxyRateLimitName name) rateLimit);
     staticAssetLocation = lib.optionalString site.singlePageApp ''
             location ~ \.[^/]+$ {
       ${rateLimitDirectives}${fallbackGuard}                try_files $uri =404;
@@ -2015,7 +2020,7 @@
       logging.staticDirectives
       + requestTelemetryRoute route
       + staticPolicyDirectives route
-      + lib.optionalString rateLimitEnabled (locationRateLimitDirectives name route.rateLimit);
+      + lib.optionalString rateLimitEnabled (locationRateLimitDirectives (proxyRateLimitName name) route.rateLimit);
     prefixPath = "${basePath}/";
   in ''
         location = ${basePath} {
@@ -2530,11 +2535,12 @@ in rec {
   renderStaticServers = {
     rateLimit ? null,
     nginxRoutes ? {},
+    includeSharedHttpPreamble ? true,
     requestTelemetry ? false,
     telemetryExcludeHosts ? [],
   }: staticSites:
     renderServers {
-      inherit rateLimit nginxRoutes staticSites requestTelemetry telemetryExcludeHosts;
+      inherit rateLimit nginxRoutes staticSites includeSharedHttpPreamble requestTelemetry telemetryExcludeHosts;
       proxyVhosts = {};
     };
 
@@ -2573,14 +2579,12 @@ in rec {
       inherit redirectVhosts proxyVhosts;
       staticSites = namedStaticSites;
     };
+    localZones = renderRateLimitZones (staticVhosts // staticRoutes // nginxRoutes // proxyVhosts);
+    withBrowserTelemetry = sitesUseBrowserTelemetry staticSites;
     rateLimitZones =
-      renderRateLimitZones (staticVhosts // staticRoutes // nginxRoutes // proxyVhosts)
-      + lib.optionalString (lib.any browserTelemetryEnabled (builtins.attrValues namedStaticSites))
-      (mkRateLimitZone browserTelemetryZoneName browserTelemetryRateLimit);
-    rateLimitPreamble =
-      lib.optionalString
-      (includeSharedHttpPreamble && rateLimitZones != "")
-      "${mkClientAddrPrefixKeyMap}\n";
+      lib.optionalString (includeSharedHttpPreamble && (localZones != "" || withBrowserTelemetry))
+      "${mkHttpSharedPreamble withBrowserTelemetry}\n"
+      + localZones;
     proxyUpstreamBlocks =
       lib.concatStringsSep "\n"
       (lib.mapAttrsToList (name: proxy: mkUpstreamBlock name proxy.upstreams) proxyVhosts);
@@ -2619,20 +2623,18 @@ in rec {
   in
     if hostnameConflicts != []
     then throw (lib.concatStringsSep "\n" hostnameConflicts)
-    else if includeHttpPreamble
-    then
-      lib.optionalString
-      (rateLimitZones != "")
-      "${rateLimitPreamble}${rateLimitZones}\n${proxyUpstreamBlocks}\n${routeUpstreamBlocks}\n${servers}"
-      + lib.optionalString
-      (rateLimitZones == "")
-      "${proxyUpstreamBlocks}\n${routeUpstreamBlocks}\n${servers}"
-    else servers;
+    else
+      lib.optionalString includeHttpPreamble (
+        lib.optionalString (rateLimitZones != "") "${rateLimitZones}\n"
+        + "${proxyUpstreamBlocks}\n${routeUpstreamBlocks}\n"
+      )
+      + servers;
 
-  # HTTP-scope singleton required by every rate-limit zone that uses the
-  # normalized client-prefix key. Composable route fragments suppress their
-  # inline copy and include this once in the enclosing configuration.
-  renderHttpSharedPreamble = mkClientAddrPrefixKeyMap;
+  # Include once before fragments rendered with includeSharedHttpPreamble = false.
+  # Given the sites across *all* fragments, omit unused telemetry zones; the
+  # string form supports independently selected fragments without an inventory.
+  renderHttpSharedPreamble = mkHttpSharedPreamble true;
+  renderHttpSharedPreambleFor = staticSites: mkHttpSharedPreamble (sitesUseBrowserTelemetry staticSites);
 
   staticSiteComposeOverride = staticSites:
     lib.generators.toYAML {} {
