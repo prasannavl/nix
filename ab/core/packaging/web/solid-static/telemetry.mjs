@@ -285,11 +285,12 @@ export function createPageviews(routes) {
     schedule(0);
   };
   const online = () => schedule(0);
-  const depart = () => {
+  const depart = (event) => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
-    // Pending events are already durable in the outbox. This is best-effort.
-    void flush();
+    // A lock requested here can be granted to a frozen document and stall
+    // delivery in the active one. pageshow schedules the drain on restore.
+    if (!event.persisted) void flush();
   };
 
   return {

@@ -1,5 +1,5 @@
 // Optional real-browser qualification; run against a disposable local origin.
-// PLAYWRIGHT_MODULE points to an installed playwright package.
+// PLAYWRIGHT_MODULE points to Playwright; CHROME can select a full Chrome binary.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -56,7 +56,7 @@ const server = createServer((request, response) => {
           });
         } finally { db.close(); }
       };
-      window.addEventListener('pageshow', e => window.restored = e.persisted);
+      window.addEventListener('pageshow', e => window.restored = e.isTrusted && e.persisted);
     </script>`,
     );
   }
@@ -73,7 +73,8 @@ const until = async (condition, description) => {
 };
 try {
   browser = await chromium.launch({
-    executablePath: process.env.CHROME || undefined,
+    // Use the full browser; the default headless shell can reload on Back.
+    executablePath: process.env.CHROME || chromium.executablePath(),
     ignoreDefaultArgs: ["--disable-back-forward-cache"],
     args: ["--no-sandbox", "--disable-dev-shm-usage"],
   });
@@ -140,18 +141,32 @@ try {
     async () => (await page.evaluate(() => window.readQueue())).length === 0,
     "drained outbox",
   );
+  // /other is untracked but runs telemetry: both documents use the same lock.
   await page.goto(origin + "/other");
   await page.evaluate(() => history.back());
   await until(() => page.url() === origin + "/az", "history restoration");
-  await page.waitForFunction(() => typeof window.navigate === "function");
-  await until(() => accepted.length === 5, "back navigation");
+  await until(
+    () => page.evaluate(() => window.restored === true),
+    "native persisted pageshow on back (not a reload)",
+  );
+  // No reload, online event or extra navigation to kick the outbox.
+  await until(() => accepted.length === 5, "delivery after BFCache restore");
+  assert.deepEqual(accepted.at(-1).slice(2), [1920]);
   assert.equal(accepted.at(-1)[0], "/az");
-  console.log(
-    "PASS: initial, minimized referrer, SPA/hash deduplication, IndexedDB offline replay after close, 429 retry, back navigation",
+  await until(
+    async () => (await page.evaluate(() => window.readQueue())).length === 0,
+    "restored presentation acknowledged",
+  );
+  // Only now go forward: delivery must not depend on resuming or evicting
+  // the competing document and thereby releasing its lock.
+  await page.evaluate(() => history.forward());
+  await until(() => page.url() === origin + "/other", "forward navigation");
+  await until(
+    () => page.evaluate(() => window.restored === true),
+    "departing telemetry client remained in BFCache",
   );
   console.log(
-    "Actual BFCache restoration:",
-    await page.evaluate(() => window.restored === true),
+    "PASS: initial, minimized referrer, SPA/hash deduplication, IndexedDB offline replay after close, 429 retry, native BFCache restore and delivery",
   );
 } finally {
   await browser?.close();
