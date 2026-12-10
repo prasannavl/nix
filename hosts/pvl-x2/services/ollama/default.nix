@@ -18,7 +18,7 @@ in {
       source = ''
         services:
           ollama-cpu:
-            image: docker.io/ollama/ollama:0.40.18
+            image: docker.io/ollama/ollama:0.40.21
             container_name: ollama-cpu
             ports:
               - "${toString exposedPorts.main.port}:11434"
@@ -51,7 +51,7 @@ in {
       source = ''
         services:
           ollama-rocm:
-            image: docker.io/ollama/ollama:0.40.18-rocm
+            image: docker.io/ollama/ollama:0.40.21-rocm
             container_name: ollama-rocm
             ports:
               - "${toString exposedPorts.main.port}:11434"
