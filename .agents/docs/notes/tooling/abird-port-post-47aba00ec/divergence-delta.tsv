@@ -1,0 +1,20 @@
+state	path	pvl-mode	pvl-blob	abird-mode	abird-blob	disposition
+different	lib/extended-checks.nix	100644	4e03f150205200c7ad4544ed5244287b7c953789	100644	ef18de6c824c326d4a16c55de01611cd315af962	PVL generic/local opt-in registry; Abird still registers product acceptance here.
+abird-only	lib/tests/repository/abird/website-instances.nix	-	-	100644	0faeeb597e8cd88c25105ef60143e3fe66b2e96f	Abird deployment acceptance for product datasets and reader bindings.
+abird-only	lib/tests/repository/abird/websites/startup.spec.cjs	-	-	100644	7bdc3951ee737a3eed25844e8a5d215e1128293a	Product startup fixture; shared popover helper ported and qualified independently.
+different	lib/tests/repository/default.nix	100644	d52cd25c503ae4f6deb91dbf0b5bfd17c8384129	100644	67ef658fe860e753df951c0a3977b7b597ec6806	Existing PVL routine contract exercises registry composition, not extended suites.
+pvl-only	lib/tests/repository/extended-checks.nix	100644	881b220a62b2622ad286680b575ff089b2b23d3d	-	-	Existing neutral PVL registry contract, absent at donor tip.
+pvl-only	lib/tests/repository/website-telemetry-browser.nix	100644	4af0a8b2edffcdb0ee4ca2ac802e438d49ea858c	-	-	PVL opt-in derivation runs the unchanged donor test with an isolated dummy link for Chromium.
+abird-only	pkgs/web/abird-ai/app/family/Home.tsx	-	-	100644	6307601cacc06e03d0143eb7b547ea9c4da06bf4	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-aw/src/App.tsx	-	-	100644	160b6a4842b4648986727d41f14a9117c7ffe4ab	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-aw/src/routes.json	-	-	100644	e583fc59a79cb5e7a05efc7870d7a49046145f3e	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-aw/src/routes.tsx	-	-	100644	ad2c693dd6fd9dde17f8d2422df778e2c00d374c	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-www/README.md	-	-	100644	a6afafd963c9f62d42ddb4cded84e67bb753cc9e	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-www/browser-pageviews.nix	-	-	100644	dca154809755a5da4f4cc56e29d854ad0ad25c6d	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-www/default.nix	-	-	100644	90af67d44e3128ac2392908c9eaa512bd090aae5	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-www/instances.nix	-	-	100644	e27011b8f7698ab974e08a8101c21693ccae4c64	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-www/tests/pageviews.nix	-	-	100644	ba7d683c767d0e97f5b1294056cc2bf295f1319d	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-www/tests/pageviews.spec.cjs	-	-	100644	06338703acecf793401986d6e9d1730178123c40	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-zerogravity/src/App.tsx	-	-	100644	8cd8772c1f62907fb6d792eead80c1853ccc5dd9	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-zerogravity/src/routes.json	-	-	100644	faae5311077bf15ad609c987a817e4908a55c183	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
+abird-only	pkgs/web/abird-zerogravity/src/routes.tsx	-	-	100644	b56397dc4c01d8ca5c9db2312bb5112eca00d3bd	Abird family product pageview integration, route roster or browser acceptance; no PVL product counterpart.
