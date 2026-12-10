@@ -322,6 +322,7 @@ in
     lib-nix-builder-gc-coordination = import ../../ab/system/nix/tests/module.nix {inherit pkgs;};
     lib-nginx-phase-projection-routes = import ./repository/nginx-phase-projection-routes.nix {inherit pkgs;};
     lib-nginx-runtime-candidate-validator = import ../../ab/services/nginx/tests/runtime-candidate-validator.nix {inherit pkgs;};
+    lib-protected-ingress = import ./repository/protected-ingress.nix {inherit pkgs;};
     lib-abird-host-agent-transfer = import ../../ab/services/abird-host-agent/tests/abird-host-agent-transfer.nix {inherit pkgs;};
     lib-podman-compose-quadlet-conversion = podmanComposeTests.quadlet-conversion;
     lib-profiles-incus-lxc = import ../profiles/tests/incus-lxc.nix {inherit pkgs;};

@@ -88,6 +88,13 @@ in
   };
   assert baseStack.name == "fixture-base";
   assert baseStack.environment == "test";
+  assert baseStack.publicDomains
+  == {
+    primary = {
+      name = "example.test";
+      dns.zone = "example.test";
+    };
+  };
   assert baseStack.accounts.users.alice.email == "alice@example.test";
   assert baseStack.accounts.groups.users.users == ["alice"];
   assert builtins.attrNames fixture.stackComponent.fabric == ["access" "contract" "incus" "mk" "projection"];

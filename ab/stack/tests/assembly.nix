@@ -7,6 +7,31 @@
     a.name = "a";
     b.name = "b";
   };
+  catalogDefaults = {
+    roles = {};
+    services = {};
+    limits = {};
+  };
+  readCatalog = catalog:
+    registry.fromCatalog catalog {
+      publicDomains.primary.name = "dev.example.test";
+      publicDomains.partner.name = "partner.test";
+    };
+  shorthand = readCatalog (catalogDefaults
+    // {
+      hostnameGroups.apex = ["@" "www" "api.v2"];
+      tunnelDomainNames = ["partner" "apex"];
+    });
+  explicit = readCatalog ({
+    domain,
+    subDomain,
+    domains,
+  }:
+    catalogDefaults
+    // {
+      domains.apex = [domain (subDomain "www") (subDomain "api.v2")];
+      tunnelDomains = with domains; [partner apex];
+    });
   duplicateServices = registry.normalizeServices roles {
     a.web = {};
     b.web = {};
@@ -47,6 +72,8 @@
       projection = projection;
     };
 in
+  assert explicit == shorthand;
+  assert explicit.tunnelDomains == [["partner.test"] ["dev.example.test" "www.dev.example.test" "api.v2.dev.example.test"]];
   assert rejects duplicateServices;
   assert overriddenServices.web.port == 8080;
   assert overriddenServices.web.role == "a";

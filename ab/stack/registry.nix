@@ -3,9 +3,57 @@
   mkBase,
   validation,
 }: let
-  inherit (validation.mk "stack registry") mergeUniqueAttrs;
+  inherit (validation) isDnsName toLower;
+  inherit (validation.mk "stack registry") fail mergeUniqueAttrs require requireOnly uniqueStrings;
 in rec {
   finalizeStack = import ./finalize.nix {validation = validation;};
+  fromCatalog = catalog: {publicDomains, ...}: let
+    domain = publicDomains.primary.name;
+    subDomain = label: "${label}.${domain}";
+    scope = {inherit domain subDomain domains;};
+    declarations =
+      if builtins.isFunction catalog
+      then catalog (builtins.intersectAttrs (builtins.functionArgs catalog) scope)
+      else catalog;
+
+    normalizeGroup = expand: group: hosts: let
+      normalize = host: let
+        name = expand host;
+      in
+        assert require (builtins.isString host && isDnsName name) "${group} contains an invalid DNS hostname"; toLower name;
+    in
+      assert require (builtins.isList hosts && hosts != []) "${group} must contain at least one hostname"; map normalize hosts;
+    absoluteGroup = normalizeGroup (host: host);
+    relativeGroup = normalizeGroup (host:
+      if host == "@"
+      then domain
+      else subDomain host);
+    secondary = builtins.mapAttrs (_: record: [record.name]) (builtins.removeAttrs publicDomains ["primary"]);
+    groups = mergeUniqueAttrs "hostname groups" [
+      (builtins.mapAttrs relativeGroup (declarations.hostnameGroups or {}))
+      (builtins.mapAttrs absoluteGroup (declarations.domains or {}))
+      (builtins.mapAttrs absoluteGroup secondary)
+    ];
+    domains = builtins.seq (uniqueStrings "hostnames" (builtins.concatLists (builtins.attrValues groups))) groups;
+
+    selectGroup = hosts: let
+      group = absoluteGroup "tunnelDomains" hosts;
+    in
+      assert require (builtins.elem group (builtins.attrValues domains)) "tunnelDomains expects a registered hostname group: ${builtins.toJSON group}"; group;
+    selectedGroups = map selectGroup declarations.tunnelDomains;
+  in
+    assert requireOnly ["roles" "services" "limits" "hostnameGroups" "domains" "tunnelDomainNames" "tunnelDomains"] declarations "catalog";
+    assert require (!(declarations ? tunnelDomains && declarations ? tunnelDomainNames)) "select either tunnelDomains or tunnelDomainNames"; {
+      inherit (declarations) roles services limits;
+      domains = domains;
+      tunnelDomains =
+        if declarations ? tunnelDomains
+        then
+          assert require (builtins.isList declarations.tunnelDomains) "tunnelDomains must be a list of hostname groups";
+            builtins.seq (uniqueStrings "tunnelDomains" (map builtins.head selectedGroups)) selectedGroups
+        else map (name: domains.${name} or (fail "tunnelDomainNames references unknown hostname group ${name}")) (uniqueStrings "tunnelDomainNames" (declarations.tunnelDomainNames or []));
+    };
+
   mkRoles = roles: builtins.mapAttrs (name: role: role // {inherit name;}) roles;
 
   mkDomains = domains: builtins.mapAttrs (name: hosts: {inherit name hosts;}) domains;
@@ -118,6 +166,7 @@ in rec {
     secretNamespace,
     secretScope ? null,
     domain,
+    resolvedPublicDomains ? null,
     internalDomain,
     enableExternalConnectors,
     tunnels,
@@ -140,20 +189,35 @@ in rec {
     inactiveEndpointGroupOverrides ? _endpointGroup: {},
   }: let
     resolvedRoles = mkRoles (roles // extraRoles);
-    resolvedDomains = mkDomains (domains // extraDomains);
+    domainGroups = domains // extraDomains;
+    protected = import ./protected-ingress.nix {
+      inherit validation domain;
+      existingDomains = domainGroups;
+      services = (ingress.protectedServices or {}).${localEndpointGroup} or {};
+    };
+    resolvedDomains = mkDomains (domainGroups // protected.domains);
     extraServices = resolveExtraServices extraServiceSpecs {
       domains = resolvedDomains;
       roles = resolvedRoles;
     };
     serviceSpecs = normalizeServices resolvedRoles (mergeRoleServices services extraServices);
-    resolvedTunnelDomains = resolveDomainRefs resolvedDomains (tunnelDomains ++ extraTunnelDomains);
+    resolvedTunnelDomains = resolveDomainRefs resolvedDomains (tunnelDomains ++ extraTunnelDomains ++ builtins.attrNames protected.domains);
     desiredTunnelHosts = tunnelHosts resolvedTunnelDomains;
     edgeTlsDomainNames = ingress.edgeTlsDomainNames or [];
     resolvedIngress = ingressDeclarations {
       inherit serviceRegistry;
-      declarations = ingress.declarations or {};
+      declarations = let
+        base = ingress.declarations or {};
+      in
+        (
+          if builtins.isList base
+          then base
+          else [base]
+        )
+        ++ [{http.proxies = protected.proxies;}];
     };
     desiredIngress = {
+      protectedHosts = builtins.concatLists (builtins.attrValues protected.domains);
       edgeTls.hosts = builtins.concatLists (map (name: resolvedDomains.${name}.hosts) edgeTlsDomainNames);
       internalTls.clientCidrs = serviceRegistry.dns.trustedCidrsByFamily;
       declarations = resolvedIngress;
@@ -227,6 +291,10 @@ in rec {
       base
       // {
         inherit serviceRegistry withServiceRoles;
+        publicDomains =
+          if resolvedPublicDomains == null
+          then base.publicDomains
+          else assert resolvedPublicDomains.primary.name or null == domain || throw "resolved primary public domain must match the stack domain"; resolvedPublicDomains;
         network.externalConnectors = enableExternalConnectors;
         ingress = desiredIngress;
         tunnels = tunnels // {hosts = desiredTunnelHosts;};

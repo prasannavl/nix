@@ -3,7 +3,7 @@
   serviceRegistry,
   declarations ? {},
 }: let
-  inherit (validation.mk "invalid stack ingress declaration") require requireOnly uniqueStrings;
+  inherit (validation.mk "invalid stack ingress declaration") mergeUniqueAttrs require requireOnly uniqueStrings;
   isNonEmptyString = value: builtins.isString value && value != "";
   isPath = value: isNonEmptyString value && builtins.match "/.*" value != null;
   proxyFields = ["accessLog" "domain" "policy" "port" "requestBody" "response" "responseHeaderBufferSize" "rootRedirect" "service" "timeout" "upstream" "upstreamRedirects"];
@@ -54,7 +54,7 @@
       assert require (builtins.elem authCache [null "no-cache"]) "${kind} ${name} authCache must be null or no-cache";
       assert require ((authBodyLimit == null && authCache == null) || auth == "edge") "${kind} ${name} authBodyLimit/authCache require edge auth";
       assert require (builtins.elem csp [null "upstream"]) "${kind} ${name} csp must be null or upstream";
-      assert require (builtins.elem rateLimit ["default" "web"]) "${kind} ${name} rateLimit must be default or web";
+      assert require (builtins.elem rateLimit ["default" "web" "telemetry"]) "${kind} ${name} rateLimit must be default, web or telemetry";
       assert require (builtins.elem referrer [null "upstream"]) "${kind} ${name} referrer must be null or upstream";
         {
           inherit auth csp rateLimit;
@@ -423,25 +423,35 @@
       assert require (builtins.elem protocol ["tcp" "udp"]) "stream proxy ${name} protocol must be tcp or udp"; {
         inherit domain port protocol service;
       };
-  http = declarations.http or {};
-  stream = declarations.stream or {};
-in
-  assert require (builtins.isAttrs declarations) "declarations must be an attribute set";
-  assert requireOnly ["http" "stream"] declarations "declarations";
-  assert require (builtins.isAttrs http) "declarations.http must be an attribute set";
-  assert requireOnly ["proxies" "redirects" "routes" "staticSites"] http "declarations.http";
-  assert require (builtins.isAttrs (http.proxies or {})) "declarations.http.proxies must be an attribute set";
-  assert require (builtins.isAttrs (http.redirects or {})) "declarations.http.redirects must be an attribute set";
-  assert require (builtins.isAttrs (http.routes or {})) "declarations.http.routes must be an attribute set";
-  assert require (builtins.isAttrs (http.staticSites or {})) "declarations.http.staticSites must be an attribute set";
-  assert require (builtins.isAttrs stream) "declarations.stream must be an attribute set";
-  assert requireOnly ["proxies"] stream "declarations.stream";
-  assert require (builtins.isAttrs (stream.proxies or {})) "declarations.stream.proxies must be an attribute set"; {
-    http = {
-      proxies = builtins.mapAttrs normalizeProxy (http.proxies or {});
-      redirects = builtins.mapAttrs normalizeHttpRedirect (http.redirects or {});
-      routes = builtins.mapAttrs normalizeRoute (http.routes or {});
-      staticSites = builtins.mapAttrs normalizeStaticSite (http.staticSites or {});
+  normalizeFragment = fragment: let
+    http = fragment.http or {};
+    stream = fragment.stream or {};
+  in
+    assert require (builtins.isAttrs fragment) "declarations must be an attribute set";
+    assert requireOnly ["http" "stream"] fragment "declarations";
+    assert require (builtins.isAttrs http) "declarations.http must be an attribute set";
+    assert requireOnly ["proxies" "redirects" "routes" "staticSites"] http "declarations.http";
+    assert require (builtins.isAttrs (http.proxies or {})) "declarations.http.proxies must be an attribute set";
+    assert require (builtins.isAttrs (http.redirects or {})) "declarations.http.redirects must be an attribute set";
+    assert require (builtins.isAttrs (http.routes or {})) "declarations.http.routes must be an attribute set";
+    assert require (builtins.isAttrs (http.staticSites or {})) "declarations.http.staticSites must be an attribute set";
+    assert require (builtins.isAttrs stream) "declarations.stream must be an attribute set";
+    assert requireOnly ["proxies"] stream "declarations.stream";
+    assert require (builtins.isAttrs (stream.proxies or {})) "declarations.stream.proxies must be an attribute set"; {
+      http = {
+        proxies = builtins.mapAttrs normalizeProxy (http.proxies or {});
+        redirects = builtins.mapAttrs normalizeHttpRedirect (http.redirects or {});
+        routes = builtins.mapAttrs normalizeRoute (http.routes or {});
+        staticSites = builtins.mapAttrs normalizeStaticSite (http.staticSites or {});
+      };
+      stream.proxies = builtins.mapAttrs normalizeStreamProxy (stream.proxies or {});
     };
-    stream.proxies = builtins.mapAttrs normalizeStreamProxy (stream.proxies or {});
-  }
+
+  fragments = map normalizeFragment declarations;
+  mergeProtocol = protocol:
+    builtins.mapAttrs (kind: _:
+      mergeUniqueAttrs "${protocol}.${kind}" (map (fragment: fragment.${protocol}.${kind}) fragments));
+in
+  if builtins.isList declarations
+  then builtins.mapAttrs mergeProtocol (import ./ingress-model.nix).empty
+  else normalizeFragment declarations

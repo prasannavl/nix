@@ -31,6 +31,13 @@
       network.subnetId = 30;
     };
     app = mkStackDefinition "app" {
+      publicDomains = {
+        primary.dns.zone = "example.test";
+        docs = {
+          name = "preview.docs.test";
+          dns.zone = "docs.test";
+        };
+      };
       ingress = {
         edgeTlsDomainNames = ["apex"];
         declarations.http.proxies.app = {
@@ -74,7 +81,7 @@
       web.app.ports.http.port = 8080;
       db.database.ports.main.port = 5432;
     };
-    domains.apex = [definition.domain];
+    domains.apex = [definition.publicDomains.primary.name];
     tunnelDomains = [];
     limits = {};
   };
@@ -213,6 +220,8 @@
   unknownDefinitionField = tryDefinitions (stackDefinitions // {app = stackDefinitions.app // {typo = true;};});
   invalidStateVolumeSize = tryDefinitions (stackDefinitions // {app = stackDefinitions.app // {stateVolumeSize = 32;};});
   invalidDomainNames = tryDefinitions (stackDefinitions // {app = stackDefinitions.app // {domainNames = ["missing"];};});
+  rejectsPublicDomains = publicDomains:
+    !(tryDefinitions (stackDefinitions // {app = stackDefinitions.app // {inherit publicDomains;};})).success;
   invalidIngressDomainNames = tryDefinitions (stackDefinitions // {app = stackDefinitions.app // {ingress.edgeTlsDomainNames = ["missing"];};});
   invalidIngressField = tryDefinitions (stackDefinitions // {app = stackDefinitions.app // {ingress.typo = true;};});
   invalidTunnelPublication = tryDefinitions (stackDefinitions
@@ -716,6 +725,28 @@ in
   assert !reservedDirectoryImport.success;
   assert !invalidStateVolumeSize.success;
   assert !invalidDomainNames.success;
+  assert builtins.all rejectsPublicDomains [
+    []
+    {primary.name = "other.test";}
+    {primary.dns.zone = "ample.test";}
+    {primary.dns.zone = "app.example.test.invalid";}
+    {primary.dns.zone = "";}
+    {primary.dns.zone = ["example.test"];}
+    {primary.dns.typo = "example.test";}
+    {docs = {};}
+    {docs.name = "";}
+    {docs.name = "docs..test";}
+    {docs.name = "APP.example.test";}
+    {
+      docs.name = "docs.test";
+      mirror.name = "docs.test";
+    }
+    {
+      docs.name = "notdocs.test";
+      docs.dns.zone = "docs.test";
+    }
+    {"" = {name = "docs.test";};}
+  ];
   assert !invalidIngressDomainNames.success;
   assert !invalidIngressField.success;
   assert !invalidTunnelPublication.success;
@@ -773,6 +804,26 @@ in
     public = "app.example.test";
     internal = "app.internal";
   };
+  assert stacks.platform.publicDomains
+  == {
+    primary = {
+      name = "platform.example.test";
+      dns.zone = "platform.example.test";
+    };
+  };
+  assert stacks.app.publicDomains
+  == {
+    primary = {
+      name = "app.example.test";
+      dns.zone = "example.test";
+    };
+    docs = {
+      name = "preview.docs.test";
+      dns.zone = "docs.test";
+    };
+  };
+  assert stacks.app.topology.placements.live.publicDomains == stacks.app.publicDomains;
+  assert stacks.app.serviceRegistry.domains == {apex = ["app.example.test"];};
   assert stacks.app.mail.domain == "app.example.test";
   assert stacks.app.mail.noReplyFor "probe" == "no-reply+probe@app.example.test";
   assert stacks.app.ingress.edgeTls.hosts == ["app.example.test"];

@@ -169,6 +169,21 @@ fabric, registry, placement, dependency, access, secret, and account views.
 `ab.stack.config.prebuiltFamily` adapts already-evaluated stacks.
 `ab.stack.buildSet` is the lower-level stack constructor.
 
+Use `registryFor = ab.stack.registry.fromCatalog catalog;` to bind a service
+catalog to a stack definition. A catalog can declare
+`hostnameGroups.apex = ["@" "www"]` or use the explicit form
+`domains.apex = [domain (subDomain "www")]`. Both produce the primary hostname
+followed by its `www` alias. All strings in `hostnameGroups` are relative to the
+primary, including dotted names such as `api.v2`. Use `domains` for fully
+qualified hostnames. Declare each group in one place.
+
+A catalog function can request `domain`, `subDomain`, and the resolved `domains`
+group map. For example, `tunnelDomains = with domains; [apex auth];` selects
+both groups in that order, including their aliases. The same map includes the
+stack's named secondary domains. A stack can compose its ingress by listing
+shared fragments and adding its own proxy or route declarations. `ab/stack`
+validates and merges those fragments.
+
 The filename or attribute key is the stack identity. The family builder derives
 `stackName` and rejects an authored duplicate. A family authors its secret
 namespace once; stack definitions may add `secretScope` but cannot replace it.
@@ -269,6 +284,13 @@ scopes.
 The service registry belongs to the concrete stack. It owns roles, services,
 domains, logical endpoints, DNS, and migration metadata. Host and deploy
 inventory owns transport endpoints and parent relationships.
+
+Stack families derive `stack.publicDomains.primary.name` from `domain`. For an
+additional website, declare `publicDomains.<key>.name` on the stack that owns
+it. Each record's `dns.zone` defaults to its hostname. Set it explicitly when a
+parent zone owns the DNS record. The same resolved records are available on
+every placement. Service registries use the names for routing. Each stack
+selects its tunnel publications separately.
 
 Incus projects, networks, secrets, and outbound connector policy remain
 stack-scoped. Placement changes select a realization of that policy without

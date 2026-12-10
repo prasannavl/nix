@@ -9,7 +9,7 @@
   stackDefinitions,
   registryFor,
 }: let
-  inherit (validation) isName isNonEmptyString;
+  inherit (validation) isDnsName isName isNonEmptyString toLower;
   inherit (validation.mk "invalid config family") require requireOnly uniqueStrings;
   defaultsFields = [
     "certs"
@@ -42,13 +42,14 @@
     "ingress"
     "internalDomain"
     "network"
+    "publicDomains"
     "secretScope"
     "stateVolumeSize"
     "tunnelDomainNames"
     "tunnels"
   ];
   networkFields = ["kind" "members" "name" "nodeLabel" "priority" "project" "reservations" "routerHost" "state" "subnetId"];
-  ingressFields = ["declarations" "edgeTlsDomainNames"];
+  ingressFields = ["declarations" "edgeTlsDomainNames" "protectedServices"];
   tunnelPublicationFields = ["hostNames" "kind"];
   endpointGroupFields =
     networkFields
@@ -66,6 +67,35 @@
     builtins.isPath value || isNonEmptyString value;
   stringList = context: values:
     builtins.deepSeq (uniqueStrings context values) true;
+  normalizePublicDomains = stackName: definition: let
+    context = "stack definition ${stackName} publicDomains";
+    declarations = definition.publicDomains or {};
+    resolve = key: declaration: let
+      path = "${context}.${key}";
+      name =
+        if key == "primary"
+        then definition.domain
+        else declaration.name or null;
+      dns = declaration.dns or {};
+      zone = dns.zone or name;
+      zonePattern = builtins.replaceStrings ["."] ["[.]"] (toLower zone);
+    in
+      assert require (isName key) "${path} must have a safe key";
+      assert require (builtins.isAttrs declaration) "${path} must be an attribute set";
+      assert requireOnly ["name" "dns"] declaration path;
+      assert require (key != "primary" || !(declaration ? name)) "${path}.name is supplied by the stack domain";
+      assert require (isDnsName name) "${path}.name must be a DNS hostname";
+      assert require (builtins.isAttrs dns) "${path}.dns must be an attribute set";
+      assert requireOnly ["zone"] dns "${path}.dns";
+      assert require (isDnsName zone) "${path}.dns.zone must be a DNS zone name";
+      assert require (builtins.match "(.+[.])?${zonePattern}" (toLower name) != null) "${path}.dns.zone must equal the hostname or be its parent zone"; {
+        name = name;
+        dns.zone = zone;
+      };
+    domains = builtins.mapAttrs resolve ({primary = {};} // declarations);
+  in
+    assert require (builtins.isAttrs declarations) "${context} must be an attribute set";
+    assert stringList "${context} hostnames" (map (entry: toLower entry.name) (builtins.attrValues domains)); domains;
   validateNetwork = context: network:
     require (builtins.isAttrs network) "${context} must be an attribute set"
     && requireOnly networkFields network context
@@ -130,13 +160,19 @@
     assert require (builtins.isAttrs definition) "stack definition ${name} must be an attribute set";
     assert require (!(definition ? secretNamespace)) "stack definition ${name} may not override secretNamespace; use secretScope for stack-specific secret paths";
     assert requireOnly stackDefinitionFields definition "stack definition ${name}"; let
-      normalizedDefinition = definition // {stackName = name;};
+      normalizedDefinition =
+        definition
+        // {
+          stackName = name;
+          publicDomains = normalizePublicDomains name definition;
+        };
       network = normalizedDefinition.network or {};
       tunnels = normalizedDefinition.tunnels or {};
       endpointGroups = normalizedDefinition.endpointGroups or {};
       instances = normalizedDefinition.instances or {};
       dependencies = normalizedDefinition.dependencies or {};
       registry = registryFor normalizedDefinition;
+      protectedServices = normalizedDefinition.ingress.protectedServices or {};
       roleOverlap = builtins.filter (role: builtins.hasAttr role dependencies) (builtins.attrNames instances);
       validateRole = kind: controls: role: declaration: let
         registryRole = registry.roles.${role} or null;
@@ -165,8 +201,10 @@
       assert require (validateTunnels "stack definition ${name} tunnels" tunnels) "stack definition ${name} tunnels are invalid";
       assert require (builtins.isAttrs (normalizedDefinition.ingress or {})) "stack definition ${name} ingress must be an attribute set";
       assert requireOnly ingressFields (normalizedDefinition.ingress or {}) "stack definition ${name} ingress";
+      assert require (builtins.isAttrs protectedServices) "stack definition ${name} protectedServices must map endpoint groups to services";
+      assert requireOnly (builtins.attrNames endpointGroups) protectedServices "stack definition ${name} protectedServices";
       assert require (optional (normalizedDefinition.ingress or {}) "edgeTlsDomainNames" (stringList "stack definition ${name} ingress edgeTlsDomainNames")) "stack definition ${name} ingress edgeTlsDomainNames are invalid";
-      assert require (optional (normalizedDefinition.ingress or {}) "declarations" builtins.isAttrs) "stack definition ${name} ingress declarations must be an attribute set";
+      assert require (optional (normalizedDefinition.ingress or {}) "declarations" (value: builtins.isAttrs value || builtins.isList value)) "stack definition ${name} ingress declarations must be an attribute set or a list of fragments";
       assert require (builtins.all (domain: builtins.hasAttr domain registry.domains) ((normalizedDefinition.ingress or {}).edgeTlsDomainNames or [])) "stack definition ${name} ingress edgeTlsDomainNames reference unknown registry domains";
       assert require (builtins.isAttrs (normalizedDefinition.access or {})) "stack definition ${name} access must be an attribute set";
       assert require (builtins.all builtins.isAttrs (builtins.attrValues (normalizedDefinition.access or {}))) "stack definition ${name} access rules must be attribute sets";
@@ -278,6 +316,7 @@
       stackName
       tunnels
       ;
+    resolvedPublicDomains = definition.publicDomains;
     endpointGroups = fabricStack.endpointGroupsFor definition;
     ingress = definition.ingress or {};
     dnsRouteDomains = definition.dnsRouteDomains or ["~${definition.internalDomain}" "~${definition.domain}"];

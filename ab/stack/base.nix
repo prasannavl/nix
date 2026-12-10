@@ -91,6 +91,10 @@ in {
   accounts = accounts;
   name = stackName;
   environment = env;
+  publicDomains.primary = {
+    name = publicDomain;
+    dns.zone = publicDomain;
+  };
   domains = {
     public = publicDomain;
     internal = internalDomain;
