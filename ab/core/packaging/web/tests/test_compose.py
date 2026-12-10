@@ -82,6 +82,25 @@ class StaticRootTests(unittest.TestCase):
             with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "not a regular"):
                 compose(self.root / f"symlink-{i}", [self.input(self.first, [entry])])
 
+    def test_asset_urls_must_name_files(self):
+        self.write(self.first, "asset.js")
+        self.write(self.first, "docs/index.html")
+        page = self.first / "index.html"
+        for link in [
+            "/asset.js", "/asset.js?v=/", "/asset.js#part/", "/docs/index.html", "/docs%2Findex.html"
+        ]:
+            with self.subTest(link=link):
+                page.write_text(f'<script src="{link}"></script>', encoding="utf-8")
+                validate(self.first, ["index.html"])
+
+        # Directory indexes must be named explicitly, even when they exist.
+        for link in ["/asset.js/", "/asset.js/?v=1#part", "/asset.js%2F", "/docs/"]:
+            with self.subTest(link=link):
+                page.write_text(f'<script src="{link}"></script>', encoding="utf-8")
+                with self.assertRaises(ValueError) as error:
+                    validate(self.first, ["index.html"])
+                self.assertIn(repr(link), str(error.exception))
+
     def test_final_tree_rejects_missing_or_escaping_assets(self):
         output = self.root / "output"
         output.mkdir()

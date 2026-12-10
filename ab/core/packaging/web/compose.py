@@ -119,6 +119,9 @@ def local_asset(page, link):
             parts.pop()
         else:
             parts.append(part)
+    # Asset references name files; dropping a final slash would change the target.
+    if path.endswith("/"):
+        raise ValueError(f"Local asset URL must name a file in {page}: {link!r}")
     return PurePosixPath(*parts)
 
 
