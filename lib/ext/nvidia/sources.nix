@@ -1,13 +1,11 @@
 {
   nvidia = {
     branch = "production";
-    version = "595.112.13";
+    version = "620.85.02";
     # nvidia-settings/persistenced tag behind the driver tag
-    settingsVersion = "595.112.07";
-    persistencedVersion = "595.112.07";
-    sha256_64bit = "sha256-eGve3LL+5T3KxifNve6aJfysUMesfGYLI5gzTCXMgz8=";
-    openSha256 = "sha256-9n9MVztvpVGfCaJ5trPabAHq0ytU/lWpvaXULnauuW8=";
-    settingsSha256 = "sha256-2bWSou/9J3EojhSRXBol/+yGGu2XZ6EuCptb5qXHM14=";
-    persistencedSha256 = "sha256-cGMEUXN7WPu822zZDLTSu6Owj8VXG4PNmhe9oKqMMKI=";
+    sha256_64bit = "sha256-fk2KHmkMo9S5vVZQ0ZRQuGTvlw600Kizp038uEOV5TQ=";
+    openSha256 = "sha256-pMAfJikevW482raBJdRBfqMwP9tJemA2znTVJRumPCo=";
+    settingsSha256 = "sha256-FNI2CPrH4Bwde4lHH4jiR8veuZLkz9mzJqnYfRRkMws=";
+    persistencedSha256 = "sha256-VpnStvOPKS7teaUY3enObBuDSaS4F1p71ZyXBV8T8as=";
   };
 }
