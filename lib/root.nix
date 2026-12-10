@@ -18,6 +18,7 @@
   # host agent under another name.
   hostAgentServiceName ? "abird-host-agent",
   repositoryChecksFor ? null,
+  repositoryExtendedChecksFor ? null,
   externalPackagesFor ? _system: {},
   inputSetInputNames ? {
     default = {
@@ -146,7 +147,8 @@
     stacks = effectiveStacks;
   };
 
-  packageOutputs = rootLib.outputsFor systems;
+  pkgsBySystem = nixpkgs.lib.genAttrs systems rootLib.pkgsFor;
+  packageOutputs = builtins.mapAttrs (_: rootLib.withPkgs) pkgsBySystem;
 
   repoModuleComposition = ab.repo.modules {
     inherit (nixpkgs) lib;
@@ -272,11 +274,7 @@
     inherit (nixpkgs) lib;
   };
 
-  devShells = nixpkgs.lib.genAttrs systems (system: let
-    pkgs = import nixpkgs {
-      inherit system overlays;
-    };
-  in
+  devShells = builtins.mapAttrs (system: pkgs:
     devShellsLib.mkDevShells {
       inherit pkgs;
       rootPackages = [
@@ -290,7 +288,8 @@
         inputs.agenix.packages.${system}.default
       ];
       childPackages = packageOutputs.${system}.packages;
-    });
+    })
+  pkgsBySystem;
 
   overlay = nixpkgs.lib.composeManyExtensions overlays;
   pkgs = nixpkgs.lib.mapAttrs (_: outputs: outputs.packages) packageOutputs;
@@ -321,6 +320,14 @@
 
   outputs =
     standardOutputs
+    // nixpkgs.lib.optionalAttrs (repositoryExtendedChecksFor != null) {
+      extendedChecks = builtins.mapAttrs (system: pkgs:
+        repositoryExtendedChecksFor {
+          inherit pkgs;
+          packageSet = packageOutputs.${system}.packages;
+        })
+      pkgsBySystem;
+    }
     // {
       inherit devShells nixbot nixosConfigurations nixosImages pkgs;
       inherit (rootLib) nixosModules;

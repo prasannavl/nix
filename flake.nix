@@ -117,6 +117,7 @@
       repositoryInventory = import ./hosts/nixbot.nix;
       repositoryChecksFor = args:
         (import ./lib/repo-checks.nix) (args // {crane = inputs.crane;});
+      repositoryExtendedChecksFor = import ./lib/extended-checks.nix;
       # The full table is required: this assignment replaces the shared
       # default wholesale, so omitting an entry drops it from the input set.
       inputSetInputNames.default = {
