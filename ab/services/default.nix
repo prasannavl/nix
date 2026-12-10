@@ -60,6 +60,8 @@ assert core.name == "ab-core"; let
         // {
           helper = import ./nginx/helper.nix {inherit pkgs;};
           module = ./nginx/module.nix;
+          logsModule = import ./nginx/logs.nix;
+          websitesModule = import ./nginx/websites.nix;
         };
       observability = import ./observability {inherit lib support;};
       ollama = import ./ollama {

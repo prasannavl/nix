@@ -323,17 +323,20 @@ in
     lib-nix-builder-gc-coordination = import ../../ab/system/nix/tests/module.nix {inherit pkgs;};
     lib-nginx-phase-projection-routes = import ./repository/nginx-phase-projection-routes.nix {inherit pkgs;};
     lib-nginx-runtime-candidate-validator = import ../../ab/services/nginx/tests/runtime-candidate-validator.nix {inherit pkgs;};
-    lib-protected-ingress = import ./repository/protected-ingress.nix {inherit pkgs;};
-    lib-uauth-service = sharedServices.uauth.check;
     lib-website-request-storage = import ../../ab/services/observability/tests/request-storage.nix {inherit pkgs;};
+    lib-nginx-static-sites = import ../../ab/services/nginx/tests/static-sites.nix {inherit pkgs;};
+    lib-nginx-websites-module = import ../../ab/services/nginx/tests/websites-module.nix {inherit pkgs;};
+    lib-uauth-service = sharedServices.uauth.check;
+    lib-website-page-logs = sharedServices.analytics.checks.pageLogs;
+    lib-umami-website-events = sharedServices.analytics.checks.events;
+    lib-protected-ingress = import ./repository/protected-ingress.nix {inherit pkgs;};
+    lib-website-adapters = import ./repository/website-adapters.nix {inherit pkgs;};
     lib-postgres-policy = assert builtins.deepSeq (import ../../ab/services/postgres/tests/fixture.nix {
       inherit (pkgs) lib;
       credential = "/run/test/postgres-password";
     })
     true;
       pkgs.runCommand "postgres-policy-test" {} ''touch "$out"'';
-    lib-website-page-logs = sharedServices.analytics.checks.pageLogs;
-    lib-umami-website-events = sharedServices.analytics.checks.events;
     lib-abird-host-agent-transfer = import ../../ab/services/abird-host-agent/tests/abird-host-agent-transfer.nix {inherit pkgs;};
     lib-podman-compose-quadlet-conversion = podmanComposeTests.quadlet-conversion;
     lib-profiles-incus-lxc = import ../profiles/tests/incus-lxc.nix {inherit pkgs;};

@@ -3,6 +3,10 @@
 Shared ingress model for static content, reverse proxies, subpath mounts, rate
 limits, forwarded-client headers, and Cloudflare Tunnel host routing.
 
+Packages can declare their origins, access policies and published API paths
+through [the shared website module](../ab/services/websites/README.md). Its
+`projection.staticSites` and `projection.nginxRoutes` feed the nginx renderer.
+
 ## Source Of Truth
 
 - Shared ingress model and renderer: `ab/services/nginx/default.nix`
@@ -56,6 +60,53 @@ as a local compose service.
 
 Manual redirect vhosts are valid when a hostname should return a redirect
 without proxying to a backend.
+
+## Serve packaged websites on a Podman origin
+
+On a host with a configured `docs` Podman stack and runtime account, import
+`ab.services.nginx.websitesModule` to own that stack's nginx Compose files. The
+host chooses the HTTP port and which sites to serve. With all managed sites off
+and `additionalSites` empty, the module leaves the nginx instance to the host.
+
+```nix
+{ab, config, pkgs, ...}: {
+  imports = [
+    (ab.services.nginx.websitesModule {
+      stackName = "docs";
+      runtime = ab.runtime.podman.projection.forInstance config "docs" "nginx";
+    })
+  ];
+
+  services.podman-compose.docs.instances.nginx.exposedPorts.http.port = 8080;
+  services.docs.websites = {
+    enable = true;
+    sites.manual = {
+      origin = "https://manual.example.test";
+      root = pkgs.writeTextDir "index.html" "<h1>Manual</h1>";
+    };
+  };
+}
+```
+
+Nginx mounts the root read-only and serves it directly. Request the site with
+`curl -H 'Host: manual.example.test' http://127.0.0.1:8080/`. Analytics readers
+and request telemetry are opt-in. An
+[analytics subscription](../ab/services/analytics/README.md) can request a
+managed page log for the site. To write that log on its own, set
+`services.docs.websites.sites.manual.pageLog = true`. The default host path is
+`/var/log/docs/nginx/manual.analytics.jsonl`. Adapt an existing origin by
+passing its other static site declarations through `additionalSites` under
+distinct names. DNS, TLS and public traffic selection belong to the deployment.
+
+The website module includes `ab.services.nginx.logsModule`. An ingress with its
+own Compose files can import `logsModule` directly with `stackName`, `runtime`,
+`boundary = "ingress"` and its host-side `logDirectory`. That ingress supplies
+the nginx log mount and renderer settings. With a managed log or reader
+configured, `services.<stack>.nginxLogs` controls rotation and retention. For
+request collection, Vector defaults to the nginx runtime user and group. If the
+host selects a separate identity, its permissions must allow that reader to
+traverse the dedicated log directory and read current and rotated request logs.
+The host also supplies the [Vector hub settings](observability.md).
 
 ## Outcome: Add A Root Static Site
 
@@ -564,8 +615,12 @@ Shared attrset type in `ab/services/nginx/default.nix`:
 
 ### `authRequest`
 
-- `provider ? "oauth2-proxy"`: currently the only supported provider
-- `upstream ? "oauth2-proxy:4180"`: plain auth provider `host:port`
+Select `provider = "oauth2-proxy"` (default) or `"uauth"`. Both use a plain
+`host:port` upstream. The following settings apply to OAuth2 Proxy:
+
+- `upstream ? "oauth2-proxy:4180"`: auth provider endpoint
+- `publicOrigin ? null`: bind the sign-in flow to a public HTTPS origin
+- `allowedGroups ? []`: when nonempty, require membership in one listed group
 - `resolver ? null`: optional nginx resolver for dynamic provider lookup
 - `externalScheme ? null`: externally visible scheme for redirects and forwarded
   headers; defaults to `$scheme`
@@ -573,6 +628,12 @@ Shared attrset type in `ab/services/nginx/default.nix`:
 - `passHeaders ? true`: forward identity headers to the protected upstream
 - `clientMaxBodySize ? null`: optional body-size override for the internal auth
   request location
+
+uauth returns an authorization verdict, not identity headers. Set its upstream,
+canonical HTTPS `publicOrigin`, runtime `credentialIncludeFile` and `policy`
+(`"approved"` or `"admin"`). For a website, prefer a named identity and access
+policy; see
+[routing and access](../ab/services/websites/README.md#routing-and-access).
 
 ## Outcome: Redirect Exact Root Before Proxying
 
@@ -605,6 +666,11 @@ Result:
 - `index ? "index.html"`: index file
 - `singlePageApp ? false`: SPA fallback mode
 - `routes ? []`: static subpath mounts
+- `notFoundPage ? null`: HTML error document for a non-SPA site's page misses
+- `canonicalOrigin ? null`: HTTPS origin to which aliases redirect GET and HEAD;
+  aliases reject other methods
+- `authRequest ? null`: site-wide access policy, including assets and mounted
+  routes
 
 Rules:
 
@@ -621,6 +687,8 @@ Arguments:
 - `proxyVhosts ? {}`: root proxy vhosts keyed by vhost name
 - `redirectVhosts ? {}`: root redirect vhosts keyed by vhost name
 - `staticSites ? {}`: static-site declarations keyed by site name
+- `requestTelemetry ? false`: enable structured operational request logging
+- `telemetryExcludeHosts ? []`: configured hostnames to omit from that log
 - `includeHttpPreamble ? true`: include upstream blocks and rate-limit zones
   before server blocks
 - `listenDirectives ? [ "listen 80;" ]`: listen directives for generated server

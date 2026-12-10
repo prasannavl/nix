@@ -13,7 +13,7 @@
   };
 
   # Exercise the public constructors with caller-supplied CLI packages; never run the helpers.
-  inherit (fixture.ab.services) kanidm stalwart support;
+  inherit (fixture.ab.services) analytics kanidm observability stalwart support websites;
   kanidmProbe = kanidm.mkApplyScript {
     name = "kanidm-probe";
     kanidmPackage = fixture.pkgs.hello;
@@ -48,8 +48,15 @@ in
     required = ["core"];
     optional = [];
   };
+  assert builtins.attrNames analytics == ["adapters" "checks" "dashboardIndex" "endpoint" "instancesModule" "maintenance" "namedEndpoints" "options" "resolveEvents" "resolveImports" "resolveInstances" "resolveWebsiteAttachments"];
+  assert builtins.attrNames websites == ["aliasesFor" "backendOptions" "connectionsModule" "instances" "module" "options" "requestBindings" "resolve" "routeOptions" "siteOptions"];
+  assert builtins.attrNames websites.instances == ["mk" "module" "options" "resolve" "select" "serve"];
+  assert builtins.attrNames observability == ["dashboards" "nginxAgent" "vectorAgent" "vectorHub"];
+  assert builtins.attrNames observability.vectorHub == ["settings"];
+  assert builtins.attrNames observability.dashboards == ["websiteRequests"];
   assert builtins.attrNames fixture.ab.services.postgres == ["compile" "mkReconciler"];
   assert builtins.attrNames fixture.ab.services.uauth == ["check" "module"];
+  assert !(fixture.ab.services.nginx ? hosting);
   assert builtins.attrNames support == ["httpsOrigin" "httpsOriginHost" "isLoopbackUpstream" "isRuntimePath" "parseIpAddress" "parseUpstreamHost" "privateIPv4Type" "userService" "validUpstream"];
   assert support.parseUpstreamHost "[FD00::0001]:8080" == "fd00:0:0:0:0:0:0:1";
   assert support.parseUpstreamHost "[::1]:65536" == null;
