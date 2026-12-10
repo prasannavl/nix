@@ -15,6 +15,8 @@ export function observePopoverPosition(anchor, panel) {
   }
   const opening = event => { if (event.newState === 'open') position(); };
   const reposition = () => { if (panel.matches(':popover-open')) position(); };
+  // The native trigger may already have opened the panel before hydration.
+  reposition();
   panel.addEventListener('beforetoggle', opening);
   view.addEventListener('resize', reposition);
   view.addEventListener('scroll', reposition, true);
