@@ -88,11 +88,12 @@ identities remain compatible; telemetry is the producer contract, analytics the
 destination.
 
 Browser timestamps are validated against receipt time (24-hour history, 60
-seconds clock skew). Delayed GoatCounter views omit the receipt IP to avoid
-inventing historical location/session attribution. Umami's historical session
-API uses receipt IP/UA; these are not guaranteed to describe the original
-offline connection. Both retain only origin-level referral metadata and optional
-base language.
+seconds clock skew). Both adapters omit the receipt IP on delayed browser views;
+Umami may still group those views using the importer connection and supplied UA.
+Historical session and location attribution is not reliable. Umami's optional
+`screen` string contains only the observed CSS width; neither adapter invents a
+height. Both retain only origin-level referral metadata and optional base
+language.
 
 Page-log ownership is resolved in the nginx renderer: only static-serving
 locations select document page logs; the dedicated browser intake selects batch

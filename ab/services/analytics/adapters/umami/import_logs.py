@@ -23,9 +23,11 @@ def deliver(config, hits):
                 "timestamp": int(datetime.datetime.fromisoformat(
                     hit["time"].replace("Z", "+00:00")
                 ).timestamp()),
-                "ip": hit["ip"],
                 "userAgent": hit["user_agent"],
-            } | ({"language": hit["language"]} if hit.get("language") else {}),
+            }
+            | ({"ip": hit["ip"]} if not hit.get("delayed") else {})
+            | ({"screen": str(hit["width"])} if "width" in hit else {})
+            | ({"language": hit["language"]} if hit.get("language") else {}),
         }
         for hit in hits
     ]

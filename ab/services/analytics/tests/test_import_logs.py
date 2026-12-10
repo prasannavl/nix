@@ -523,6 +523,21 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], "Bearer test-key")
         self.assertEqual(json.loads(body)["hits"][0]["path"], "/docs/")
 
+    def test_umami_repeat_views_keep_observed_time_and_width(self):
+        config = {"websiteId": WEBSITE_ID, "hostname": "site.test"}
+        first = reader.pageview(record("/az/"))
+        replayed = first | {"width": 390, "delayed": True, "time": "2026-11-30T08:00:00Z"}
+        ack = json.dumps({"size": 2, "processed": 2, "errors": 0, "details": []})
+        with patch.object(reader, "post_json", return_value=ack) as post:
+            umami.deliver(config, [first, replayed])
+        events = post.call_args.args[2]
+        self.assertEqual([e["payload"]["url"] for e in events], ["/az/", "/az/"])
+        self.assertNotIn("screen", events[0]["payload"])
+        self.assertEqual(events[0]["payload"]["ip"], first["ip"])
+        self.assertEqual(events[1]["payload"]["screen"], "390")
+        self.assertEqual(events[1]["payload"]["timestamp"], 1796025600)
+        self.assertNotIn("ip", events[1]["payload"])
+
     def test_umami_rejects_inconsistent_or_malformed_acks(self):
         config = {"websiteId": WEBSITE_ID, "hostname": "site.test"}
         hit = reader.pageview(record())
