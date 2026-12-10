@@ -1,0 +1,18 @@
+services:
+  goatcounter:
+    image: docker.io/arp242/goatcounter:2.7.0
+    command:
+      - serve
+      - -automigrate
+      - -db=sqlite+goatcounter-data/goatcounter.sqlite3?mode=rw
+      - -public-port=${GOATCOUNTER_PUBLIC_PORT}
+      # The upstream SMTP default prints password-reset mail to stdout.
+      - -smtp=smtp://127.0.0.1:0
+    restart: on-failure
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "${GOATCOUNTER_BIND_ADDRESS}:${GOATCOUNTER_PORT}:8080"
+    volumes:
+      - "${GOATCOUNTER_STATE_DIR}:/home/goatcounter/goatcounter-data"

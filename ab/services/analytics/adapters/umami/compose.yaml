@@ -1,0 +1,18 @@
+services:
+  umami:
+    image: ghcr.io/umami-software/umami:3.5.0
+    user: "${UMAMI_USER}:${UMAMI_GROUP}"
+    command: ["sh", "/app/with-credentials.sh", "scripts/start-docker.sh"]
+    restart: on-failure
+    ports:
+      - "${UMAMI_BIND_ADDRESS}:${UMAMI_PORT}:3000"
+    environment:
+      HOSTNAME: "0.0.0.0"
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+    volumes:
+      - "${UMAMI_CREDENTIAL_LAUNCHER}:/app/with-credentials.sh:ro"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      core: 0

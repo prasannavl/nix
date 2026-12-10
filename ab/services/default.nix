@@ -29,6 +29,7 @@ assert core.name == "ab-core"; let
       abirdHostManager.module = modules.abirdHostManager;
       activesync = import ./activesync;
       inherit ai support websites;
+      analytics = import ./analytics {inherit lib pkgs support websites;};
       fail2banHelper = {
         module = ./fail2ban-helper/default.nix;
       };

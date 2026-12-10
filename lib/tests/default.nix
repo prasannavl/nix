@@ -332,6 +332,8 @@ in
     })
     true;
       pkgs.runCommand "postgres-policy-test" {} ''touch "$out"'';
+    lib-website-page-logs = sharedServices.analytics.checks.pageLogs;
+    lib-umami-website-events = sharedServices.analytics.checks.events;
     lib-abird-host-agent-transfer = import ../../ab/services/abird-host-agent/tests/abird-host-agent-transfer.nix {inherit pkgs;};
     lib-podman-compose-quadlet-conversion = podmanComposeTests.quadlet-conversion;
     lib-profiles-incus-lxc = import ../profiles/tests/incus-lxc.nix {inherit pkgs;};
