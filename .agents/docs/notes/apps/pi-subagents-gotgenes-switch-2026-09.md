@@ -49,7 +49,8 @@ and the unpacked tarball `srcHash`; `rev` and `npmDepsHash` are gone.
 branch instead of the GitHub-archive branch and no longer recomputes an
 `npmDepsHash` for it.
 
-This makes `.agents/docs/notes/apps/pi-subagents-npm-fetcher-v2-2026-09.md`
+This makes
+`.agents/archive/2026-q3/notes/apps/pi-subagents-npm-fetcher-v2-2026-09.md`
 historical: the npm dependency fetch it fixed no longer exists for this package.
 
 ## Removed packaged resources

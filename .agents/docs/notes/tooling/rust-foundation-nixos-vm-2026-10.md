@@ -39,11 +39,11 @@ switched. Releases continue to use fresh Nix builds.
 - abird: committed source `544e18818a3456a8858a04db5ff54bd57183e3c2`, runtime
   `/nix/store/cjqj6ckhwla54xccz8v74az73ykj25j8-vm-test-run-rust-foundation-abird-main-integration-16cpu`.
 
-The canonical plan is closed at
-`.agents/plans/archive/2026/2026-w40-rust-fabric-implementation.md`. The done
-capsule is `.agents/plans/done/2026/w42/2026-w40-rust-fabric-implementation`.
-Pvl's done capsule retains the public historical event stream; Abird retains its
-local coordination record and current integration events. Raw private execution
+The October 13 integration checkpoint is recorded at
+`.agents/plans/2026-w40-rust-fabric-implementation/2026-w40-rust-fabric-implementation.md`.
+The done capsule is `.agents/plans/2026-w40-rust-fabric-implementation`. Pvl's
+done capsule retains the public historical event stream; Abird retains its local
+coordination record and current integration events. Raw private execution
 artifacts and unmerged historical staging remain in the original R/A custody
 worktrees; no historical worker/read/archive unit was reopened. Those trees are
 retained to avoid deleting unmerged local state. Active implementation and all

@@ -1,4 +1,11 @@
-# Rust foundation: completed integration
+---
+id: 2026-w40-rust-fabric-implementation
+state: complete
+created: 2026-10-02
+completed: 2026-10-13
+---
+
+# Rust foundation integration
 
 Rust foundation is integrated into the local master branches of Pvl and Abird.
 Current-input qualification passed all six manager cases in both repositories:
@@ -32,26 +39,32 @@ independent byte determinism remain optional qualification routes. No production
 defaults, compiler flags, source fingerprints or outputs were normalized or
 switched. Releases continue to use fresh Nix builds.
 
-The canonical plan is closed at
-`.agents/plans/archive/2026/2026-w40-rust-fabric-implementation.md`. The done
-capsule is `.agents/plans/done/2026/w42/2026-w40-rust-fabric-implementation`.
-Pvl's done capsule retains the public historical event stream; Abird retains its
-local coordination record and current integration events. On 2026-10-14,
-`prasannavl` explicitly authorized discarding the remaining historical
-qualification state and removing both Rust side worktrees. Their directories and
-Git registrations are gone; branch refs and the retained public main results
-remain. Active implementation and new work belong in the two main worktrees.
+## Results
+
+- pvl: committed source `d82fa09bed7678484638a3de2cb3f84b5aed2c04`, runtime
+  `/nix/store/ffia0nfcdpzigd3h2srpsrb2wf4rgxh3-vm-test-run-rust-foundation-pvl-main-integration-16cpu`.
+- abird: committed source `544e18818a3456a8858a04db5ff54bd57183e3c2`, runtime
+  `/nix/store/cjqj6ckhwla54xccz8v74az73ykj25j8-vm-test-run-rust-foundation-abird-main-integration-16cpu`.
+
+## Decisions and boundaries
+
+The October 13 integration checkpoint is recorded at
+`.agents/plans/2026-w40-rust-fabric-implementation/2026-w40-rust-fabric-implementation.md`.
+The done capsule is `.agents/plans/2026-w40-rust-fabric-implementation`. Pvl's
+done capsule retains the public historical event stream; Abird retains its local
+coordination record and current integration events. Raw private execution
+artifacts and unmerged historical staging remain in the original R/A custody
+worktrees; no historical worker/read/archive unit was reopened. Those trees are
+retained to avoid deleting unmerged local state. Active implementation and all
+new work now belong in the two main worktrees.
 
 Publication/push and broad adoption remain separate. No additional qualification
 build or compiler metadata investigation is selected for this integrated scope.
 
-Current result event:
-events/20261013T152913Z-main-integration-current-runtime-pass.md.
-
 ## Retained evidence and repository boundary
 
 Public joint evidence root:
-`.agents/plans/done/2026/w42/2026-w40-rust-fabric-implementation/20261013T152913Z-integration-evidence`
+`.agents/plans/2026-w40-rust-fabric-implementation/20261013T152913Z-integration-evidence`
 (`/nix/store/m61fkqdik5b3j6dcncc4g6szzgv47rin-rust-foundation-main-integration-public-evidence`).
 Its `integration/` contains current source provenance, immutable mirrors,
 runtime logs and independent reviews; `REGENERATION.md` is the replay
@@ -94,5 +107,11 @@ manager event's original bytes are retained in its `.md.raw` counterpart (SHA256
 other historical event bytes remain unchanged. Normal pre-push hooks are
 required for publication; no validation bypass or insecure-package waiver.
 
-Cleanup decision:
-events/20261014T154639Z-prasannavl-decision-discard-historical-side-worktrees.md.
+## Historical worktree cleanup — 2026-10-14
+
+The human explicitly authorized discarding the remaining historical local
+qualification state. Both Rust side worktrees and their Git registrations are
+removed; earlier custody-retention statements are historical. Main code, branch
+refs, unrelated worktrees and retained public final results remain. See the done
+capsule decision
+`events/20261014T154639Z-prasannavl-decision-discard-historical-side-worktrees.md`.

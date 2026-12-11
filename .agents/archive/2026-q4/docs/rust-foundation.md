@@ -32,15 +32,15 @@ independent byte determinism remain optional qualification routes. No production
 defaults, compiler flags, source fingerprints or outputs were normalized or
 switched. Releases continue to use fresh Nix builds.
 
-The canonical plan is closed at
-`.agents/plans/archive/2026/2026-w40-rust-fabric-implementation.md`. The done
-capsule is `.agents/plans/done/2026/w42/2026-w40-rust-fabric-implementation`.
-Pvl's done capsule retains the public historical event stream; Abird retains its
-local coordination record and current integration events. On 2026-10-14,
-`prasannavl` explicitly authorized discarding the remaining historical
-qualification state and removing both Rust side worktrees. Their directories and
-Git registrations are gone; branch refs and the retained public main results
-remain. Active implementation and new work belong in the two main worktrees.
+The October 13 integration checkpoint is recorded at
+`.agents/plans/2026-w40-rust-fabric-implementation/2026-w40-rust-fabric-implementation.md`.
+The done capsule is `.agents/plans/2026-w40-rust-fabric-implementation`. Pvl's
+done capsule retains the public historical event stream; Abird retains its local
+coordination record and current integration events. On 2026-10-14, `prasannavl`
+explicitly authorized discarding the remaining historical qualification state
+and removing both Rust side worktrees. Their directories and Git registrations
+are gone; branch refs and the retained public main results remain. Active
+implementation and new work belong in the two main worktrees.
 
 Publication/push and broad adoption remain separate. No additional qualification
 build or compiler metadata investigation is selected for this integrated scope.

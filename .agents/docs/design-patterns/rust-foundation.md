@@ -8,10 +8,11 @@ supporting revision-owned standalone packages without changing their semantics.
 This is the project formerly described by the historical G4/M design labels.
 Those labels are not separate current projects.
 
-The completed plan is
-`.agents/plans/archive/2026/2026-w40-rust-fabric-implementation.md`. Its stable
-coordination ID is retained; its readable name is **Rust foundation**.
-Implementation and current integration results are in
+The [live plan](../../plans/2026-w40-rust-fabric-implementation/TODO.md) retains
+the remaining qualification. The integration record is
+`.agents/plans/2026-w40-rust-fabric-implementation/2026-w40-rust-fabric-implementation.md`.
+Its stable coordination ID is retained; its readable name is **Rust
+foundation**. Implementation and current integration results are in
 `.agents/docs/notes/tooling/rust-foundation-main-handoff-2026-10-12.md`.
 
 ## Architecture
