@@ -166,6 +166,7 @@
     ++ selectedRepoModules
     ++ [
       ab.services.modules.abirdHostAgentNixosAdapter
+      ab.services.modules.rolloutHealth
       {imports = builtins.attrValues (builtins.removeAttrs rootLib.nixosModules ["default"]);}
     ];
 

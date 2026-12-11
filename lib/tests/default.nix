@@ -246,6 +246,7 @@
   serviceModuleTest = assert validTimeoutReadyServiceAttrs.environment.NIXBOT_TIMEOUT_READY_SECONDS == "900";
   assert validTimeoutReadyServiceAttrs.serviceConfig.TimeoutStartSec == 900;
   assert !invalidTimeoutReadyServiceAttrs.success;
+  assert import ../../ab/services/support/tests/rollout-health.nix {inherit pkgs;};
     pkgs.runCommand "service-module-test" {} ''
       touch "$out"
     '';

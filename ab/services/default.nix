@@ -9,6 +9,7 @@ assert core.name == "ab-core"; let
     abirdHostAgentPodmanAdapter = ./abird-host-agent/podman.nix;
     abirdHostManager = ./abird-host-manager;
     ai = ./ai/module.nix;
+    rolloutHealth = ./support/rollout-health.nix;
   };
 
   mk = {pkgs}:
