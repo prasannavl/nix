@@ -22,6 +22,10 @@ class NixbotScriptMixin:
         self.work_dir = Path(tempfile.mkdtemp(prefix="nixbot-test.", dir=self.tmp_root))
         self.test_script = self.work_dir / "nixbot-test-source.sh"
         source = self.script.read_text(encoding="utf-8")
+        # Relocate the target's generation-owned marker tree in the test copy only.
+        self.policy_root = self.work_dir / "rollout-health"
+        self.advisory_units = self.policy_root / "advisory/user"
+        source = source.replace("/etc/abird/fleet/rollout-health", str(self.policy_root))
         self.test_script.write_text(
             source.replace('\nmain "$@"\n', "\n"),
             encoding="utf-8",
@@ -7120,7 +7124,7 @@ EOF_SCRIPT
     def test_remote_health_check_reports_transitional_compose_services(self):
         result = self.run_script(
             """
-            cat <<'EOF_UNITS' | _remote_health_check_filter_transitional_units
+            cat <<'EOF_UNITS' | _remote_health_check_unit_rows settling system
             abird-nginx.service loaded activating start start podman: abird: nginx
             EOF_UNITS
             """,
@@ -7133,25 +7137,280 @@ EOF_SCRIPT
             result.stdout.splitlines(),
         )
 
-    def test_remote_health_check_ignores_only_baseline_timer_units(self):
-        result = self.run_script(
-            """
-            cat <<'EOF_UNITS' | _remote_health_check_filter_transitional_units fstrim.service
-            fstrim.service loaded activating start start Discard unused blocks
-            nix-gc.service loaded activating start start Delete old store paths
-            EOF_UNITS
+    def probe_advisory_units(
+        self, *, user="reader", failed="", settling="", system_failed="", system_settling="",
+        expected="", held="", inventory="", reload="no",
+    ):
+        return self.run_script(
+            r"""
+            id() { echo 1000; }
+            getent() { echo 'reader:x:1000:1000::/home/reader:/bin/sh'; }
+            _remote_managed_user_names() { echo "$TEST_USER"; }
+            _remote_health_check_expected_user_units() { echo "$EXPECTED"; }
+            _remote_health_check_held_user_units() {
+              if [[ -n "$HELD" ]]; then printf '%s\t%s\n' "$TEST_USER" "$HELD"; fi
+            }
+            _remote_health_check_user_unit_state() {
+              if [[ $4 != "$EXPECTED" && $4 != "$HELD" ]]; then echo "unexpected show: $4" >> "$UNEXPECTED"; fi
+              printf '%s\n' LoadState=loaded "NeedDaemonReload=$RELOAD"
+              if [[ -n "$SETTLING" ]]; then
+                printf '%s\n' ActiveState=deactivating SubState=stop
+              else
+                printf '%s\n' ActiveState=failed SubState=failed
+              fi
+            }
+            _remote_health_check_expected_runtime() { :; }
+            _remote_health_check_podman_unhealthy_containers() { :; }
+            _remote_health_check_podman_starting_containers() { :; }
+            _remote_health_check_rootless_mutations() { :; }
+            systemctl() {
+              case "$*" in
+                'list-units --failed '*) sample SYSTEM_FAILED ;;
+                'list-units --state='*) sample SYSTEM_SETTLING ;;
+                'is-active --quiet '*) : ;;
+                *) echo "unexpected systemctl: $*" >> "$UNEXPECTED" ;;
+              esac
+            }
+            setpriv() {
+              case "$*" in
+                *'systemctl --user list-units --failed '*) sample FAILED ;;
+                *'systemctl --user list-units --state='*) sample SETTLING ;;
+                *'systemctl --user show --property=Environment --value index.service')
+                  echo NIXBOT_TIMEOUT_READY_SECONDS=7200 ;;
+                *'systemctl --user show --property=Environment --value '*)
+                  echo NIXBOT_TIMEOUT_READY_SECONDS=60 ;;
+                *'systemctl --user list-jobs '*|*'podman ps --filter health='*) : ;;
+                *) echo "unexpected setpriv: $*" >> "$UNEXPECTED" ;;
+              esac
+            }
+            sample() { echo "$1" >> "$UNEXPECTED.polls"; printf '%s\n' "${!1}"; }
+            : > "$UNEXPECTED.polls"
+            rc=0
+            _remote_post_switch_user_health_check_once "$INVENTORY" test-host || rc=$?
+            [[ $(sort "$UNEXPECTED.polls") == $'FAILED\nSETTLING\nSYSTEM_FAILED\nSYSTEM_SETTLING' ]]
+            if [[ -e "$UNEXPECTED" ]]; then cat "$UNEXPECTED" >&2; exit 1; fi
+            printf 'rc:%s max:%s count:%s\n' "$rc" "$NIXBOT_HEALTH_SETTLING_TIMEOUT_SECONDS" \
+              "$NIXBOT_HEALTH_SETTLING_TIMEOUT_UNIT_COUNT"
             """,
+            env={
+                "TEST_USER": user, "FAILED": failed, "SETTLING": settling,
+                "SYSTEM_FAILED": system_failed, "SYSTEM_SETTLING": system_settling,
+                "EXPECTED": expected, "HELD": held, "INVENTORY": inventory, "RELOAD": reload,
+                "UNEXPECTED": str(self.work_dir / "unexpected-commands"),
+            },
         )
 
-        self.assertEqual(
-            ["nix-gc.service loaded activating start start Delete old store paths"],
-            result.stdout.splitlines(),
-        )
+    def test_advisory_rollout_health_warns_only_for_observed_states(self):
+        markers = self.advisory_units / "reader"
+        markers.mkdir(parents=True)
+        for unit in ("refresh.service", "index.service"):
+            (markers / unit).touch()
+        failed = "refresh.service loaded failed failed Private description"
+        for state in ("activating", "deactivating", "reloading"):
+            settling = f"index.service loaded {state} start Private description"
+            result = self.probe_advisory_units(failed=failed, settling=settling)
+            self.assertEqual("rc:0 max:0 count:0\n", result.stdout, result.stderr)
+            for unit, observed in [("refresh", "failed"), ("index", state)]:
+                self.assertIn(f"warning: advisory user=reader unit={unit}.service state={observed}", result.stderr)
+            self.assertNotIn("Private description", result.stderr)
+            self.assertIn("[health-check] ok", result.stderr)
+
+        for ordinary_state in ("", "active", "inactive"):
+            row = f"index.service loaded {ordinary_state} idle" if ordinary_state else ""
+            result = self.probe_advisory_units(settling=row)
+            self.assertEqual("rc:0 max:0 count:0\n", result.stdout, result.stderr)
+            self.assertNotIn("warning:", result.stderr)
+
+        ordinary = "index-next.service loaded activating start Gating work"
+        mixed = self.probe_advisory_units(failed=failed, settling=f"{settling}\n{ordinary}\n{ordinary}")
+        self.assertEqual("rc:2 max:60 count:1\n", mixed.stdout, mixed.stderr)
+        self.assertIn(f"[user reader units still settling]\n{ordinary}", mixed.stderr)
+
+    def test_advisory_rollout_health_preserves_expected_and_held_precedence(self):
+        unit = "refresh.service"
+        for mode in ("advisory", "ignore"):
+            marker = self.policy_root / mode / "user/reader" / unit
+            marker.parent.mkdir(parents=True)
+            marker.touch()
+            for declaration, failure in [("expected", "declared managed"), ("held", "durable held")]:
+                with self.subTest(mode=mode, declaration=declaration):
+                    for reload, rc in (("no", 1), ("yes", 3)):
+                        result = self.probe_advisory_units(
+                            failed=f"{unit} loaded failed failed", reload=reload, **{declaration: unit}
+                        )
+                        self.assertEqual(f"rc:{rc} max:0 count:0\n", result.stdout, result.stderr)
+                        self.assertIn(f"FAILED {failure} user units", result.stderr)
+                        self.assertIn(f"FAILED units for user reader:\n{unit}", result.stderr)
+                        self.assertNotIn("warning: advisory", result.stderr)
+                        self.assertNotIn("ignored by", result.stderr)
+
+                    result = self.probe_advisory_units(
+                        settling=f"{unit} loaded deactivating stop", **{declaration: unit}
+                    )
+                    self.assertEqual("rc:2 max:60 count:1\n", result.stdout, result.stderr)
+                    self.assertNotIn("warning: advisory", result.stderr)
+            marker.unlink()
+
+    def test_advisory_rollout_health_requires_exact_user_service_marker(self):
+        markers = self.advisory_units / "reader"
+        markers.mkdir(parents=True)
+        for name in ("index.service", "*.service", "index@.service", "index.timer", "index.path"):
+            (markers / name).touch()
+        (markers / "directory.service").mkdir()
+        for user, unit, scope in [
+            ("other", "index.service", "user"), ("reader", "index.service", "system"),
+            ("reader", "index-next.service", "user"), ("reader", "directory.service", "user"),
+            ("reader", "index.timer", "user"), ("reader", "index.path", "user"),
+            ("reader", "*.service", "user"), ("reader", "index@.service", "user"),
+            ("reader/../reader", "index.service", "user"),
+        ]:
+            with self.subTest(user=user, unit=unit, scope=scope):
+                row = f"{unit} loaded failed failed"
+                if scope == "system":
+                    result = self.probe_advisory_units(user=user, system_failed=row)
+                    header = "FAILED system units:"
+                else:
+                    result = self.probe_advisory_units(user=user, failed=row)
+                    header = f"FAILED units for user {user}:"
+                self.assertEqual("rc:1 max:0 count:0\n", result.stdout, result.stderr)
+                self.assertIn(f"{header}\n{row}", result.stderr)
+                self.assertNotIn("warning: advisory", result.stderr)
+
+    def test_advisory_rollout_health_final_workflow_summary(self):
+        markers = self.advisory_units / "reader"
+        markers.mkdir(parents=True)
+        index = r"index@news\x2ddaily.service"
+        for unit in ("refresh.service", index):
+            (markers / unit).touch()
+        malformed = "\n".join(f"[health-check] warning: advisory {fields}" for fields in (
+            "user=app\x1b[31mPRIVATE unit=index.service state=failed",
+            "user=reader unit=PRIVATE\x07.service state=failed",
+            r"user=reader unit=PRIVATE\q.service state=failed",
+            "user=reader unit=PRIVATE@.service state=failed",
+            "user=reader unit=PRIVATE.service state=idle",
+            "user=reader unit=index.service state=failed PRIVATE",
+            "scope=other unit=index.service state=failed",
+            "scope=system unit=PRIVATE@.service state=failed",
+        ))
+        system = self.policy_root / "advisory/system"
+        system.mkdir(parents=True)
+        (system / index).touch()
+        for scope in ("system", "user/reader"):
+            ignore = self.policy_root / "ignore" / scope
+            ignore.mkdir(parents=True)
+            (ignore / "vendor.service").touch()
+        for mode, colored in (("advisory", False), ("advisory", True), ("mixed", True),
+                              ("activation", True), ("quiet", False), ("ignored", True), ("inventory", True)):
+            with self.subTest(mode=mode, colored=colored):
+                warns = mode in ("advisory", "mixed", "activation")
+                transition = f"{index} loaded activating start PRIVATE" if warns else ""
+                ignored = "vendor.service loaded failed failed" if mode in ("ignored", "inventory") else ""
+                if mode == "inventory":
+                    (self.policy_root / "ignore/system/vendor.service").unlink()
+                probe = self.probe_advisory_units(
+                    failed="refresh.service loaded failed failed PRIVATE" if warns else ignored,
+                    settling=transition, system_settling=transition,
+                    system_failed="fatal.service loaded failed failed PRIVATE" if mode == "mixed" else ignored,
+                    inventory="vendor.service" if mode == "inventory" else index,
+                )
+                rc = int(mode == "mixed")
+                self.assertEqual(f"rc:{rc} max:0 count:0\n", probe.stdout, probe.stderr)
+                result = self.run_script(
+                    r"""
+                    init_vars
+                    ACTION=deploy HOST_ACTION=deploy BUILD_STRATEGY_REQUEST=nix BUILD_HOST=local
+                    LOG_FORMAT=plain NIXBOT_FORCE_COLOR="$COLOR" NO_COLOR=1 SKIP_HOST_LOCAL_ACTION_LOCK=1
+                    RUNTIME_WORK_DIR="$WORK/run" NIXBOT_DIAG_KEEP_ROOT="$WORK/kept"
+                    VERIFY_AFTER_DEPLOY=1 ROLLBACK_ON_FAILURE=0 NIXBOT_VERIFY_JOBS="$JOBS"
+                    prepare_run_context() { printf -v "$1" '%s' '["app","db"]'; }
+                    log_run_context() { :; }
+                    selected_host_levels_json() { echo '[["app","db"]]'; }
+                    prepare_build_plan() { :; }
+                    run_build_phase() { local -n built="$7"; built=(app db); }
+                    run_snapshot_phase() { :; }
+                    run_acquire_phase() { local -n acquired="$9"; acquired=(app db); }
+                    validate_acquired_candidate_records() { :; }
+                    release_acquired_candidates() { :; }
+                    run_deploy_phase() {
+                      local -n deployed="${10}" failed="${12}"
+                      if [[ $MODE == activation ]]; then deployed=(app); failed=(db); return 1; fi
+                      deployed=(app db)
+                    }
+                    health_check_ignored_failed_system_units_for() { :; }
+                    run_prepared_post_switch_health_check() {
+                      printf '%s\n' "$SAMPLE" "$SAMPLE" "${SAMPLE//state=activating/state=reloading}" "$MALFORMED" >&2
+                      return "$PROBE_RC"
+                    }
+                    run_requested_action
+                    """,
+                    env={"WORK": str(self.work_dir / f"{mode}-{colored}"), "SAMPLE": probe.stderr,
+                         "PROBE_RC": str(rc), "JOBS": "2" if mode == "mixed" else "1",
+                         "COLOR": str(int(colored)), "MALFORMED": malformed, "MODE": mode},
+                    check=False,
+                )
+                self.assertEqual(int(mode in ("mixed", "activation")), result.returncode, result.stderr)
+                live, summary = result.stderr.split("Phase: Summary")
+                self.assertNotIn("PRIVATE", summary)
+                yellow, reset = ("\x1b[38;5;178m", "\x1b[0m") if colored else ("", "")
+                if not colored:
+                    self.assertNotIn("\x1b", summary)
+                if not warns:
+                    self.assertNotIn("warnings:", summary)
+                    green = "\x1b[32m" if colored else ""
+                    self.assertIn(f"Result: {green}success{reset}\n", summary)
+                    if ignored:
+                        system_diagnostic = (
+                            "ignored-failed-system" if mode == "inventory" else "ignored by rollout policy: scope=system"
+                        )
+                        for diagnostic in (system_diagnostic, "ignored by rollout policy: user=reader"):
+                            self.assertIn(f"[health-check] {diagnostic} unit=vendor.service", live)
+                        for line in live.splitlines():
+                            if "ignored-failed-" in line or "ignored by" in line:
+                                self.assertNotRegex(line, r"\x1b\[(31|38;5;178)m\[health-check\]")
+                    continue
+                self.assertEqual(1, summary.count("Advisory rollout health warnings:"), summary)
+                hosts = ("app",) if mode == "activation" else ("app", "db")
+                observations = [("user=reader", "refresh.service", "failed")]
+                observations += [(scope, index, state) for scope in ("user=reader", "scope=system")
+                                 for state in ("activating", "reloading")]
+                for scope, unit, state in observations:
+                    event = f"{scope} unit={unit} state={state}"
+                    self.assertEqual(len(hosts), live.count(f"{yellow}[health-check] warning: advisory {event}{reset}"))
+                    for host in hosts:
+                        self.assertEqual(1, summary.count(f"{yellow}  - {host}: {event}{reset}"))
+                if mode in ("mixed", "activation"):
+                    self.assertIn("FAIL (health)" if mode == "mixed" else "FAIL (deploy)", summary)
+                    self.assertIn(f"Result: \x1b[31mfailure{reset}", summary)
+                else:
+                    self.assertNotIn("FAIL", summary)
+                    self.assertIn(f"Result: {yellow}success with warnings{reset}", summary)
+
+    def test_remote_health_check_ignores_only_baseline_timer_units(self):
+        # Ignore and conflicting markers both use normal timer baseline semantics.
+        for mode in (None, "ignore", "advisory"):
+            if mode:
+                marker = self.policy_root / mode / "system/fstrim.service"
+                marker.parent.mkdir(parents=True)
+                marker.touch()
+            result = self.run_script(
+                """
+                NIXBOT_HEALTH_BASELINE_TIMER_UNITS=fstrim.service
+                cat <<'EOF_UNITS' | _remote_health_check_unit_rows settling system
+                fstrim.service loaded activating start start Discard unused blocks
+                nix-gc.service loaded activating start start Delete old store paths
+                EOF_UNITS
+                """,
+            )
+            self.assertEqual(
+                ["nix-gc.service loaded activating start start Delete old store paths"],
+                result.stdout.splitlines(),
+            )
+            self.assertNotIn("warning: advisory", result.stderr)
 
     def test_remote_health_check_reports_failed_compose_services(self):
         result = self.run_script(
             """
-            cat <<'EOF_UNITS' | _remote_health_check_filter_failed_units
+            cat <<'EOF_UNITS' | _remote_health_check_unit_rows failed system
             abird-nginx.service loaded failed failed podman: abird: nginx
             EOF_UNITS
             """,
@@ -7159,27 +7418,81 @@ EOF_SCRIPT
 
         self.assertIn("abird-nginx.service loaded failed failed", result.stdout)
 
-    def test_remote_health_check_system_unit_policy_matches_exact_names(self):
-        ignored_unit = "systemd-backlight@backlight:nvidia_wmi_ec_backlight.service"
-        result = self.run_script(
-            f"""
-            units="$(printf '%s\n' \\
-              '{ignored_unit} loaded failed failed NVIDIA WMI backlight' \\
-              '{ignored_unit}-similar.service loaded failed failed Similar unit')"
-            printf '%s\n' "$units" |
-              _remote_health_check_failed_system_unit_policy_rows checked '{ignored_unit}'
-            printf '%s\n' "$units" |
-              _remote_health_check_failed_system_unit_policy_rows ignored '{ignored_unit}'
-            """
-        )
+        # A transient Podman execution is reconciled against container health, not its marker.
+        for mode in ("advisory", "ignore"):
+            for scope in ("system", "user/reader"):
+                marker = self.policy_root / mode / scope / "probe.service"
+                marker.parent.mkdir(parents=True)
+                marker.touch()
+            failed = "probe.service loaded failed failed [systemd-run] podman healthcheck run example"
+            settling = failed.replace("failed failed", "activating start")
+            sample = self.probe_advisory_units(
+                failed=failed, settling=settling, system_failed=failed, system_settling=settling
+            )
+            self.assertEqual("rc:0 max:0 count:0\n", sample.stdout, sample.stderr)
+            self.assertEqual(2, sample.stderr.count("checking current container health:"))
+            self.assertNotIn("warning: advisory", sample.stderr)
+            self.assertNotIn("ignored by", sample.stderr)
+            for scope in ("system", "user/reader"):
+                (self.policy_root / mode / scope / "probe.service").unlink()
 
-        self.assertEqual(
-            [
-                f"{ignored_unit}-similar.service loaded failed failed Similar unit",
-                f"{ignored_unit} loaded failed failed NVIDIA WMI backlight",
-            ],
-            result.stdout.splitlines(),
+    def test_remote_health_check_system_unit_policy_matches_exact_names(self):
+        unit = r"vendor@a\x2db.service"
+        failure = f"{unit} loaded failed failed"
+        similar = "vendor@a-b.service loaded failed failed"
+        transition = f"{unit} loaded activating start"
+        marker = self.policy_root / "ignore/system" / unit
+        marker.parent.mkdir(parents=True)
+        # Host policy and the equivalent generation marker have identical outcomes.
+        for sample, rc in ((dict(system_failed=failure), 0),
+                           (dict(system_failed=f"{failure}\n{similar}"), 1),
+                           (dict(failed=failure), 1), (dict(system_settling=transition), 2)):
+            with self.subTest(sample=sample):
+                legacy = self.probe_advisory_units(inventory=unit, **sample)
+                self.assertEqual(f"rc:{rc} max:0 count:0\n", legacy.stdout, legacy.stderr)
+                marker.touch()
+                explicit = self.probe_advisory_units(**sample)
+                self.assertEqual(legacy.stdout, explicit.stdout)
+                host_log = f"[health-check] failed system units ignored by host policy:\n{failure}"
+                marker_log = f"[health-check] ignored by rollout policy: scope=system unit={unit} state=failed"
+                self.assertEqual(legacy.stderr.replace(host_log, marker_log), explicit.stderr)
+                self.assertNotIn("host policy", explicit.stderr)
+                marker.unlink()
+        advisory = self.policy_root / "advisory/system" / unit
+        advisory.parent.mkdir(parents=True)
+        advisory.touch()
+        result = self.probe_advisory_units(inventory=unit, system_failed=failure)
+        self.assertEqual("rc:0 max:0 count:0\n", result.stdout, result.stderr)
+        self.assertIn(f"warning: advisory scope=system unit={unit} state=failed", result.stderr)
+        self.assertNotIn("ignored by", result.stderr)
+        marker.touch()
+        conflict = self.probe_advisory_units(
+            inventory=f"{unit}\nvendor@a-b.service", system_failed=f"{failure}\n{similar}"
         )
+        self.assertEqual("rc:1 max:0 count:0\n", conflict.stdout, conflict.stderr)
+        self.assertIn(f"FAILED system units:\n{failure}\n[health-check]", conflict.stderr)
+        self.assertIn(f"ignored by host policy:\n{similar}\n", conflict.stderr)
+        self.assertNotIn("ignored by rollout policy", conflict.stderr)
+        self.assertNotIn("warning: advisory", conflict.stderr)
+        # An idle conflict is not a host error; the same name in another scope is independent.
+        user_ignore = self.policy_root / "ignore/user/reader" / unit
+        user_ignore.parent.mkdir(parents=True)
+        user_ignore.touch()
+        scoped = self.probe_advisory_units(inventory=unit, failed=failure, settling=transition)
+        self.assertEqual("rc:2 max:60 count:1\n", scoped.stdout, scoped.stderr)
+        self.assertIn(f"ignored by rollout policy: user=reader unit={unit} state=failed", scoped.stderr)
+        self.assertNotIn("conflicting rollout markers", scoped.stderr)
+        self.assertNotIn("warning: advisory", scoped.stderr)
+        user_advisory = self.advisory_units / "reader" / unit
+        user_advisory.parent.mkdir(parents=True)
+        user_advisory.touch()
+        for settled in ("", f"{unit} loaded active running", f"{unit} loaded inactive dead"):
+            idle = self.probe_advisory_units(inventory=unit, settling=settled, system_settling=settled)
+            self.assertEqual("rc:0 max:0 count:0\n", idle.stdout, idle.stderr)
+            self.assertEqual("[health-check] ok\n", idle.stderr)
+        scoped = self.probe_advisory_units(failed=failure)
+        self.assertEqual("rc:1 max:0 count:0\n", scoped.stdout, scoped.stderr)
+        self.assertIn(f"FAILED units for user reader:\n{failure}", scoped.stderr)
 
     def test_remote_health_check_reports_but_accepts_policy_ignored_system_unit(self):
         ignored_unit = "systemd-backlight@backlight:nvidia_wmi_ec_backlight.service"
@@ -8861,6 +9174,7 @@ EOF_SCRIPT
               0 1 successful
             health_check_cmd="$(build_post_switch_health_check_cmd '' app)"
             grep -F '[health-check] ok' <<<"$health_check_cmd"
+            grep -F '_remote_health_check_unit_rows ()' <<<"$health_check_cmd"
             grep -F '_remote_health_check_expected_runtime ()' <<<"$health_check_cmd"
             grep -F '_remote_health_check_pending_start_job_for_unit ()' <<<"$health_check_cmd"
             """

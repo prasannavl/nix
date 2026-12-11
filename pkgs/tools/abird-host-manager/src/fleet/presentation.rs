@@ -78,6 +78,7 @@ pub enum HostStatus {
     DeploySkip,
     DeployBlocked,
     HealthDone,
+    HealthWarnings,
     HealthSkip,
     HealthBlocked,
 }
@@ -85,6 +86,7 @@ pub enum HostStatus {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum HostStatusKind {
     Done,
+    DoneWithWarnings,
     Skip,
     Warning,
 }
@@ -106,6 +108,7 @@ impl HostStatus {
             Self::DeploySkip => "deploy skip",
             Self::DeployBlocked => "deploy blocked",
             Self::HealthDone => "health done",
+            Self::HealthWarnings => "health warnings",
             Self::HealthSkip => "health skip",
             Self::HealthBlocked => "health blocked",
         }
@@ -118,6 +121,7 @@ impl HostStatus {
             | Self::AcquireDone
             | Self::DeployDone
             | Self::HealthDone => HostStatusKind::Done,
+            Self::HealthWarnings => HostStatusKind::DoneWithWarnings,
             Self::BuildSkip
             | Self::SnapshotSkip
             | Self::AcquireSkip
@@ -335,6 +339,9 @@ impl FleetProgress {
                 self.reporter
                     .host_finished(host, true, None, status.label());
             }
+            HostStatusKind::DoneWithWarnings => {
+                self.reporter.host_done_with_warning(host, status.label())
+            }
             HostStatusKind::Skip => self.reporter.host_skipped(host, status.label()),
             HostStatusKind::Warning => self.reporter.host_warning(host, status.label()),
         }
@@ -515,7 +522,7 @@ impl FleetProgress {
         &self,
         action: &Action,
         phases: impl IntoIterator<Item = (Phase, Option<PhaseResult>)>,
-        hosts: impl IntoIterator<Item = (&'a str, FinalHostState)>,
+        hosts: impl IntoIterator<Item = (&'a str, FinalHostState, &'a [&'a str])>,
         result: WorkflowResult,
         elapsed: Duration,
     ) {
@@ -572,12 +579,12 @@ impl FleetProgress {
             }
         }
         let hosts = hosts.into_iter().collect::<Vec<_>>();
-        let host_names = hosts.iter().map(|(host, _)| *host).collect::<Vec<_>>();
+        let host_names = hosts.iter().map(|(host, ..)| *host).collect::<Vec<_>>();
         let mut durations = self.reporter.host_duration_summaries(&host_names);
         if !hosts.is_empty() || !durations.is_empty() {
             self.reporter.message("Hosts:");
         }
-        for &(host, status) in &hosts {
+        for &(host, status, advisories) in &hosts {
             let display = host_summary_status(action, status);
             self.reporter.message_host_summary(
                 host,
@@ -589,6 +596,14 @@ impl FleetProgress {
                 durations.remove(host).as_deref(),
                 display.muted_row,
             );
+            for advisory in advisories {
+                self.reporter.message_primary_with_metadata(
+                    "    ◇ ",
+                    Tone::Warning,
+                    safe_host_summary(advisory),
+                    "",
+                );
+            }
         }
         // Keep observations outside the final selection without inventing a status.
         for (host, timing) in durations {
@@ -1086,6 +1101,10 @@ fn host_summary_status(action: &Action, status: FinalHostState) -> HostSummarySt
                 });
             }
         }
+        HostQualifier::HealthWarnings => rendered.push(HostSummaryPart {
+            tone: Tone::Warning,
+            text: HostStatus::HealthWarnings.label(),
+        }),
         HostQualifier::Skipped(stage) => rendered.push(HostSummaryPart {
             tone: Tone::Muted,
             text: stage.map_or("skip", skip_stage_text),
@@ -2679,6 +2698,13 @@ mod tests {
         assert_eq!(HostStatus::DeployBlocked.kind(), HostStatusKind::Warning);
         assert_eq!(HostStatus::AcquireDeferred.kind(), HostStatusKind::Warning);
         assert_eq!(HostStatus::HealthDone.kind(), HostStatusKind::Done);
+        assert_eq!(
+            parts(
+                &Action::Deploy,
+                FinalHostState::new(HostMilestone::Deployed, HostQualifier::HealthWarnings)
+            ),
+            vec![(Tone::Warning, "health warnings")]
+        );
     }
 
     #[test]

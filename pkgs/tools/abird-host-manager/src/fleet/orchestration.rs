@@ -650,6 +650,7 @@ pub struct HostSummaryFacts {
     pub deploy_rollback_succeeded: bool,
     pub deploy_rollback_failed: bool,
     pub health_failed: bool,
+    pub health_advisories: bool,
     pub health_rollback_succeeded: bool,
     pub health_rollback_failed: bool,
 }
@@ -772,6 +773,8 @@ impl HostSummaryFacts {
             )
         } else if self.deploy_skipped {
             FinalHostState::skipped(HostMilestone::Built, Some(HostStage::Deploy))
+        } else if self.deploy_succeeded && self.health_advisories {
+            FinalHostState::new(HostMilestone::Deployed, HostQualifier::HealthWarnings)
         } else if self.deploy_succeeded {
             FinalHostState::ok(HostMilestone::Deployed)
         } else if self.interrupted {
@@ -811,6 +814,7 @@ pub enum HostStage {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HostQualifier {
     Ok,
+    HealthWarnings,
     Skipped(Option<HostStage>),
     Deferred(HostStage),
     OptionalFailed(HostStage),

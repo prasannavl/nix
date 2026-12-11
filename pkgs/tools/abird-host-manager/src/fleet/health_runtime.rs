@@ -31,8 +31,17 @@ pub struct ManagedHealthReport {
     pub details: Vec<String>,
     pub failure_excerpts: Vec<String>,
     pub ignored_system_failures: Vec<String>,
+    pub advisories: BTreeSet<String>,
+    pub rollout_diagnostics: BTreeSet<String>,
     pub attempts: usize,
     pub readiness_budget: Option<ReadinessBudget>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RolloutMode {
+    Advisory,
+    Ignore,
+    Conflicting,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -42,6 +51,7 @@ struct UserObservation {
     expected_query_ok: bool,
     runtime_query_ok: bool,
     expected_units: Vec<String>,
+    rollout_units: BTreeMap<String, RolloutMode>,
     runtime_lines: Vec<String>,
     jobs: Vec<SystemdJob>,
     expected: BTreeMap<String, (UnitSnapshot, Option<u64>)>,
@@ -60,6 +70,7 @@ struct Observation {
     status_absent: bool,
     status_error: bool,
     status_response: Option<AgentStatusResponse>,
+    system_rollout_units: BTreeMap<String, RolloutMode>,
     system_failed: Vec<String>,
     system_transitional: Vec<(UnitSnapshot, bool)>,
     system_containers: Vec<PodmanContainer>,
@@ -182,7 +193,7 @@ where
     let mut attempts = 0usize;
     let mut baseline = BaselineTimerUnits::default();
     let mut budget = None;
-    let mut ignored_system_failures = BTreeSet::new();
+    let mut events = RolloutEvents::default();
     let mut healthy_confirmation_pending = false;
     loop {
         attempts += 1;
@@ -202,7 +213,8 @@ where
             );
         }
         let probe = parse_hold_probe(&hold_output.stdout)?;
-        let command = managed_health_command(&held_pairs(probe.response.as_ref()));
+        let holds = validate_durable_holds(probe.response.as_ref()).unwrap_or_default();
+        let command = managed_health_command(&held_pairs(&holds));
         let output = runtime.execute_remote_root_command_bounded(
             target,
             &command,
@@ -222,10 +234,7 @@ where
         observation.hold_absent = probe.absent;
         observation.hold_error = probe.error;
         observation.hold_response = probe.response;
-        ignored_system_failures.extend(take_ignored_system_failures(
-            &mut observation,
-            ignored_system_units,
-        ));
+        events.apply(&mut observation, &holds, ignored_system_units);
         if attempts == 1 {
             baseline = BaselineTimerUnits::from_names(
                 observation
@@ -236,126 +245,156 @@ where
             );
         }
         let mut report = classify_observation(&observation, &baseline)?;
-        report.ignored_system_failures = ignored_system_failures.iter().cloned().collect();
         match report.decision {
             HealthDecision::Settling { .. } => {
                 healthy_confirmation_pending = true;
-                let resolved = derive_observation_budget(&observation)?;
                 if budget.is_none() {
-                    budget = resolved;
+                    budget = report.readiness_budget.take();
                 }
-                let Some(readiness) = &budget else {
-                    let report = ManagedHealthReport {
-                        decision: HealthDecision::ServiceFailure {
-                            evidence: vec![HealthEvidence::ReportedFailure {
-                                scope: "readiness".to_owned(),
-                                detail: "deployment work is settling without timeoutReadySeconds metadata"
-                                    .to_owned(),
-                            }],
-                        },
-                        details: vec![
-                            "deployment work is still settling, but no service-owned timeoutReadySeconds metadata was found"
-                                .to_owned(),
-                        ],
-                        failure_excerpts: collect_failure_excerpts(runtime, target, &observation, &baseline),
-                        ignored_system_failures: report.ignored_system_failures,
-                        attempts,
-                        readiness_budget: None,
-                    };
-                    progress(attempts, &report.decision, &report.details);
-                    return Ok(report);
-                };
-                let maximum_attempts = maximum_readiness_attempts(readiness);
-                if attempts >= maximum_attempts {
-                    let report = ManagedHealthReport {
-                        decision: HealthDecision::ServiceFailure {
-                            evidence: vec![HealthEvidence::ReportedFailure {
-                                scope: "readiness".to_owned(),
-                                detail: format!(
-                                    "deployment work still settling after {}s",
-                                    readiness.timeout_seconds
-                                ),
-                            }],
-                        },
-                        details: report.details,
-                        failure_excerpts: collect_failure_excerpts(
-                            runtime,
-                            target,
-                            &observation,
-                            &baseline,
-                        ),
-                        ignored_system_failures: report.ignored_system_failures,
-                        attempts,
-                        readiness_budget: budget,
-                    };
-                    progress(attempts, &report.decision, &report.details);
-                    return Ok(report);
+                match &budget {
+                    Some(readiness) if attempts < maximum_readiness_attempts(readiness) => {
+                        progress(attempts, &report.decision, &report.details);
+                        runtime.wait(POLL_INTERVAL);
+                        continue;
+                    }
+                    Some(readiness) => {
+                        report.decision = service_failure(
+                            "readiness",
+                            &format!(
+                                "deployment work still settling after {}s",
+                                readiness.timeout_seconds
+                            ),
+                        );
+                    }
+                    None => {
+                        report.decision = service_failure(
+                            "readiness",
+                            "deployment work is settling without timeoutReadySeconds metadata",
+                        );
+                        report.details = vec!["deployment work is still settling, but no service-owned timeoutReadySeconds metadata was found".into()];
+                    }
                 }
-                progress(attempts, &report.decision, &report.details);
-                runtime.wait(POLL_INTERVAL);
             }
             HealthDecision::Healthy { .. } if healthy_confirmation_pending => {
                 let readiness = budget
                     .as_ref()
                     .context("health confirmation requires its readiness budget")?;
-                if attempts >= maximum_readiness_attempts(readiness) {
-                    report.decision = HealthDecision::ServiceFailure {
-                        evidence: vec![HealthEvidence::ReportedFailure {
-                            scope: "readiness".to_owned(),
-                            detail: "stable health was not confirmed before the readiness deadline"
-                                .to_owned(),
-                        }],
-                    };
-                    report.details = vec![
-                        "health became ready too late to confirm stability within the readiness deadline"
-                            .to_owned(),
-                    ];
-                    report.failure_excerpts =
-                        collect_failure_excerpts(runtime, target, &observation, &baseline);
-                    report.attempts = attempts;
-                    report.readiness_budget = budget;
-                    progress(attempts, &report.decision, &report.details);
-                    return Ok(report);
+                if attempts < maximum_readiness_attempts(readiness) {
+                    progress(
+                        attempts,
+                        &HealthDecision::Settling {
+                            evidence: vec![HealthEvidence::DeploymentWorkSettling],
+                        },
+                        &["confirming stable health after settling".to_owned()],
+                    );
+                    healthy_confirmation_pending = false;
+                    runtime.wait(POLL_INTERVAL);
+                    continue;
                 }
-                let confirmation = HealthDecision::Settling {
-                    evidence: vec![HealthEvidence::DeploymentWorkSettling],
-                };
-                progress(
-                    attempts,
-                    &confirmation,
-                    &["confirming stable health after settling".to_owned()],
+                report.decision = service_failure(
+                    "readiness",
+                    "stable health was not confirmed before the readiness deadline",
                 );
-                healthy_confirmation_pending = false;
-                runtime.wait(POLL_INTERVAL);
+                report.details = vec!["health became ready too late to confirm stability within the readiness deadline".into()];
             }
-            _ => {
-                progress(attempts, &report.decision, &report.details);
-                report.failure_excerpts =
-                    collect_failure_excerpts(runtime, target, &observation, &baseline);
-                report.attempts = attempts;
-                report.readiness_budget = budget;
-                return Ok(report);
-            }
+            _ => {}
         }
+        progress(attempts, &report.decision, &report.details);
+        report.failure_excerpts =
+            collect_failure_excerpts(runtime, target, &observation, &baseline);
+        report.ignored_system_failures = events.inventory_ignored.into_iter().collect();
+        report.advisories = events.advisories;
+        report.rollout_diagnostics = events.diagnostics;
+        report.attempts = attempts;
+        report.readiness_budget = budget;
+        return Ok(report);
     }
 }
 
-fn take_ignored_system_failures(
-    observation: &mut Observation,
-    ignored_system_units: &BTreeSet<String>,
-) -> Vec<String> {
-    let mut ignored = Vec::new();
-    observation.system_failed.retain(|failed| {
-        let is_ignored = failed
-            .split_whitespace()
-            .next()
-            .is_some_and(|unit| ignored_system_units.contains(unit));
-        if is_ignored {
-            ignored.push(failed.clone());
+#[derive(Default)]
+struct RolloutEvents {
+    advisories: BTreeSet<String>,
+    diagnostics: BTreeSet<String>,
+    inventory_ignored: BTreeSet<String>,
+}
+
+impl RolloutEvents {
+    fn apply(
+        &mut self,
+        observation: &mut Observation,
+        holds: &[DurableUserHold],
+        inventory: &BTreeSet<String>,
+    ) {
+        self.filter_units(
+            "scope=system",
+            &observation.system_rollout_units,
+            Some(inventory),
+            &mut observation.system_failed,
+            &mut observation.system_transitional,
+        );
+        // A missing hold snapshot is still an explicit contract, not incidental work.
+        for hold in holds {
+            if let Some(user) = observation.users.get_mut(&hold.user) {
+                user.rollout_units.remove(&hold.unit);
+            }
         }
-        !is_ignored
-    });
-    ignored
+        for (name, user) in &mut observation.users {
+            for protected in user.expected_units.iter().chain(user.held.keys()) {
+                user.rollout_units.remove(protected);
+            }
+            self.filter_units(
+                &format!("user={name}"),
+                &user.rollout_units,
+                None,
+                &mut user.failed,
+                &mut user.transitional,
+            );
+        }
+    }
+
+    fn filter_units<T>(
+        &mut self,
+        scope: &str,
+        policy: &BTreeMap<String, RolloutMode>,
+        inventory: Option<&BTreeSet<String>>,
+        failed: &mut Vec<String>,
+        transitional: &mut Vec<(UnitSnapshot, T)>,
+    ) {
+        let mut retain = |unit: &str, state: &str, failed_row: Option<&str>| {
+            match (policy.get(unit), state, failed_row) {
+                // list-units and show are separate samples. Don't settle a finished transition.
+                (_, "active" | "inactive", None) => (),
+                (
+                    Some(RolloutMode::Advisory),
+                    "failed" | "activating" | "deactivating" | "reloading",
+                    _,
+                ) => {
+                    self.advisories
+                        .insert(format!("{scope} unit={unit} state={state}"));
+                }
+                (Some(RolloutMode::Ignore), "failed", _) => {
+                    self.diagnostics
+                        .insert(format!("health ignored · {scope} unit={unit} state=failed"));
+                }
+                (Some(RolloutMode::Conflicting), _, _) => {
+                    self.diagnostics
+                        .insert(format!("conflicting rollout markers: {scope} unit={unit}"));
+                    return true;
+                }
+                (None, _, Some(line)) if inventory.is_some_and(|units| units.contains(unit)) => {
+                    self.inventory_ignored.insert(line.to_owned());
+                }
+                _ => return true,
+            }
+            false
+        };
+        failed.retain(|line| {
+            line.split_whitespace()
+                .next()
+                .is_none_or(|unit| retain(unit, "failed", Some(line)))
+        });
+        transitional.retain(|(unit, _)| retain(&unit.name, &unit.active_state, None));
+    }
 }
 
 fn derive_observation_budget(observation: &Observation) -> Result<Option<ReadinessBudget>> {
@@ -528,6 +567,8 @@ fn classify_observation(
         details,
         failure_excerpts: Vec::new(),
         ignored_system_failures: Vec::new(),
+        advisories: BTreeSet::new(),
+        rollout_diagnostics: BTreeSet::new(),
         attempts: 1,
         readiness_budget: derive_observation_budget(observation)?,
     })
@@ -965,10 +1006,9 @@ fn holds_by_user(holds: &[DurableUserHold]) -> BTreeMap<String, BTreeSet<String>
 /// Held `user<TAB>unit` argv entries for the collector. Sourced from the same
 /// validated hold response the classifier consumes, so a missing, failed, or
 /// malformed hold list yields no pairs and is reported by `validate_durable_holds`.
-fn held_pairs(response: Option<&DurableHoldResponse>) -> Vec<String> {
-    validate_durable_holds(response)
-        .unwrap_or_default()
-        .into_iter()
+fn held_pairs(holds: &[DurableUserHold]) -> Vec<String> {
+    holds
+        .iter()
         .map(|hold| format!("{}\t{}", hold.user, hold.unit))
         .collect()
 }
@@ -1089,6 +1129,38 @@ fn parse_record(observation: &mut Observation, kind: &str, fields: &[String]) ->
             user.manager_active = field(2)? == "active";
             user.expected_query_ok = field(3)? == "ok";
             user.runtime_query_ok = field(4)? == "ok";
+        }
+        "advisory-unit" | "ignore-unit" => {
+            // Empty owner denotes system scope; otherwise the literal user owns the marker.
+            let (user, unit) = (field(0)?, field(1)?);
+            if (!user.is_empty() && !valid_failure_name(user))
+                || unit == ".service"
+                || !unit.ends_with(".service")
+                || unit.len() > 255
+                || !unit
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"@-_.:\\".contains(&b))
+            {
+                bail!("invalid rollout service declaration");
+            }
+            let policy = if user.is_empty() {
+                &mut observation.system_rollout_units
+            } else {
+                &mut observation
+                    .users
+                    .entry(user.to_owned())
+                    .or_default()
+                    .rollout_units
+            };
+            let mode = if kind == "advisory-unit" {
+                RolloutMode::Advisory
+            } else {
+                RolloutMode::Ignore
+            };
+            let entry = policy.entry(unit.to_owned()).or_insert(mode);
+            if *entry != mode {
+                *entry = RolloutMode::Conflicting;
+            }
         }
         "expected-unit" => observation
             .users
@@ -1245,6 +1317,22 @@ healthcheck_unit() {
         *) return 1 ;;
     esac
 }
+rollout_markers() {
+    local scope="$1" owner="${2:-}" mode marker unit
+    local LC_ALL=C atom='([A-Za-z0-9_.:-]|\\x[[:xdigit:]]{2})' service_re
+    service_re="^${atom}+(@${atom}+)?[.]service$"
+    if [[ -n $owner ]]; then
+        [[ $owner =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && ! $owner =~ ^[0-9]+$ ]] || return 0
+    fi
+    for mode in advisory ignore; do
+        for marker in /etc/abird/fleet/rollout-health/"$mode"/"$scope"/*.service; do
+            [ -f "$marker" ] || continue
+            unit="${marker##*/}"
+            [[ ${#unit} -le 255 && $unit != .* && $unit =~ $service_re ]] || continue
+            emit "$mode-unit" "$owner" "$unit"
+        done
+    done
+}
 status_json=
 held_pairs=
 for pair in "$@"; do
@@ -1262,6 +1350,7 @@ else
         emit status-error
     fi
 fi
+rollout_markers system
 while IFS= read -r line; do
     [ -n "$line" ] || continue
     healthcheck_unit "$line" || emit system-failed "$line"
@@ -1321,6 +1410,7 @@ while IFS= read -r user; do
     while IFS= read -r unit; do [ -z "$unit" ] || emit expected-unit "$user" "$unit"; done <<<"$expected_units"
     while IFS= read -r line; do [ -z "$line" ] || emit runtime "$user" "$line"; done <<<"$runtime_output"
     [ "$manager" = active ] || continue
+    rollout_markers "user/$user" "$user"
     while read -r id unit kind state _; do
         [[ "$id" =~ ^[0-9]+$ ]] || continue
         emit job "$user" "$id" "$unit" "$kind" "$state"
@@ -1510,6 +1600,57 @@ mod tests {
         let report = classify_observation(&observation, &BaselineTimerUnits::default()).unwrap();
         assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
         assert_eq!(report.readiness_budget.unwrap().timeout_seconds, 30);
+    }
+
+    #[test]
+    fn collector_reads_only_regular_service_markers_for_their_owner() {
+        let root = tempfile::tempdir().unwrap();
+        let fixture = r#"
+root=etc/abird/fleet/rollout-health
+mkdir -p "$root"/{advisory,ignore}/{system,user/{app,other}} "$root"/advisory/user/app/directory.service
+touch marker "$root"/advisory/user/app/reader.timer "$root"/advisory/system/network.service
+ln -s "$PWD/marker" "$root"/advisory/user/app/reader.service
+touch "$root"/ignore/system/reader.service "$root"/ignore/user/other/network.service
+touch "$root"/ignore/system/'reader*.service' "$root"/ignore/system/reader@.service
+touch "$root"/ignore/system/'reader@foo\x2dbar.service'
+mkdir -p "$root"/ignore/user/1001 && touch "$root"/ignore/user/1001/reader.service
+id() { echo 1000; }; getent() { :; }; systemctl() { :; }; setpriv() { :; }; podman() { :; }
+"#;
+        let script = HEALTH_COLLECTOR
+            .replace("/run/current-system/sw/bin/base64", "base64")
+            .replace("/etc/", "\"$PWD\"/etc/")
+            .replace("/run/", "\"$PWD\"/run/");
+        let output = Command::new("bash")
+            .args([
+                "-ec",
+                &format!("{fixture}\n{script}"),
+                "--",
+                "app\theld.service",
+                "other\theld.service",
+                "1001\theld.service",
+            ])
+            .current_dir(root.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let sample = parse_observation(std::str::from_utf8(&output.stdout).unwrap()).unwrap();
+        assert_eq!(
+            sample.users["app"].rollout_units,
+            BTreeMap::from([("reader.service".into(), RolloutMode::Advisory)])
+        );
+        assert_eq!(
+            sample.users["other"].rollout_units,
+            BTreeMap::from([("network.service".into(), RolloutMode::Ignore)])
+        );
+        assert!(sample.users["1001"].rollout_units.is_empty());
+        assert_eq!(
+            sample.system_rollout_units,
+            BTreeMap::from([
+                ("network.service".into(), RolloutMode::Advisory),
+                ("reader.service".into(), RolloutMode::Ignore),
+                (r"reader@foo\x2dbar.service".into(), RolloutMode::Ignore),
+            ])
+        );
     }
 
     #[test]
@@ -1729,18 +1870,27 @@ warning: user activation for abird failed\n",
         assert!(absent.absent);
         assert!(!absent.error);
         assert!(absent.response.is_none());
-        assert!(held_pairs(absent.response.as_ref()).is_empty());
+        assert!(
+            validate_durable_holds(absent.response.as_ref())
+                .unwrap()
+                .is_empty()
+        );
 
         let error = parse_hold_probe(&encoded("hold-error", &[])).unwrap();
         assert!(error.error);
         assert!(!error.absent);
         assert!(error.response.is_none());
-        assert!(held_pairs(error.response.as_ref()).is_empty());
+        assert!(
+            validate_durable_holds(error.response.as_ref())
+                .unwrap()
+                .is_empty()
+        );
 
         let response = parse_hold_probe(&encoded("hold-response", &[HOLD_LIST_JSON])).unwrap();
         assert!(!response.absent);
         assert!(!response.error);
-        assert_eq!(held_pairs(response.response.as_ref()), ["app\tapp.service"]);
+        let holds = validate_durable_holds(response.response.as_ref()).unwrap();
+        assert_eq!(held_pairs(&holds), ["app\tapp.service"]);
     }
 
     #[test]
@@ -1945,16 +2095,16 @@ warning: user activation for abird failed\n",
             &[&format!("{similar} loaded failed failed retained")],
         ));
         let mut observation = parse_observation(&input).unwrap();
-        let ignored_failures =
-            take_ignored_system_failures(&mut observation, &BTreeSet::from([ignored.to_owned()]));
+        let mut events = RolloutEvents::default();
+        events.apply(&mut observation, &[], &BTreeSet::from([ignored.to_owned()]));
 
         assert_eq!(
             observation.system_failed,
             [format!("{similar} loaded failed failed retained")]
         );
         assert_eq!(
-            ignored_failures,
-            [format!("{ignored} loaded failed failed ignored")]
+            events.inventory_ignored,
+            BTreeSet::from([format!("{ignored} loaded failed failed ignored")])
         );
         let report = classify_observation(&observation, &BaselineTimerUnits::default()).unwrap();
         assert!(matches!(

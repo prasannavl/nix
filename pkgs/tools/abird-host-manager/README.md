@@ -358,6 +358,47 @@ the current index again, so changing staged content changes the candidate. The
 native Nix backend supports preparation; unsupported agent/remote CI preparation
 fails before dispatch rather than changing backend implicitly.
 
+### Rollout health
+
+Use `rolloutHealth` on an exact system service, or a user service with a literal
+`ConditionUser`. It changes the post-switch verdict, not the unit file,
+execution, or activation. Readiness requirements and durable holds still apply.
+
+```nix
+systemd.services."systemd-backlight@backlight:nvidia_wmi_ec_backlight" = {
+  overrideStrategy = "asDropin"; # the existing instance drop-in
+  rolloutHealth = "ignore";
+};
+systemd.user.services.import-views = {
+  unitConfig.ConditionUser = "publisher";
+  rolloutHealth = "advisory";
+};
+```
+
+| Policy               | Observed failure                 | Observed transition             |
+| -------------------- | -------------------------------- | ------------------------------- |
+| `blocking` (default) | Normal failure handling          | Normal settling rules           |
+| `advisory`           | Yellow summary warning, no block | Yellow summary warning, no wait |
+| `ignore`             | Diagnostic only, no warning      | Normal settling rules           |
+
+An idle or healthy service produces no warning. Both controllers read the active
+generation's exact markers under
+`/etc/abird/fleet/rollout-health/<policy>/{system,user/<user>}/<unit>.service`.
+Disabled and blocking services install none.
+
+**Host-owned policy is also supported.** If a system unit is supplied externally
+or only one host should exempt it, use the fleet inventory instead:
+
+```nix
+hosts.my-host.healthCheck.ignore = ["vendor-helper.service"];
+```
+
+This ignores only the exact failed **system** unit on that host. It never
+exempts a user unit or skips a settling check. An explicit service marker wins
+over the inventory entry; with no marker the inventory applies. Declare the
+policy once. When moving an existing exemption, upgrade the controllers before
+removing its inventory entry.
+
 ### Terraform progress
 
 `fleet terraform all|dns|platform|apps` and `fleet terraform project NAME` show

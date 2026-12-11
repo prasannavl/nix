@@ -12392,11 +12392,8 @@ _remote_post_switch_user_health_check_once() {
 	local expected_units="" expected_unit="" expected_state=""
 	local load_state="" active_state="" sub_state="" need_daemon_reload=""
 	local raw_user_jobs="" pending_start_job=""
-	local raw_failed_output="" failed_output="" ignored_failed_output=""
-	local raw_system_failed_output="" system_failed_output="" ignored_system_failed_output=""
-	local policy_ignored_system_failed_output=""
-	local raw_transitional_output="" transitional_output=""
-	local raw_system_transitional_output="" system_transitional_output=""
+	local failed_output="" system_failed_output=""
+	local transitional_output="" system_transitional_output="" required_units=""
 	local podman_unhealthy_output="" podman_starting_output=""
 	local podman_mutation_output=""
 	local expected_runtime_output="" expected_runtime_status=0
@@ -12417,35 +12414,18 @@ _remote_post_switch_user_health_check_once() {
 		return 3
 	fi
 
-	raw_system_failed_output="$(systemctl list-units --failed --no-legend --plain 2>/dev/null || true)"
 	system_failed_output="$(
-		printf '%s\n' "${raw_system_failed_output}" |
-			_remote_health_check_filter_failed_units |
-			_remote_health_check_failed_system_unit_policy_rows checked "${ignored_failed_system_units}"
+		{ systemctl list-units --failed --no-legend --plain 2>/dev/null || true; } |
+			_remote_health_check_unit_rows failed system '' "${ignored_failed_system_units}"
 	)"
-	ignored_system_failed_output="$(printf '%s\n' "${raw_system_failed_output}" | _remote_health_check_ignored_failed_units)"
-	policy_ignored_system_failed_output="$(
-		printf '%s\n' "${raw_system_failed_output}" |
-			_remote_health_check_filter_failed_units |
-			_remote_health_check_failed_system_unit_policy_rows ignored "${ignored_failed_system_units}"
-	)"
-	if [ -n "${ignored_system_failed_output}" ]; then
-		echo "[health-check] transient system Podman healthcheck units observed; checking current container health:" >&2
-		echo "${ignored_system_failed_output}" >&2
-	fi
-	if [ -n "${policy_ignored_system_failed_output}" ]; then
-		echo "[health-check] failed system units ignored by host policy:" >&2
-		echo "${policy_ignored_system_failed_output}" >&2
-	fi
 	if [ -n "${system_failed_output}" ]; then
 		had_service_failures=1
 		echo "[health-check] FAILED system units:" >&2
 		echo "${system_failed_output}" >&2
 	fi
-	raw_system_transitional_output="$(systemctl list-units --state=activating,deactivating,reloading --type=service --no-legend --plain 2>/dev/null || true)"
 	system_transitional_output="$(
-		printf '%s\n' "${raw_system_transitional_output}" |
-			_remote_health_check_filter_transitional_units "${NIXBOT_HEALTH_BASELINE_TIMER_UNITS:-}"
+		{ systemctl list-units --state=activating,deactivating,reloading --type=service --no-legend --plain 2>/dev/null || true; } |
+			_remote_health_check_unit_rows settling system
 	)"
 	if [ -n "${system_transitional_output}" ]; then
 		had_starting=1
@@ -12610,28 +12590,24 @@ ${expected_unit} loaded ${active_state} ${sub_state:-unknown} ${pending_start_jo
 		done <<EOF_EXPECTED_UNITS
 ${expected_units}
 EOF_EXPECTED_UNITS
-		raw_failed_output="$(
-			setpriv --reuid="${user}" --regid="$(id -g "${user}")" --init-groups \
+		required_units="${expected_units}"$'\n'"${held_units}"
+		failed_output="$(
+			{ setpriv --reuid="${user}" --regid="$(id -g "${user}")" --init-groups \
 				env XDG_RUNTIME_DIR="${runtime_dir}" DBUS_SESSION_BUS_ADDRESS="${bus}" \
-				systemctl --user list-units --failed --no-legend --plain 2>/dev/null || true
+				systemctl --user list-units --failed --no-legend --plain 2>/dev/null || true; } |
+				_remote_health_check_unit_rows failed "user/${user}" "${required_units}"
 		)"
-		failed_output="$(printf '%s\n' "${raw_failed_output}" | _remote_health_check_filter_failed_units)"
-		ignored_failed_output="$(printf '%s\n' "${raw_failed_output}" | _remote_health_check_ignored_failed_units)"
-		if [ -n "${ignored_failed_output}" ]; then
-			echo "[health-check] transient Podman healthcheck units observed for user ${user}; checking current container health:" >&2
-			echo "${ignored_failed_output}" >&2
-		fi
 		if [ -n "${failed_output}" ]; then
 			had_service_failures=1
 			echo "[health-check] FAILED units for user ${user}:" >&2
 			echo "${failed_output}" >&2
 		fi
-		raw_transitional_output="$(
-			setpriv --reuid="${user}" --regid="$(id -g "${user}")" --init-groups \
+		transitional_output="$(
+			{ setpriv --reuid="${user}" --regid="$(id -g "${user}")" --init-groups \
 				env XDG_RUNTIME_DIR="${runtime_dir}" DBUS_SESSION_BUS_ADDRESS="${bus}" \
-				systemctl --user list-units --state=activating,deactivating,reloading --type=service,target --no-legend --plain 2>/dev/null || true
+				systemctl --user list-units --state=activating,deactivating,reloading --type=service,target --no-legend --plain 2>/dev/null || true; } |
+				_remote_health_check_unit_rows settling "user/${user}" "${required_units}"
 		)"
-		transitional_output="$(printf '%s\n' "${raw_transitional_output}" | _remote_health_check_filter_transitional_units)"
 		if [ -n "${transitional_output}" ]; then
 			had_starting=1
 			starting_output="${starting_output}${starting_output:+
@@ -12641,7 +12617,7 @@ ${transitional_output}"
 				[ -n "${unit}" ] || continue
 				_remote_health_check_record_user_unit_timeout \
 					"${user}" "${runtime_dir}" "${bus}" "${unit}"
-			done <<<"${transitional_output}"
+			done < <(awk '!seen[$1]++ { print $1 }' <<<"${transitional_output}")
 		fi
 		podman_mutation_output="$(_remote_health_check_rootless_mutations "${runtime_dir}")"
 		if [ -n "${podman_mutation_output}" ]; then
@@ -12792,57 +12768,86 @@ _remote_post_switch_user_health_check() {
 	done
 }
 
-_remote_health_check_filter_failed_units() {
-	awk '!($0 ~ /\[systemd-run\].*podman.*healthcheck run / || $0 ~ /\.podman-wrapped healthcheck run /)'
-}
+# Classify one list-units snapshot. Only blocking rows go to stdout.
+_remote_health_check_unit_rows() {
+	local sample="$1" scope="$2" required=$'\n'"${3:-}"$'\n' host_ignore=$'\n'"${4:-}"$'\n'
+	local baseline=$'\n'"${NIXBOT_HEALTH_BASELINE_TIMER_UNITS:-}"$'\n'
+	local root=/etc/abird/fleet/rollout-health label="scope=system" valid_scope=0
+	local LC_ALL=C atom='([A-Za-z0-9_.:-]|\\x[[:xdigit:]]{2})' service_re=""
+	local row="" unit="" state="" key="" mode=""
+	local -a host_ignored=() transient=()
 
-_remote_health_check_ignored_failed_units() {
-	awk '($0 ~ /\[systemd-run\].*podman.*healthcheck run / || $0 ~ /\.podman-wrapped healthcheck run /)'
-}
-
-_remote_health_check_failed_system_unit_policy_rows() {
-	local mode="$1" ignored_units="${2:-}"
-
-	case "${mode}" in
-	checked | ignored) ;;
-	*) return 2 ;;
-	esac
-
-	awk -v mode="${mode}" -v ignored_units="${ignored_units}" '
-		BEGIN {
-			count = split(ignored_units, units, "\n")
-			for (unit_index = 1; unit_index <= count; unit_index++) {
-				if (units[unit_index] != "") {
-					ignored[units[unit_index]] = 1
-				}
-			}
-		}
-		{
-			is_ignored = $1 in ignored
-			if ((mode == "checked" && !is_ignored) ||
-				(mode == "ignored" && is_ignored)) {
-				print
-			}
-		}
-	'
-}
-
-_remote_health_check_filter_transitional_units() {
-	local ignored_units="${1:-}"
-
-	awk -v ignored_units="${ignored_units}" '
-		BEGIN {
-			count = split(ignored_units, units, "\n")
-			for (unit_index = 1; unit_index <= count; unit_index++) {
-				if (units[unit_index] != "") {
-					ignored[units[unit_index]] = 1
-				}
-			}
-		}
-		!($0 ~ /\[systemd-run\].*podman.*healthcheck run / ||
-			$0 ~ /\.podman-wrapped healthcheck run / ||
-			$1 in ignored)
-	'
+	service_re="^${atom}+(@${atom}+)?[.]service$"
+	if [[ ${scope} == system ]]; then
+		valid_scope=1
+	elif [[ ${scope} =~ ^user/[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && ! ${scope} =~ ^user/[0-9]+$ ]]; then
+		label="user=${scope#user/}"
+		valid_scope=1
+	fi
+	while IFS= read -r row; do
+		read -r unit _ state _ <<<"${row}"
+		[[ -n ${unit} ]] || continue
+		# Podman transient executions are reconciled against container health.
+		case ${row} in
+		*'[systemd-run]'*podman*'healthcheck run '* | *'.podman-wrapped healthcheck run '*)
+			[[ ${sample} != failed ]] || transient+=("${row}")
+			continue
+			;;
+		esac
+		# A settled row isn't evidence of a transition. Don't resample it.
+		if [[ ${sample} == settling && (${state} == active || ${state} == inactive) ]]; then
+			continue
+		fi
+		key=$'\n'"${unit}"$'\n'
+		mode=default
+		if [[ ${required} == *"${key}"* ]]; then
+			mode=blocking
+		elif [[ ${valid_scope} == 1 && ${#unit} -le 255 && ${unit} != .* && ${unit} =~ ${service_re} ]]; then
+			if [[ -f ${root}/advisory/${scope}/${unit} ]]; then
+				mode=advisory
+			fi
+			if [[ -f ${root}/ignore/${scope}/${unit} ]]; then
+				if [[ ${mode} == advisory ]]; then
+					printf '[health-check] conflicting rollout markers: %s unit=%s\n' "${label}" "${unit}" >&2
+					mode=blocking
+				else
+					mode=ignore
+				fi
+			fi
+		fi
+		# Host-owned policy applies only to failed system units with no marker.
+		if [[ ${mode} == default && ${scope} == system && ${sample}:${state} == failed:failed &&
+			${host_ignore} == *"${key}"* ]]; then
+			mode=inventory
+		fi
+		case ${mode}:${state} in
+		advisory:failed | advisory:activating | advisory:deactivating | advisory:reloading)
+			printf '[health-check] warning: advisory %s unit=%s state=%s\n' "${label}" "${unit}" "${state}" >&2
+			;;
+		ignore:failed)
+			printf '[health-check] ignored by rollout policy: %s unit=%s state=failed\n' "${label}" "${unit}" >&2
+			;;
+		inventory:failed) host_ignored+=("${row}") ;;
+		*)
+			if [[ ${scope} == system && ${sample} == settling && ${baseline} == *"${key}"* ]]; then
+				continue
+			fi
+			printf '%s\n' "${row}"
+			;;
+		esac
+	done
+	if ((${#transient[@]})); then
+		if [[ ${scope} == system ]]; then
+			echo '[health-check] transient system Podman healthcheck units observed; checking current container health:' >&2
+		else
+			echo "[health-check] transient Podman healthcheck units observed for user ${scope#user/}; checking current container health:" >&2
+		fi
+		printf '%s\n' "${transient[@]}" >&2
+	fi
+	if ((${#host_ignored[@]})); then
+		echo '[health-check] failed system units ignored by host policy:' >&2
+		printf '%s\n' "${host_ignored[@]}" >&2
+	fi
 }
 
 _remote_health_check_baseline_timer_units() {
@@ -12894,10 +12899,7 @@ build_post_switch_health_check_cmd() {
 		"${ignored_failed_system_units}" "${node}"
 	emit_remote_function_command \
 		"${invoke_cmd}" \
-		_remote_health_check_filter_failed_units \
-		_remote_health_check_ignored_failed_units \
-		_remote_health_check_failed_system_unit_policy_rows \
-		_remote_health_check_filter_transitional_units \
+		_remote_health_check_unit_rows \
 		_remote_health_check_baseline_timer_units \
 		_remote_health_check_podman_unhealthy_containers \
 		_remote_health_check_podman_starting_containers \
@@ -12939,13 +12941,15 @@ run_post_switch_health_check() {
 
 	ignored_failed_system_units="$(health_check_ignored_failed_system_units_for "${node}")"
 	health_check_cmd="$(build_post_switch_health_check_cmd "${ignored_failed_system_units}" "${node}")"
-	run_with_prefixed_combined_output \
-		health \
-		"${node}" \
-		"${log_file}" \
-		run_prepared_post_switch_health_check \
-		"${node}" \
-		"${health_check_cmd}"
+	run_with_host_log_prefix_context health run_with_combined_output \
+		run_prepared_post_switch_health_check "${node}" "${health_check_cmd}" |
+		record_advisory_health_warnings "${log_file:+${log_file}.warnings}" |
+		if [ -n "${log_file}" ]; then
+			tee_prefixed_host_logs "${node}" "${log_file}" health
+		else
+			format_host_console_logs | prefix_host_logs "${node}" health
+		fi >&2
+	return "${PIPESTATUS[0]}"
 }
 
 run_post_switch_health_check_job() {
@@ -16180,7 +16184,9 @@ format_host_console_logs() {
 	}
 
 	function emit(line, color) {
-		if (color == "") {
+		if (color == "plain") {
+			color = ""
+		} else if (color == "") {
 			color = color_for(line)
 		}
 		if (color != "") {
@@ -16193,7 +16199,7 @@ format_host_console_logs() {
 
 	function format_unit_row(line, tag, scope, user, include_desc, fields, count, desc, idx, out) {
 		count = split(line, fields, /[[:space:]]+/)
-		if (count < 4 || fields[1] !~ /\.(service|target)$/) {
+		if (count < 4 || (fields[1] !~ /\.(service|target)$/ && !(scope == "ignored-failed-system" && fields[3] == "failed"))) {
 			return ""
 		}
 		if (include_desc == "") {
@@ -16385,9 +16391,17 @@ format_host_console_logs() {
 		if (line ~ /^\[health-check\] /) {
 			context = ""
 			context_user = ""
+			if (line ~ /^\[health-check\] warning: advisory /) {
+				emit(line, yellow)
+				next
+			}
+			if (line ~ /^\[health-check\] ignored by rollout policy:/) {
+				emit(line, "plain")
+				next
+			}
 			if (line == "[health-check] failed system units ignored by host policy:") {
 				context = "health-ignored-system"
-				emit(line, yellow)
+				emit(line, "plain")
 				next
 			}
 			if (match(line, /^\[health-check\] transient Podman healthcheck units observed for user [^;]+;/)) {
@@ -16508,7 +16522,7 @@ format_host_console_logs() {
 		} else if (context == "health-ignored-system") {
 			formatted = format_unit_row(line, "[health-check]", "ignored-failed-system", "", 0)
 			if (formatted != "") {
-				emit(formatted, yellow)
+				emit(formatted, "plain")
 				next
 			}
 		} else if (context == "health-podman-user" || context == "health-podman-system") {
@@ -16610,17 +16624,25 @@ run_with_host_log_prefix_context() {
 	return "${rc}"
 }
 
-run_with_prefixed_combined_output() {
-	local phase="$1" node="$2" log_file="${3:-}"
-	shift 3
-
-	if [ -n "${log_file}" ]; then
-		run_with_host_log_prefix_context "${phase}" \
-			run_with_combined_output "$@" > >(tee_prefixed_host_logs "${node}" "${log_file}" "${phase}" >&2)
-	else
-		run_with_host_log_prefix_context "${phase}" \
-			run_with_combined_output "$@" > >(format_host_console_logs "${node}" "${phase}" | prefix_host_logs "${node}" "${phase}" >&2)
-	fi
+record_advisory_health_warnings() {
+	# One event per host/scope/unit/state across health polls and transport retries.
+	LC_ALL=C awk -v file="$1" '
+		function exact_service(field) {
+			if (!sub(/^unit=/, "", field) || length(field) > 255) return 0
+			gsub(/\\x[[:xdigit:]]{2}/, "_", field)
+			return field ~ /^[A-Za-z0-9_:-][A-Za-z0-9_.:-]*(@[A-Za-z0-9_.:-]+)?\.service$/
+		}
+		/^\[health-check\] warning: advisory / && NF == 6 &&
+			($4 == "scope=system" || ($4 ~ /^user=[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/ && $4 !~ /^user=[0-9]+$/)) &&
+			exact_service($5) &&
+			$6 ~ /^state=(failed|activating|deactivating|reloading)\r?$/ {
+			sub(/\r$/, "")
+			event = $4 " " $5 " " $6
+			if (seen[event]++) next
+			if (file != "") print event > file
+		}
+		{ print; fflush() }
+	'
 }
 
 host_log_filter() {
@@ -16840,7 +16862,9 @@ print_run_summary() {
 	local total_duration="" build_duration="" deploy_duration="" runtime_suffix=""
 	local -a failed_summary_tf=()
 	local -a runtime_parts=()
-	local colored_tf_status="" result_label=""
+	local colored_tf_status="" result_label="success" result_color="${_NIXBOT_C_GREEN}"
+	local warnings_file="" observation=""
+	local -a advisory_warnings=()
 
 	log_section "Phase: Summary"
 	echo "Action: ${RUN_SUMMARY_ACTION:-${ACTION}}" >&2
@@ -16882,7 +16906,23 @@ print_run_summary() {
 		if [[ "${status}" == FAIL* ]]; then
 			failed_summary_hosts+=("${node}: ${status}")
 		fi
+		if [ -n "${NIXBOT_DIAG_DIR:-}" ]; then
+			warnings_file="$(phase_item_log_file "${NIXBOT_DIAG_DIR}" health "${node}").warnings"
+			if [ -s "${warnings_file}" ]; then
+				while IFS= read -r observation; do
+					advisory_warnings+=("${node}: ${observation}")
+				done <"${warnings_file}"
+			fi
+		fi
 	done
+	if [ "${#advisory_warnings[@]}" -gt 0 ]; then
+		echo "Advisory rollout health warnings:" >&2
+		for observation in "${advisory_warnings[@]}"; do
+			printf '%s\n' "$(colorize "${_NIXBOT_C_YELLOW}" "  - ${observation}")" >&2
+		done
+		result_label="success with warnings"
+		result_color="${_NIXBOT_C_YELLOW}"
+	fi
 	echo "Terraform:" >&2
 	if [ "${#RUN_SUMMARY_TF_LABELS[@]}" -eq 0 ]; then
 		echo "  - (none)" >&2
@@ -16927,11 +16967,11 @@ print_run_summary() {
 	if [ "${NIXBOT_KEEP_DIAG_DIR:-0}" -eq 1 ] && [ -n "${NIXBOT_DIAG_DIR}" ]; then
 		keep_diag_dir
 	fi
-	result_label="$([ "${final_rc}" -eq 0 ] && printf 'success' || printf 'failure')"
-	printf '\nResult: %s\n' \
-		"$(colorize \
-			"$([ "${final_rc}" -eq 0 ] && printf '%s' "${_NIXBOT_C_GREEN}" || printf '%s' "${_NIXBOT_C_RED}")" \
-			"${result_label}")" >&2
+	if [ "${final_rc}" -ne 0 ]; then
+		result_label="failure"
+		result_color="${_NIXBOT_C_RED}"
+	fi
+	printf '\nResult: %s\n' "$(colorize "${result_color}" "${result_label}")" >&2
 }
 
 clear_run_summary_state() {

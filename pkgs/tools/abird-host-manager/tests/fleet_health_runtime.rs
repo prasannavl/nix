@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use abird_host_manager::fleet::health::{HealthDecision, HealthEvidence};
 use abird_host_manager::fleet::health_runtime::{
-    check_managed_health_with_ignored_system_units, check_managed_health_with_progress,
+    check_managed_health, check_managed_health_with_ignored_system_units,
+    check_managed_health_with_progress,
 };
 use abird_host_manager::fleet::host_runtime::{
     DryRun, HostExecutionTarget, HostRuntime, ProcessOutput, ProcessRequest, ProcessRunner,
@@ -130,6 +131,323 @@ fn target() -> HostExecutionTarget {
     target_with_local(false)
 }
 
+fn failed(owner: &str, unit: &str) -> String {
+    let row = format!("{unit} loaded failed failed private-description");
+    if owner.is_empty() {
+        record("system-failed", &[&row])
+    } else {
+        record("user-failed", &[owner, &row])
+    }
+}
+
+fn transition(owner: &str, unit: &str, state: &str) -> String {
+    if owner.is_empty() {
+        record("system-transition", &[unit, state, "none"])
+    } else {
+        record("user-transition", &[owner, unit, state, "600"])
+    }
+}
+
+fn runtime_with(samples: impl IntoIterator<Item = String>) -> HostRuntime<FakeRunner> {
+    HostRuntime::new(
+        FakeRunner::samples(samples),
+        PathBuf::from("/repo"),
+        DryRun::No,
+    )
+    .unwrap()
+}
+
+#[test]
+fn rollout_markers_report_only_observed_states_without_waiting() {
+    let unit = "reader@a:b.service";
+    let inventory = BTreeSet::from([unit.to_owned()]);
+    for (owner, scope) in [("", "scope=system"), ("app", "user=app")] {
+        for mode in ["advisory-unit", "ignore-unit"] {
+            for (event, state) in [
+                (String::new(), None),
+                (transition(owner, unit, "active/running"), None),
+                (transition(owner, unit, "inactive/dead"), None),
+                (
+                    transition(owner, unit, "activating/start-pre"),
+                    Some("activating"),
+                ),
+                (
+                    transition(owner, unit, "deactivating/stop"),
+                    Some("deactivating"),
+                ),
+                (
+                    transition(owner, unit, "reloading/reload"),
+                    Some("reloading"),
+                ),
+                (transition(owner, unit, "failed/failed"), Some("failed")),
+                (failed(owner, unit), Some("failed")),
+            ] {
+                if mode == "ignore-unit" && state.is_some_and(|s| s != "failed") {
+                    continue;
+                }
+                let observation = sample(&[
+                    record("user", &["app", "1000", "active", "ok", "ok"]),
+                    record(mode, &[owner, unit]),
+                    event.repeat(2),
+                ]);
+                let mut runtime = runtime_with([probe_absent(), observation]);
+                let report = check_managed_health_with_ignored_system_units(
+                    &mut runtime,
+                    &target(),
+                    &inventory,
+                )
+                .unwrap();
+                assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
+                let expected: BTreeSet<_> = state
+                    .into_iter()
+                    .map(|s| format!("{scope} unit={unit} state={s}"))
+                    .collect();
+                if mode == "advisory-unit" {
+                    assert_eq!(report.advisories, expected);
+                    assert!(report.rollout_diagnostics.is_empty());
+                } else {
+                    assert!(report.advisories.is_empty());
+                    assert_eq!(
+                        report.rollout_diagnostics,
+                        expected
+                            .iter()
+                            .map(|s| format!("health ignored · {s}"))
+                            .collect()
+                    );
+                }
+                assert!(report.ignored_system_failures.is_empty());
+                assert_eq!(report.attempts, 1);
+                assert!(report.readiness_budget.is_none());
+                assert!(runtime.into_runner().waits.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn inventory_and_ignore_markers_leave_normal_settling_intact() {
+    let unit = "work.service";
+    for owner in ["", "app"] {
+        let ignore = record("ignore-unit", &[owner, unit]);
+        for (marker, conflict) in [
+            (String::new(), false),
+            (ignore.clone(), false),
+            (ignore + &record("advisory-unit", &[owner, unit]), true),
+        ] {
+            let clean = sample(&[
+                record("user", &["app", "1000", "active", "ok", "ok"]),
+                marker,
+            ]);
+            let settling = format!(
+                "{clean}{}{}",
+                transition(owner, unit, "activating/start"),
+                record("timeout", &["30"])
+            );
+            let mut runtime = runtime_with([
+                probe_absent(),
+                settling,
+                probe_absent(),
+                clean.clone(),
+                probe_absent(),
+                clean,
+            ]);
+            let report = check_managed_health_with_ignored_system_units(
+                &mut runtime,
+                &target(),
+                &BTreeSet::from([unit.into()]),
+            )
+            .unwrap();
+            assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
+            assert_eq!(report.attempts, 3);
+            assert_eq!(runtime.into_runner().waits.len(), 2);
+            assert!(report.advisories.is_empty());
+            assert_eq!(report.rollout_diagnostics.len(), usize::from(conflict));
+            assert!(report.ignored_system_failures.is_empty());
+        }
+    }
+}
+
+#[test]
+fn conflicting_markers_fail_closed_even_with_inventory_ignore() {
+    let unit = "reader.service";
+    for owner in ["", "app"] {
+        for (first, second) in [
+            ("advisory-unit", "ignore-unit"),
+            ("ignore-unit", "advisory-unit"),
+        ] {
+            for event in [None, Some(failed(owner, unit))] {
+                let observation = sample(&[
+                    record("user", &["app", "1000", "active", "ok", "ok"]),
+                    record(first, &[owner, unit]),
+                    record(second, &[owner, unit]),
+                    record(first, &[owner, unit]),
+                    event.clone().unwrap_or_default(),
+                ]);
+                let mut runtime = runtime_with([probe_absent(), observation, String::new()]);
+                let report = check_managed_health_with_ignored_system_units(
+                    &mut runtime,
+                    &target(),
+                    &BTreeSet::from([unit.into()]),
+                )
+                .unwrap();
+                if event.is_some() {
+                    assert!(matches!(
+                        report.decision,
+                        HealthDecision::ServiceFailure { .. }
+                    ));
+                } else {
+                    assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
+                }
+                assert!(report.advisories.is_empty());
+                let scope = if owner.is_empty() {
+                    "scope=system"
+                } else {
+                    "user=app"
+                };
+                assert_eq!(
+                    report.rollout_diagnostics,
+                    event
+                        .iter()
+                        .map(|_| format!("conflicting rollout markers: {scope} unit={unit}"))
+                        .collect()
+                );
+                assert!(report.ignored_system_failures.is_empty());
+                assert!(runtime.into_runner().waits.is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn same_basename_can_have_opposite_policies_in_different_scopes() {
+    let unit = "reader.service";
+    let observation = sample(&[
+        record("user", &["app", "1000", "active", "ok", "ok"]),
+        record("advisory-unit", &["", unit]),
+        record("ignore-unit", &["app", unit]),
+        failed("", unit),
+        failed("app", unit),
+        failed("", "reader-extra.service"),
+    ]);
+    let mut runtime = runtime_with([probe_absent(), observation, String::new()]);
+    let report = check_managed_health(&mut runtime, &target()).unwrap();
+    assert!(matches!(
+        report.decision,
+        HealthDecision::ServiceFailure { .. }
+    ));
+    assert_eq!(
+        report.advisories,
+        BTreeSet::from(["scope=system unit=reader.service state=failed".into()])
+    );
+    assert_eq!(
+        report.rollout_diagnostics,
+        BTreeSet::from(["health ignored · user=app unit=reader.service state=failed".into()])
+    );
+    assert_eq!(
+        report.details,
+        ["failed system unit: reader-extra.service loaded failed failed private-description"]
+    );
+}
+
+#[test]
+fn missing_protected_snapshots_are_structural_even_with_markers() {
+    let unit = "app.service";
+    for mode in ["advisory-unit", "ignore-unit"] {
+        for held in [true, false] {
+            let probe = if held {
+                probe_response(HOLD_LIST_JSON)
+            } else {
+                probe_absent()
+            };
+            let contract = if held {
+                String::new()
+            } else {
+                record("expected-unit", &["app", unit])
+            };
+            let observation = sample(&[
+                record("user", &["app", "1000", "active", "ok", "ok"]),
+                contract,
+                record(mode, &["app", unit]),
+                failed("app", unit),
+                transition("app", unit, "deactivating/stop"),
+            ]);
+            let mut runtime = runtime_with([probe, observation, String::new()]);
+            let report = check_managed_health(&mut runtime, &target()).unwrap();
+            assert!(report.decision.requires_generation_rollback());
+            assert!(report.advisories.is_empty());
+            assert!(report.rollout_diagnostics.is_empty());
+        }
+    }
+}
+
+#[test]
+fn rollout_markers_never_mask_other_units_or_explicit_contracts() {
+    let failed = "app.service loaded failed failed";
+    let failed_user = |user, unit| {
+        record(
+            "user-failed",
+            &[user, &format!("{unit} loaded failed failed")],
+        )
+    };
+    let snapshot = |role, state, sub| {
+        record(
+            "unit",
+            &["app", role, "app.service", "loaded", state, sub, "no", ""],
+        )
+    };
+    for (case, row) in [
+        ("system", record("system-failed", &[failed])),
+        ("other user", failed_user("other", "app.service")),
+        ("timer", failed_user("app", "app.timer")),
+        ("path", failed_user("app", "app.path")),
+        ("collector", failed_user("app", "collector-ready.target")),
+        (
+            "expected",
+            record("expected-unit", &["app", "app.service"])
+                + &snapshot("expected", "active", "running"),
+        ),
+        ("held", snapshot("held", "inactive", "dead")),
+    ] {
+        for mode in ["advisory-unit", "ignore-unit"] {
+            // Even an earlier healthy expected/held snapshot cannot override a subsequent failed-unit row.
+            let probe = if case == "held" {
+                probe_response(HOLD_LIST_JSON)
+            } else {
+                probe_absent()
+            };
+            let observation = sample(&[
+                record("user", &["app", "1000", "active", "ok", "ok"]),
+                record("user", &["other", "1001", "active", "ok", "ok"]),
+                record(mode, &["app", "app.service"]),
+                row.clone(),
+                record("user-failed", &["app", failed]),
+            ]);
+            let mut runtime = HostRuntime::new(
+                FakeRunner::samples([probe, observation, String::new()]),
+                PathBuf::from("/repo"),
+                DryRun::No,
+            )
+            .unwrap();
+            let report = check_managed_health(&mut runtime, &target()).unwrap();
+            assert!(
+                matches!(report.decision, HealthDecision::ServiceFailure { .. }),
+                "{case}"
+            );
+            let incidental = !matches!(case, "expected" | "held");
+            assert_eq!(
+                !report.advisories.is_empty(),
+                incidental && mode == "advisory-unit",
+                "{case}"
+            );
+            assert_eq!(
+                !report.rollout_diagnostics.is_empty(),
+                incidental && mode == "ignore-unit",
+                "{case}"
+            );
+        }
+    }
+}
+
 #[test]
 fn ignored_system_unit_does_not_mask_same_name_failed_user_unit() {
     let unit = "same-name.service";
@@ -190,11 +508,16 @@ fn ignored_system_unit_does_not_mask_same_name_failed_user_unit() {
 }
 
 #[test]
-fn settling_units_require_stable_health_and_preserve_ignored_failures() {
+fn settling_units_require_stable_health_and_preserve_diagnostics() {
     let first = "first.service loaded failed failed first failure";
     let second = "second.service loaded failed failed second failure";
     let settling = sample(&[
         record("system-failed", &[first]),
+        record("advisory-unit", &["app", "reader.service"]),
+        record(
+            "user-transition",
+            &["app", "reader.service", "activating/start-pre", "600"],
+        ),
         record("user", &["app", "1000", "active", "ok", "ok"]),
         record("expected-unit", &["app", "app.service"]),
         record(
@@ -212,6 +535,11 @@ fn settling_units_require_stable_health_and_preserve_ignored_failures() {
         ),
     ]);
     let healthy = sample(&[
+        record("advisory-unit", &["app", "reader.service"]),
+        record(
+            "user-failed",
+            &["app", "reader.service loaded failed failed details"],
+        ),
         record("system-failed", &[second]),
         record("system-failed", &[second]),
         record("user", &["app", "1000", "active", "ok", "ok"]),
@@ -254,6 +582,13 @@ fn settling_units_require_stable_health_and_preserve_ignored_failures() {
     .unwrap();
     assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
     assert_eq!(report.ignored_system_failures, [first, second]);
+    assert_eq!(
+        report.advisories,
+        BTreeSet::from([
+            "user=app unit=reader.service state=activating".into(),
+            "user=app unit=reader.service state=failed".into()
+        ])
+    );
     assert_eq!(report.attempts, 3);
     assert!(matches!(progress[0], (1, HealthDecision::Settling { .. })));
     assert!(matches!(progress[1], (2, HealthDecision::Settling { .. })));
@@ -361,26 +696,23 @@ fn restarting_user_unit_gets_diagnostics_when_readiness_cannot_settle() {
 }
 
 #[test]
-fn baseline_timer_does_not_trigger_failure_diagnostics() {
-    let observation = sample(&[record(
-        "system-transition",
-        &["timer-work.service", "activating/start", "timer"],
-    )]);
-    let mut runtime = HostRuntime::new(
-        FakeRunner::samples([probe_absent(), observation]),
-        PathBuf::from("/repo"),
-        DryRun::No,
-    )
-    .unwrap();
-    let report = check_managed_health_with_ignored_system_units(
-        &mut runtime,
-        &target_with_local(true),
-        &BTreeSet::new(),
-    )
-    .unwrap();
-    assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
-    assert!(report.failure_excerpts.is_empty());
-    assert_eq!(runtime.into_runner().requests.len(), 2);
+fn baseline_timer_does_not_trigger_failure_diagnostics_even_with_conflicting_markers() {
+    let unit = "timer-work.service";
+    for markers in [
+        String::new(),
+        record("advisory-unit", &["", unit]) + &record("ignore-unit", &["", unit]),
+    ] {
+        let observation = sample(&[
+            markers,
+            record("system-transition", &[unit, "activating/start", "timer"]),
+        ]);
+        let mut runtime = runtime_with([probe_absent(), observation]);
+        let report = check_managed_health(&mut runtime, &target_with_local(true)).unwrap();
+        assert!(matches!(report.decision, HealthDecision::Healthy { .. }));
+        assert!(report.failure_excerpts.is_empty());
+        assert!(report.advisories.is_empty());
+        assert_eq!(runtime.into_runner().requests.len(), 2);
+    }
 }
 
 #[test]

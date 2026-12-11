@@ -271,6 +271,7 @@ pub struct NativeFleetEffects<'a> {
 
 #[derive(Clone, Debug)]
 struct WorkflowWarning {
+    phase: Phase,
     host: String,
     detail: String,
 }
@@ -572,18 +573,37 @@ impl<'a> NativeFleetEffects<'a> {
         } else {
             SummaryMode::BuildLike
         };
+        let mut health_advisories = BTreeMap::<&str, Vec<&str>>::new();
+        for warning in &self.workflow_warnings {
+            if warning.phase == Phase::Health {
+                health_advisories
+                    .entry(&warning.host)
+                    .or_default()
+                    .push(&warning.detail);
+            }
+        }
         let hosts = if host_action {
             self.selection
                 .ordered
                 .iter()
                 .map(|host| {
+                    let advisories = health_advisories
+                        .get(host.as_str())
+                        .map(Vec::as_slice)
+                        .unwrap_or_default();
                     if self.invocation.action == Action::Prepare {
-                        return (host.clone(), self.preparation_summary(host, interrupted));
+                        return (
+                            host.as_str(),
+                            self.preparation_summary(host, interrupted),
+                            advisories,
+                        );
                     }
                     let rollback_succeeded = self.rollback_succeeded.contains(host);
                     let rollback_failed = self.rollback_failed.contains(host);
                     let health_failed = self.health_failed.contains(host);
                     let deploy_failed = self.deploy_failed.contains(host);
+                    let optional_deploy_failure =
+                        deploy_failed && self.inventory.hosts[host].deploy == DeployMode::Optional;
                     let check_failed = self.bootstrap_failed.contains(host);
                     let fully_skipped =
                         deployment && self.inventory.hosts[host].deploy == DeployMode::Skip;
@@ -608,21 +628,18 @@ impl<'a> NativeFleetEffects<'a> {
                         deploy_skipped: self.deploy_skipped.contains(host),
                         deploy_failed,
                         optional_snapshot_skipped: self.optional_snapshot_skipped.contains(host),
-                        optional_rollback_succeeded: self.inventory.hosts[host].deploy
-                            == DeployMode::Optional
-                            && rollback_succeeded,
-                        optional_rollback_failed: self.inventory.hosts[host].deploy
-                            == DeployMode::Optional
-                            && rollback_failed,
+                        optional_rollback_succeeded: optional_deploy_failure && rollback_succeeded,
+                        optional_rollback_failed: optional_deploy_failure && rollback_failed,
                         rollback_succeeded: rollback_succeeded && !health_failed && !deploy_failed,
                         rollback_failed: rollback_failed && !health_failed && !deploy_failed,
                         deploy_rollback_succeeded: deploy_failed && rollback_succeeded,
                         deploy_rollback_failed: deploy_failed && rollback_failed,
                         health_failed,
+                        health_advisories: !advisories.is_empty(),
                         health_rollback_succeeded: health_failed && rollback_succeeded,
                         health_rollback_failed: health_failed && rollback_failed,
                     };
-                    (host.clone(), facts.final_state(mode))
+                    (host.as_str(), facts.final_state(mode), advisories)
                 })
                 .collect::<Vec<_>>()
         } else {
@@ -642,7 +659,7 @@ impl<'a> NativeFleetEffects<'a> {
         self.progress.workflow_summary(
             &self.invocation.action,
             phases,
-            hosts.iter().map(|(host, status)| (host.as_str(), *status)),
+            hosts,
             if outcome.is_ok() && !self.workflow_warnings.is_empty() {
                 WorkflowResult::SuccessWithWarnings
             } else if outcome.is_ok() {
@@ -2402,6 +2419,7 @@ impl<'a> NativeFleetEffects<'a> {
                         {
                             self.optional_snapshot_skipped.insert(host.clone());
                             self.workflow_warnings.push(WorkflowWarning {
+                                phase: Phase::Snapshot,
                                 host: host.clone(),
                                 detail: "snapshot unavailable".to_owned(),
                             });
@@ -3262,6 +3280,7 @@ impl<'a> NativeFleetEffects<'a> {
             if outcome.deferred {
                 self.acquisition_deferred.insert(outcome.host.clone());
                 self.workflow_warnings.push(WorkflowWarning {
+                    phase: Phase::Acquire,
                     host: outcome.host.clone(),
                     detail: "prefetch deferred until first activation".to_owned(),
                 });
@@ -3276,6 +3295,7 @@ impl<'a> NativeFleetEffects<'a> {
                 }
                 if outcome.policy == DeployMode::Optional {
                     self.workflow_warnings.push(WorkflowWarning {
+                        phase: Phase::Acquire,
                         host: outcome.host,
                         detail: format!("acquisition failed: {error:#}"),
                     });
@@ -3438,6 +3458,7 @@ impl<'a> NativeFleetEffects<'a> {
                 if let Some(detail) = outcome.cleanup_error {
                     self.progress.message(format!("{host} · {detail}"));
                     self.workflow_warnings.push(WorkflowWarning {
+                        phase: Phase::Deploy,
                         host: host.clone(),
                         detail,
                     });
@@ -3463,6 +3484,7 @@ impl<'a> NativeFleetEffects<'a> {
                 if let Err(error) = outcome.result {
                     if outcome.policy == DeployMode::Optional {
                         self.workflow_warnings.push(WorkflowWarning {
+                            phase: Phase::Deploy,
                             host: host.clone(),
                             detail: format!("activation failed: {error:#}"),
                         });
@@ -3530,6 +3552,7 @@ impl<'a> NativeFleetEffects<'a> {
                     Err(error) => {
                         self.progress
                             .host_failed(&host, format!("health transport failed: {error:#}"));
+                        self.health_failed.insert(host.clone());
                         failures.push(format!(
                             "{host}: post-switch health transport failed: {error:#}"
                         ));
@@ -3588,9 +3611,14 @@ impl<'a> NativeFleetEffects<'a> {
                 |_| forward_work.as_ref().is_some_and(ForwardWorkGuard::stopped),
                 |_, (host, result)| match result {
                     Ok(report) => match report.decision {
-                        super::health::HealthDecision::Healthy { .. } => {
-                            progress.host_status(host, HostStatus::HealthDone)
-                        }
+                        super::health::HealthDecision::Healthy { .. } => progress.host_status(
+                            host,
+                            if report.advisories.is_empty() {
+                                HostStatus::HealthDone
+                            } else {
+                                HostStatus::HealthWarnings
+                            },
+                        ),
                         super::health::HealthDecision::Settling { .. } => {
                             progress.host_failed(host, "health is still settling")
                         }
@@ -3609,6 +3637,16 @@ impl<'a> NativeFleetEffects<'a> {
             for (host, checked) in checked.into_iter().flatten() {
                 match checked {
                     Ok(report) => {
+                        for advisory in &report.advisories {
+                            self.workflow_warnings.push(WorkflowWarning {
+                                phase: Phase::Health,
+                                host: host.clone(),
+                                detail: format!("rollout advisory · {advisory}"),
+                            });
+                        }
+                        for diagnostic in &report.rollout_diagnostics {
+                            self.progress.message(format!("{host} · {diagnostic}"));
+                        }
                         for failure in &report.ignored_system_failures {
                             self.progress
                                 .detail(format!("{host} · health ignored system unit · {failure}"));
@@ -3618,15 +3656,18 @@ impl<'a> NativeFleetEffects<'a> {
                         }
                         match &report.decision {
                             super::health::HealthDecision::Healthy { .. } => {
-                                self.progress.host_status(&host, HostStatus::HealthDone);
+                                let status = if report.advisories.is_empty() {
+                                    "ok"
+                                } else {
+                                    "warnings"
+                                };
                                 self.progress.detail(format!(
-                                    "{host} · health ok · {} attempt{}",
+                                    "{host} · health {status} · {} attempt{}",
                                     report.attempts,
                                     if report.attempts == 1 { "" } else { "s" }
                                 ));
                             }
                             super::health::HealthDecision::Settling { .. } => {
-                                self.progress.host_failed(&host, "health is still settling");
                                 self.health_failed.insert(host.clone());
                                 failures.push(health_failure_message(
                                     &host,
@@ -3635,7 +3676,6 @@ impl<'a> NativeFleetEffects<'a> {
                                 ));
                             }
                             super::health::HealthDecision::ServiceFailure { .. } => {
-                                self.progress.host_failed(&host, "service health failed");
                                 self.health_failed.insert(host.clone());
                                 failures.push(health_failure_message(
                                     &host,
@@ -3644,7 +3684,6 @@ impl<'a> NativeFleetEffects<'a> {
                                 ));
                             }
                             super::health::HealthDecision::StructuralFailure { .. } => {
-                                self.progress.host_failed(&host, "structural health failed");
                                 self.health_failed.insert(host.clone());
                                 failures.push(health_failure_message(
                                     &host,
@@ -3655,8 +3694,6 @@ impl<'a> NativeFleetEffects<'a> {
                         }
                     }
                     Err(error) => {
-                        self.progress
-                            .host_failed(&host, format!("health probe failed: {error:#}"));
                         self.health_failed.insert(host.clone());
                         failures.push(format!(
                             "{host}: post-switch health probe failed: {error:#}"

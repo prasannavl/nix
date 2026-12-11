@@ -1549,14 +1549,33 @@ impl ProgressReporter {
     }
 
     pub fn host_skipped(&self, host: &str, summary: impl Into<String>) {
-        self.host_nonfatal(host, summary.into(), HostRowState::Skipped);
+        self.host_nonfatal(
+            host,
+            summary.into(),
+            HostRowState::Skipped,
+            RowOutcome::Skipped,
+        );
     }
 
     pub fn host_warning(&self, host: &str, summary: impl Into<String>) {
-        self.host_nonfatal(host, summary.into(), HostRowState::Warning);
+        self.host_nonfatal(
+            host,
+            summary.into(),
+            HostRowState::Warning,
+            RowOutcome::Skipped,
+        );
     }
 
-    fn host_nonfatal(&self, host: &str, summary: String, state: HostRowState) {
+    pub fn host_done_with_warning(&self, host: &str, summary: impl Into<String>) {
+        self.host_nonfatal(
+            host,
+            summary.into(),
+            HostRowState::Warning,
+            RowOutcome::Succeeded,
+        );
+    }
+
+    fn host_nonfatal(&self, host: &str, summary: String, state: HostRowState, outcome: RowOutcome) {
         self.update_host_row(host, Redraw::Immediate, |row| {
             if row.outcome.is_some() || row.keep_interrupted(None) {
                 return;
@@ -1567,7 +1586,7 @@ impl ProgressReporter {
                 row.outcome = Some(RowOutcome::Unconfirmed);
                 return;
             }
-            row.outcome = Some(RowOutcome::Skipped);
+            row.outcome = Some(outcome);
             row.state = state;
             row.summary = (!summary.is_empty()).then_some(summary);
             row.task_started = None;
@@ -6813,6 +6832,21 @@ mod tests {
             Duration::from_secs(12),
         )
         .join("\n")
+    }
+
+    #[test]
+    fn completed_warning_colors_the_host_without_counting_a_skip() {
+        let mut reporter = interactive_reporter();
+        reporter.style = TerminalStyle::from_capabilities(true, false);
+        reporter.begin_host_dashboard(&["app".into()]);
+        reporter.host_done_with_warning("app", "health warnings");
+        let frame = host_frame(&reporter);
+        assert!(
+            frame.contains(&reporter.style.paint(Tone::Warning, "◇ health warnings")),
+            "{frame}"
+        );
+        assert!(frame.contains("done 1/1"), "{frame}");
+        assert!(!frame.contains("skipped"), "{frame}");
     }
 
     #[test]

@@ -2838,18 +2838,38 @@ esac
 }
 
 #[test]
-fn native_health_uses_inventory_policy_instead_of_ssh_alias() {
+fn native_health_uses_inventory_policy_and_summarizes_rollout_advisories() {
+    use abird_host_manager::terminal_style::{TerminalStyle, Tone};
     use base64::Engine as _;
+
+    #[derive(Clone, Copy, Debug)]
+    enum Sample {
+        Clean,
+        UserFailure,
+        Advisories,
+        AdvisoriesAndUserFailure,
+        AdvisoriesAndRollback,
+    }
+    use Sample::*;
 
     let system_failures = [
         "first.service loaded failed failed first system failure",
         "second.service loaded failed failed second system failure",
     ];
-    for (policy_present, user_failure, expected_success) in [
-        (true, false, true),
-        (false, false, false),
-        (true, true, false),
+    for (policy_present, sample) in [
+        (true, Clean),
+        (false, Clean),
+        (true, UserFailure),
+        (true, Advisories),
+        (true, AdvisoriesAndUserFailure),
+        (true, AdvisoriesAndRollback),
     ] {
+        let advisories = matches!(
+            sample,
+            Advisories | AdvisoriesAndUserFailure | AdvisoriesAndRollback
+        );
+        let user_failure = matches!(sample, UserFailure | AdvisoriesAndUserFailure);
+        let expected_success = policy_present && matches!(sample, Clean | Advisories);
         let temporary = tempdir();
         let repository = temporary.path().join("repository");
         let tools = temporary.path().join("tools");
@@ -2877,6 +2897,10 @@ fn native_health_uses_inventory_policy_instead_of_ssh_alias() {
             }},
             "config": {}
         });
+        if matches!(sample, AdvisoriesAndRollback) {
+            // Optional activation is not optional structural health.
+            inventory["hosts"]["app"]["deploy"] = "optional".into();
+        }
         if policy_present {
             inventory["hosts"]["app"]["healthCheck"] = serde_json::json!({
                 "ignore": ["first.service", "second.service"]
@@ -2926,6 +2950,43 @@ fn native_health_uses_inventory_policy_instead_of_ssh_alias() {
                 ],
             ));
         }
+        for owner in ["", "app"] {
+            records.push_str(&emit("ignore-unit", &[owner, "quiet.service"]));
+            let failed = "quiet.service loaded failed failed ignored-description";
+            if owner.is_empty() {
+                records.push_str(&emit("system-failed", &[failed]));
+            } else {
+                records.push_str(&emit("user-failed", &[owner, failed]));
+            }
+        }
+        if advisories {
+            // first.service is also in the inventory ignore list.
+            records.push_str(&emit("advisory-unit", &["", "first.service"]));
+            records.push_str(&emit("advisory-unit", &["", "worker.service"]));
+            records.push_str(&emit(
+                "system-transition",
+                &["worker.service", "activating/start", "timer"],
+            ));
+            records.push_str(&emit("advisory-unit", &["app", "reader.service"]));
+            for _ in 0..2 {
+                records.push_str(&emit(
+                    "user-failed",
+                    &[
+                        "app",
+                        "reader.service loaded failed failed raw-must-stay-private",
+                    ],
+                ));
+            }
+            records.push_str(&emit("advisory-unit", &["app", "worker.service"]));
+            records.push_str(&emit(
+                "user-transition",
+                &["app", "worker.service", "activating/start-pre", "600"],
+            ));
+        }
+        if matches!(sample, AdvisoriesAndRollback) {
+            // Missing state of a required unit is a structural, rollback-eligible failure.
+            records.push_str(&emit("expected-unit", &["app", "required.service"]));
+        }
         fs::write(&health, records).unwrap();
 
         let scripts = [
@@ -2969,6 +3030,9 @@ decoded=$(printf '%s\n' "$payload" | {
   done
 })
 case "$* $decoded" in
+  *'/run/current-system/sw/bin/readlink
+-f
+/run/current-system') printf '/nix/store/bbbbbbbb-nixos-system-app-old\n' ;;
   *'healthcheck_unit()'*)
     printf 'health-collected\n' >> "$NATIVE_HEALTH_LOG"
     printf 'collector-argv:%s\n' "$decoded" >> "$NATIVE_HEALTH_LOG"
@@ -3008,11 +3072,14 @@ esac
                 "--no-override",
                 "--build-host",
                 "local",
-                "--no-rollback",
                 "--force",
                 "--verbose",
             ])
             .env("PATH", path)
+            .env("TERM", "xterm")
+            .env_remove("NO_COLOR")
+            .env_remove("GITHUB_ACTIONS")
+            .env("NIXBOT_FORCE_COLOR", "1")
             .env("ABIRD_HOST_MANAGER_NIX", tools.join("nix"))
             .env("NATIVE_HEALTH_LOG", &log)
             .env("NATIVE_HEALTH_INVENTORY", &inventory_file)
@@ -3038,8 +3105,93 @@ esac
         assert_eq!(
             output.status.success(),
             expected_success,
-            "policy={policy_present} user_failure={user_failure}: {stderr}"
+            "policy={policy_present} sample={sample:?}: {stderr}"
         );
+        let (result, phase_label, host_label, tone) = if !expected_success {
+            ("failure", "FAIL", "fail health", Tone::Failure)
+        } else if advisories {
+            (
+                "success with warnings",
+                "WARN",
+                "health warnings",
+                Tone::Warning,
+            )
+        } else {
+            ("success", "ok", "ok", Tone::Success)
+        };
+        let style = TerminalStyle::from_capabilities(true, false);
+        let heading = style.paint(Tone::Emphasis, format!("Summary · deploy · {result}"));
+        let (live, summary) = stderr
+            .split_once(&heading)
+            .unwrap_or_else(|| panic!("{stderr}"));
+        let health_row = summary
+            .lines()
+            .find(|line| line.contains("Verify deployment health"))
+            .unwrap();
+        assert!(
+            health_row.contains(&style.paint(tone, "Verify deployment health")),
+            "{health_row}"
+        );
+        assert!(
+            health_row.contains(&format!(" · {phase_label} · ")),
+            "{health_row}"
+        );
+        assert!(!health_row.contains("skipped"), "{health_row}");
+        assert!(
+            summary.contains(&format!(
+                "{}  {}",
+                style.paint_host("app"),
+                style.paint(tone, host_label)
+            )),
+            "{summary}"
+        );
+        assert_eq!(
+            summary.contains("rolled back"),
+            matches!(sample, AdvisoriesAndRollback),
+            "{summary}"
+        );
+        assert_eq!(
+            live.contains("completed with warnings"),
+            advisories && expected_success,
+            "{live}"
+        );
+        assert_eq!(
+            summary.contains("rollout advisory"),
+            advisories,
+            "{summary}"
+        );
+        for scope in ["scope=system", "user=app"] {
+            let diagnostic = format!("health ignored · {scope} unit=quiet.service state=failed");
+            assert!(live.contains(&diagnostic), "{live}");
+        }
+        assert!(!summary.contains("quiet.service"), "{summary}");
+        assert!(!stderr.contains("ignored-description"), "{stderr}");
+        if advisories {
+            if expected_success {
+                assert!(
+                    live.contains(&style.paint(Tone::Warning, "◇ Verify deployment health")),
+                    "{live}"
+                );
+                assert!(!live.contains("app · health ok"), "{live}");
+            }
+            for detail in [
+                "scope=system unit=first.service state=failed",
+                "scope=system unit=worker.service state=activating",
+                "user=app unit=reader.service state=failed",
+                "user=app unit=worker.service state=activating",
+            ] {
+                let line = format!("rollout advisory · {detail}");
+                assert!(
+                    summary.contains(&style.paint(Tone::Warning, &line)),
+                    "{summary}"
+                );
+                assert_eq!(summary.matches(detail).count(), 1, "{summary}");
+                if expected_success {
+                    assert!(live.contains(&format!("app · {line}")), "{live}");
+                }
+            }
+            assert!(!stderr.contains("raw-must-stay-private"), "{stderr}");
+        }
         let effects = fs::read_to_string(&log).unwrap();
         assert_eq!(
             effects
