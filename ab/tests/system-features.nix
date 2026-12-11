@@ -37,6 +37,7 @@
     ];
   laptop = gpu system.hardware.devices.lenovoLegion5;
   asus = gpu system.hardware.devices.asusFa401wv;
+  backlight = asus.systemd.services."systemd-backlight@backlight:nvidia_wmi_ec_backlight";
   cachePackage = pkgs.writeShellScriptBin "kache" "exit 0";
   enabled = evaluate [
     system.modules.desktop.audio
@@ -74,6 +75,9 @@ in
   assert lib.hasInfix "/dev/dri/test-render" customWm.programs.sway.extraSessionCommands;
   assert laptop.hardware.nvidia.prime.nvidiaBusId == "PCI:1:0:0";
   assert asus.hardware.nvidia.prime.nvidiaBusId == "PCI:100:0:0";
+  # Standalone hardware profile works without the fleet policy module.
+  assert !(backlight ? rolloutHealth) && backlight.overrideStrategy == "asDropin";
+  assert backlight.unitConfig.ConditionPathExists == "!/sys/class/backlight/nvidia_wmi_ec_backlight";
   assert laptop.hardware.nvidia.package.drvPath == gpuPackage.drvPath;
   assert asus.hardware.nvidia.package.drvPath == gpuPackage.drvPath;
   assert enabled.services.pipewire.enable;

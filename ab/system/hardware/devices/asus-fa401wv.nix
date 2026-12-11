@@ -96,8 +96,18 @@
   # 0 successes) and adds early-boot churn. Skip the instance.
   # asDropin: the package ships the template, not this instance.
   systemd.services."systemd-backlight@backlight:nvidia_wmi_ec_backlight" = {
-    overrideStrategy = "asDropin";
-    unitConfig.ConditionPathExists = "!/sys/class/backlight/nvidia_wmi_ec_backlight";
+    lib,
+    options,
+    ...
+  }: {
+    config =
+      {
+        overrideStrategy = "asDropin";
+        unitConfig.ConditionPathExists = "!/sys/class/backlight/nvidia_wmi_ec_backlight";
+      }
+      // lib.optionalAttrs (options ? rolloutHealth) {
+        rolloutHealth = "ignore";
+      };
   };
 
   environment.sessionVariables = {

@@ -407,23 +407,22 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
   at the new generation. User-service failures should still be scoped to the
   deploy window, not stale display-session failures left behind by earlier
   compositor logout/login churn.
-- A host may declare exact system-unit exceptions under `healthCheck.ignore` in
-  the Nixbot inventory:
-
-  ```nix
-  hosts.pvl-a1.healthCheck.ignore = [
-    "systemd-backlight@backlight:nvidia_wmi_ec_backlight.service"
-  ];
-  ```
-
-  Nixbot validates this as a unique list of non-empty, whitespace-free unit
-  names. The selected host's policy follows canonical `resourceId` resolution
-  into its remote health command. Matching uses the exact first field from
-  `systemctl list-units --failed`; it is not a regular expression or substring
-  match. Policy-ignored rows remain logged as ignored system units, but do not
-  contribute to the failed system-unit verdict. The policy does not affect user
-  units, similarly named units, activation diagnostics, or other inventory
-  hosts.
+- Choose one owner for an exception:
+  - For a unit you control, declare `rolloutHealth` on the service or its exact
+    instance drop-in. The policy travels with that host generation.
+  - For a unit you cannot modify, `hosts.<host>.healthCheck.ignore` in the
+    Nixbot inventory remains a supported host policy. It takes a unique list of
+    non-empty, whitespace-free unit names for the selected host (resolved by
+    `resourceId`). The failed system-unit check compares the first field of each
+    `systemctl list-units --failed` row by exact name. Matching rows are logged
+    but do not fail that check. No globs or substring matching; user units,
+    transitions, activation failures, and other hosts are unaffected.
+- The `pvl-a1` candidate moves just the NVIDIA WMI backlight exception from
+  inventory to `rolloutHealth = "ignore"` on the existing ASUS drop-in. Wire the
+  module first; keep the marker and inventory removal together, and use a
+  marker-aware controller for the first rollout without the entry. The sysfs
+  skip condition is unchanged. See the
+  [A1 incident and migration](pvl-a1-nvidia-wmi-backlight-health-2026-09.md).
 - Post-switch health checks ignore transient failed Podman healthcheck runner
   units and instead query current Podman container health. The health check
   still fails immediately on ordinary failed system/user units and on Podman

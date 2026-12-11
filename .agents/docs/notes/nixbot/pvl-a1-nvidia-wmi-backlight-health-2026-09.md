@@ -58,14 +58,14 @@ subsequent failed-state resets. It is therefore a persistent firmware/kernel
 interface problem exposed by fresh brightness activity, not stale systemd state
 surviving Nixbot's reset.
 
-## Remedy boundary
+## September remedy options
 
 Keep the general Nixbot health behavior fail-closed. Do not add a global
 backlight exception or a post-switch `reset-failed`, because either would hide
 new service failures.
 
-If the unit should remain visible and usable but must not decide deploy health,
-add an exact-name, host-scoped Nixbot inventory policy. The intended shape is:
+The September workaround kept the failure visible but excluded it from the
+system-unit verdict through an exact-name `pvl-a1` inventory entry:
 
 ```nix
 pvl-a1 = {
@@ -75,11 +75,9 @@ pvl-a1 = {
 };
 ```
 
-Nixbot validates this policy as a unique list of non-empty, whitespace-free unit
-names. It passes the selected host's list into the remote health command,
-excludes exact first-field matches only from the system failed-unit verdict, and
-logs the excluded rows as ignored host policy. It does not affect user units,
-similarly named units, activation diagnostics, or any other host.
+Nixbot validated the list and logged exact matches as ignored host policy. The
+workaround did not affect user units, similarly named units, activation
+diagnostics, or other hosts.
 
 Alternatively, resolve the underlying behavior declaratively on `pvl-a1` after
 validating the desired brightness path:
@@ -92,23 +90,19 @@ validating the desired brightness path:
    This gives up systemd save/restore for that device and does not repair
    `systemd-logind` writes, so it needs an interactive brightness validation.
 
-## Implementation and validation
+## September validation
 
-The inventory now assigns only the NVIDIA WMI backlight instance to `pvl-a1`'s
-`healthCheck.ignore`. Nixbot validates and resolves that policy generically; the
-exception is not hard-coded into the health implementation.
-
-Regression coverage proves valid canonical-resource resolution, invalid-policy
-rejection, exact matching, continued failure for similar system units and user
-units, multi-unit remote quoting, successful-but-visible ignored failures, and
-normalized console output. The packaged Nixbot helper check passed all 245
-tests. The repository diff lint also passed its no-IFD root-output checks and
-evaluated all seven affected NixOS hosts.
+Regression coverage at the time checked valid canonical-resource resolution,
+invalid-policy rejection, exact matching, continued failure for similar system
+units and user units, multi-unit remote quoting, successful-but-visible ignored
+failures, and normalized console output. The packaged Nixbot helper check passed
+all 245 tests. The repository diff lint also passed its no-IFD root-output
+checks and evaluated all seven affected NixOS hosts.
 
 Diagnosis and implementation made no live unit-state, kernel-module, firmware,
 or deployment change.
 
-## 2026-10 follow-up: the instance is now suppressed
+## 2026-10 follow-up: suppressing the instance
 
 The Nixbot exception kept the failure visible but left the restart storm in
 place.
@@ -141,4 +135,26 @@ systemd.services."systemd-backlight@backlight:nvidia_wmi_ec_backlight" = {
   writes already fail with `EIO`.
 - Option 1 (working backlight interface) still open; needs the interactive
   validation above — a wrong `acpi_backlight=` can leave the panel unusable.
-- `pvl-a1` Nixbot `healthCheck.ignore` entry now redundant, deliberately kept.
+- The October change deliberately retained A1's now-redundant inventory entry.
+
+## Migration candidate: generation-owned rollout health
+
+`ab/system/hardware/devices/asus-fa401wv.nix` adds `rolloutHealth = "ignore"`
+inside the exact instance drop-in shown above. The negated sysfs condition still
+skips the restore when the device exists; `asDropin` still preserves the vendor
+template. The new setting changes the rollout verdict, not brightness handling.
+Only `pvl-a1` imports this hardware profile; `pvl-l5` is unchanged. Outside
+fleet-managed configurations the standalone profile still installs the same
+drop-in without requiring the rollout option.
+
+Local evaluation of the scoped A1 candidate produced exactly one rollout marker:
+`ignore/system/systemd-backlight@backlight:nvidia_wmi_ec_backlight.service`
+under `/etc/abird/fleet/rollout-health/`. Its rendered drop-in retained the
+original `ConditionPathExists`; the inventory contained no A1 exception. Use a
+marker-aware controller for the first rollout without that entry. Older
+generations have no marker from this edit; no live rollout was performed.
+
+This is an ownership change for A1, not an inventory API deprecation. For units
+the host cannot modify, `healthCheck.ignore` remains supported: log the exact
+failed system unit but omit it from that host's failed-system verdict. It does
+not ignore transitions or user units. A1 does not declare both.
