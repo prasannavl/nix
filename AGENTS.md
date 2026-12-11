@@ -89,11 +89,11 @@ When working on a repo-owned Cargo project:
   assume it is active in every shell or that a reflink hits.
 - Never prune the primary `target/` to retire a worktree.
 
-#### JavaScript package installs
+### Plans and parallel work
 
-- Use the package manager and lockfile declared by the project. Let it manage
-  its own ignored `node_modules/`; do not share mutable installs across
-  checkouts.
+- Follow the [TODO spec](.agents/plans/README.md#todo-spec). Use
+  `.agents/plans/TODO.md` for the index and `<plan>/TODO.md` for live work and
+  verification. Only the coordinator reconciles shared plan state.
 
 <!-- END common -->
 
@@ -105,20 +105,9 @@ Open-source (MIT); the `nix` lineage.
 
 <!-- BEGIN monorepo -->
 
-### Plans and parallel work
+### Planning and docs
 
-- Durable plan: `.agents/plans/<plan-id>.md`. Priority: the
-  `.agents/plans/queue/p<priority>-<plan-id>.md` symlink (P2 normal; P0 needs
-  explicit human promotion and a named incident coordinator). Live state:
-  `.agents/plans/work/<plan-id>/README.md` with append-only `events/` as the
-  authoritative record. Closeout moves to `.agents/plans/archive/` and
-  `.agents/plans/done/`, removes the queue symlink and keeps the raw events.
-- A plan directory belongs to the `@owner` on the queue line. Only the
-  coordinator reconciles `.agents/plans/TODO.md`.
-- Plan IDs use `<creation-year>-w<creation-iso-week>-<kebab-name>` and stay
-  stable across queue moves, work, closeout, archival and reopening.
-- Start at `.agents/plans/README.md` (overview + spec) and work from
-  `.agents/plans/TODO.md` (the queue).
+- Keep existing plan IDs stable.
 - **Docs.** Before loading context, list `.agents/docs/` 2-3 levels deep as
   needed and read the relevant subtree; there is no docs index file to maintain.
 - Record reusable, user-approved processes in `.agents/docs/playbooks/` and
