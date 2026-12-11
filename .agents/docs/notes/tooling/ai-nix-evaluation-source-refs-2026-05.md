@@ -10,8 +10,8 @@ This note applies to AI-agent validation commands in this repo: `nix eval`,
 
 - Do not use explicit `path:` flake refs for AI-driven repo evaluation.
 - Use Git-aware refs so Nix snapshots the tracked repo state and does not copy
-  ignored or untracked build output such as `target/`, `tmp/`, `.direnv/`, or
-  `result`.
+  ignored or untracked build output such as `target/`, `node_modules/`,
+  `.cache/`, or `.direnv/`.
 - From the repo root, prefer `.`:
 
   ```bash

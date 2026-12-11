@@ -2,27 +2,24 @@
 
 <!-- BEGIN common -->
 
-## Shared conventions
+## Common
 
-These are byte-identical across all abird repositories. Repo-specific rules
-follow the markers below.
+### Shared conventions
 
 - **Source of truth.** Live source, tests and executed results outrank dated
-  prose. Start at `.agents/plans/README.md` (overview + spec), then work from
-  `.agents/plans/TODO.md` (the queue).
+  prose. Follow the repository's planning entry point where it has one.
 - **XDG paths.** Where the project owns user config, data, cache or state,
   resolve it under `$XDG_*_HOME/abird/<project>` — an absolute XDG base, falling
   back to `HOME` when unset. No legacy or alternate root.
-- **Shared `.gitignore`.** The block at the top of `.gitignore` is identical
-  across repos; repo-specific entries follow it. Keep it mechanical.
+- **Shared `.gitignore`.** Keep shared blocks mechanical; place repo-specific
+  entries after them.
 - **Preserve other work.** Never revert or overwrite changes you did not make.
 - **Owned changes only.** Commit only the paths you changed for the request.
   Before committing, inspect `git diff --cached --stat`; if it lists files you
   did not touch, stop and ask — unless the user explicitly asked you to include
   them.
-- **Ownership.** A plan directory belongs to the `@owner` on the queue line, and
-  the coordinator alone reconciles `.agents/plans/TODO.md`; do not edit another
-  owner's plan or worktree unless the user explicitly asks.
+- **Ownership.** Do not edit another owner's plan or worktree unless the user
+  explicitly asks. Follow the repository's rules for reconciling shared plans.
 - **Clean pushes.** Do not push from a dirty worktree unless the user explicitly
   asked to include those changes; otherwise commit/stash your own change first,
   or push from a clean temporary worktree.
@@ -38,31 +35,77 @@ follow the markers below.
   rewrite, `reset --hard`, branch deletion, or touching another agent's staged
   or uncommitted work — without explicit user confirmation for each action. A
   request to "commit" or "apply" is not authorization to push.
-- **Master pushes.** Never push `master`/`main` on your own initiative — not
-  after commit, merge, rebase, cherry-pick, worktree sync, or task completion.
-  Commit freely on your own branch; pushing any set to master is a handoff
-  awaiting human review of that set. Fresh, explicit approval each time; earlier
-  or blanket approval does not carry over.
 
-## Store hygiene (Nix)
+### Worktrees and scratch
 
-- Never pass a filesystem path to `builtins.getFlake` (`"/abs/repo"`,
-  `"path:/abs/repo"`, `(toString ./.)`): it uses the path fetcher, copying the
-  whole worktree (`.git/`, `target/`, ignored files) into the store per call.
-  Since content changes, every call re-hashes — no dedup, cache or reuse — and
-  copies persist until manual GC (measured 13-86 GiB/call, ~200 GiB/day in
-  per-host eval loops). Use `"git+file:///abs/repo"` (tracked only, stable hash)
-  or the flake's `self`; keep build output out of the tree (`CARGO_TARGET_DIR`).
-  CLI refs (`nix build .`, `/abs/repo`, `nix flake metadata <path>`) are safe:
-  they detect the git tree.
-- Never leave `target/<name> -> /nix/store/...` symlinks: indirect GC roots that
-  pin store paths forever; `du` and mtime cleanup never reclaim them.
+- Add a linked worktree only when isolation is needed and repository rules allow
+  it.
+- Scratch: gitignored `.cache/` in either checkout; a short real temp path only
+  when required. Budget 100 GB per repo across checkouts, check host headroom,
+  and measure by free-space delta (`du` overcounts shared extents).
+- Own your space: keep needed results, clear disposable scratch at closeout even
+  below budget, and when retiring a handed-off worktree with no unique work
+  delete its dedicated scratch/build tree under repo rules. Keep the primary
+  checkout's normal build outputs.
+- Any agent may delete a whole named `.cache/` tree idle >7 days after verifying
+  path and inactivity (mtime alone isn't proof); never prune single files or
+  `.cache/` itself, and leave active, retained or project-managed state. If
+  nothing is safe, stop adding scratch and report it.
+
+### Common language and tooling
+
+#### Store hygiene (Nix)
+
+- Refs: use `.#attr`, `/abs/repo#attr`, `git+file:///abs/repo` (pin `rev` for
+  exact snapshots) or the flake's `self`. Never pass a live checkout to
+  `builtins.getFlake` (`"/abs/repo"`, `"path:/abs/repo"`, `(toString ./.)`) or
+  use CLI `path:` on one: the path fetcher copies the entire tree, including
+  ignored files and generated output, even offline or in a dry run. Use `path:`
+  only for prepared inputs and `--no-link` when nothing is retained. No result
+  links inside build or cache directories: they pin store paths.
+
+#### Rust
+
+When working on a repo-owned Cargo project:
+
+- Primary checkout: plain `cargo` into its normal `target/`, kept warm. Never
+  set `CARGO_TARGET_DIR` or any build-dir override there.
+- Linked worktree only: an absolute
+  `CARGO_TARGET_DIR=<primary>/.cache/build/<worktree-id>/` — under the primary
+  checkout, never the worktree, so seeding reflinks against `<primary>/target`
+  (same filesystem) and the repo keeps one `.cache` to inspect and prune; a
+  relative value would resolve against the CWD. Use repo-specified tooling where
+  it exists; never share `CARGO_BUILD_BUILD_DIR`. Maximize reuse, don't skip:
+  seed the non-workspace (registry) `deps/`, `.fingerprint/` and `build/`
+  entries from the primary `target/` with `cp --reflink=always -a` and preserved
+  relative paths. Cargo matches per unit, so identical-input entries are Fresh
+  and the rest rebuild — a different toolchain, profile, target triple or
+  feature set only reduces reuse, so seed anyway; an rlib without its
+  fingerprint is never Fresh, and `build/` outputs are what kache cannot cover.
+  No reflink support → copy only within the 100 GB budget, or skip. Never seed
+  workspace-crate fingerprints or `incremental/`, and never hardlink or clone
+  the whole target. Verify reuse (`fresh:true` in
+  `cargo build --message-format=json`); keep kache where configured and don't
+  assume it is active in every shell or that a reflink hits.
+- Never prune the primary `target/` to retire a worktree.
+
+#### JavaScript package installs
+
+- Use the package manager and lockfile declared by the project. Let it manage
+  its own ignored `node_modules/`; do not share mutable installs across
+  checkouts.
 
 <!-- END common -->
 
+<!-- BEGIN repo-specific -->
+
+## Repository
+
+Open-source (MIT); the `nix` lineage.
+
 <!-- BEGIN monorepo -->
 
-## Plans and parallel work
+### Plans and parallel work
 
 - Durable plan: `.agents/plans/<plan-id>.md`. Priority: the
   `.agents/plans/queue/p<priority>-<plan-id>.md` symlink (P2 normal; P0 needs
@@ -70,25 +113,28 @@ follow the markers below.
   `.agents/plans/work/<plan-id>/README.md` with append-only `events/` as the
   authoritative record. Closeout moves to `.agents/plans/archive/` and
   `.agents/plans/done/`, removes the queue symlink and keeps the raw events.
+- A plan directory belongs to the `@owner` on the queue line. Only the
+  coordinator reconciles `.agents/plans/TODO.md`.
 - Plan IDs use `<creation-year>-w<creation-iso-week>-<kebab-name>` and stay
   stable across queue moves, work, closeout, archival and reopening.
 - Start at `.agents/plans/README.md` (overview + spec) and work from
   `.agents/plans/TODO.md` (the queue).
 - **Docs.** Before loading context, list `.agents/docs/` 2-3 levels deep as
   needed and read the relevant subtree; there is no docs index file to maintain.
-- Scan `.agents/docs/lang-patterns/<language>.md` before editing a language, and
-  `.agents/docs/design-patterns/` for architecture rules.
 - Record reusable, user-approved processes in `.agents/docs/playbooks/` and
   task-specific memory in `.agents/docs/notes/`; keep notes scoped to one task.
 - Treat `.agents/docs` updates as a closeout gate for non-trivial work.
-- Use `.agents/runs/<session>/` for temporary parallel work (and
-  `.agents/runs/locks` for cross-agent locks); use `worktrees/<session>` for
-  multi-file edits; clean up on success.
-- Keep temporary files in `tmp/` at the repo root and clean them up, or ask
-  before keeping them for debugging.
+- Use `.agents/runs/<session>/` for coordination and `.agents/runs/locks` for
+  cross-agent locks. Use `worktrees/<session>` when isolation is needed; clean
+  up on success.
 
-## Safety
+### Safety
 
+- **Master pushes.** Never push `master`/`main` on your own initiative — not
+  after commit, merge, rebase, cherry-pick, worktree sync, or task completion.
+  Commit freely on your own branch; pushing any set to master is a handoff
+  awaiting human review of that set. Fresh, explicit approval each time; earlier
+  or blanket approval does not carry over.
 - This monorepo requires an explicit instruction before any commit or push, not
   only before destructive operations.
 - Do not use `path:` flake refs for validation or builds. From the repo root use
@@ -99,17 +145,21 @@ follow the markers below.
   but never read their contents, directly or indirectly.
 - Do not commit `.terraform/`, `*.tfstate` or `*.tfstate.*`.
 
-## Gates
+### Repository language and tooling
+
+- Scan `.agents/docs/lang-patterns/<language>.md` before editing a language, and
+  `.agents/docs/design-patterns/` for architecture rules.
+- For Rust packages under `pkgs/`, follow the workspace and packaging rules in
+  [.agents/docs/lang-patterns/rust.md](.agents/docs/lang-patterns/rust.md).
+- For Node, Bun and other packages, follow the owning package's pinned tools and
+  the
+  [language packaging rules](.agents/docs/design-patterns/language-packaging.md).
+
+#### Gates
 
 `nix fmt` and `nix run .#lint`; the `pre-push` hook runs the diff-based lint,
 and `nix flake check` runs the full reproducible build and lint.
 
 <!-- END monorepo -->
-
-<!-- BEGIN repo-specific -->
-
-## Repository
-
-Open-source (MIT); the `nix` lineage.
 
 <!-- END repo-specific -->
