@@ -3,7 +3,9 @@
 The ten current root `AGENTS.md` files use two sections:
 
 - **Common:** shared repo policy and a language/tooling subsection. Keep the
-  shared text identical; include only tooling blocks that apply.
+  shared text identical; include only tooling blocks that apply. Design, batch
+  validation and avoiding overengineering belong in Shared conventions;
+  project-specific gates stay local.
 - **Repository:** local constraints and a language/tooling subsection for
   toolchain selection, component boundaries and validation commands. Local
   worktree restrictions still apply.
