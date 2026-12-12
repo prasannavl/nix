@@ -92,6 +92,8 @@
   server = ab.build.crane {
     inherit cargoExtraArgs craneLib rustPlatform;
     attrs = commonRustAttrs;
+    # The dependency build uses real sources; test only the final, patched server.
+    depsOnlyAttrs.doCheck = false;
     finalAttrs = {
       inherit patches;
     };
