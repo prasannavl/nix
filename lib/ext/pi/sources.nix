@@ -184,8 +184,8 @@
   "pi-subagents" = {
     kind = "npm";
     package = "@gotgenes/pi-subagents";
-    version = "26.0.2";
-    srcHash = "sha256-pQ5YtYJOTlUlnsJwv/UkoMSXTt5wU2N9AqIXN+SkqKU=";
+    version = "27.0.0";
+    srcHash = "sha256-5HTvWu0IhpuMa+xAcEeZQL+UCecK+hT2QmUVNPEOwCQ=";
   };
 
   "pi-tool" = {
