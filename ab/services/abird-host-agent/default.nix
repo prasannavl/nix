@@ -124,6 +124,14 @@
       ${pkgs.coreutils}/bin/sleep 0.1
     done
   '';
+  reloadUserHoldReady = pkgs.writeShellScript "abird-host-agent-recheck-holds" ''
+    if [ ! -e ${lib.escapeShellArg userHoldReadyMarker} ]; then
+      echo 'Abird hold reconciliation did not publish the user readiness marker' >&2
+      # A failed reload leaves a oneshot active. Close the gate instead.
+      ${pkgs.systemd}/bin/systemctl --user --no-block --job-mode=replace-irreversibly stop ${userHoldReadyUnit}
+      exit 1
+    fi
+  '';
   compactPaths = paths: let
     uniquePaths = lib.unique paths;
   in
@@ -760,10 +768,13 @@ in {
       text = ''
         case "''${NIXOS_ACTION-}" in
           switch|test)
-            ${pkgs.systemd}/bin/systemd-tmpfiles --create \
-              --prefix=${lib.escapeShellArg cfg.stateDirectory} \
-              --prefix=/run/abird-host-agent
-            ${lib.concatStringsSep "\n" holdReconcileCommands}
+            (
+              set -e
+              ${pkgs.systemd}/bin/systemd-tmpfiles --create \
+                --prefix=${lib.escapeShellArg cfg.stateDirectory} \
+                --prefix=/run/abird-host-agent
+              ${lib.concatStringsSep "\n" holdReconcileCommands}
+            )
             ;;
         esac
       '';
@@ -887,11 +898,14 @@ in {
             (lib.optionalAttrs (declaredGatedUsers != []) {
               abird-host-agent-holds-ready = {
                 description = "Wait for Abird host hold reconciliation";
-                restartIfChanged = true;
-                restartTriggers = [resourceManifest desiredResourceStateManifest];
+                # Recheck the generation marker without stopping reverse Requires=.
+                restartIfChanged = false;
+                reloadIfChanged = true;
+                reloadTriggers = [resourceManifest desiredResourceStateManifest];
                 serviceConfig = {
                   Type = "oneshot";
                   ExecStart = waitForUserHoldReady;
+                  ExecReload = reloadUserHoldReady;
                   RemainAfterExit = true;
                 };
               };

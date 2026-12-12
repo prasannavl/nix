@@ -518,8 +518,11 @@ in
   assert builtins.elem "abird-host-agent-holds-ready.service" config.systemd.user.targets.demo-user-ready.requires;
   assert config.systemd.user.services.abird-host-agent-holds-ready.serviceConfig.Type == "oneshot";
   assert !(config.systemd.user.services.abird-host-agent-holds-ready.serviceConfig ? TimeoutStartSec);
-  assert config.systemd.user.services.abird-host-agent-holds-ready.restartIfChanged == true;
-  assert config.systemd.user.services.abird-host-agent-holds-ready.restartTriggers == [resourceManifest desiredResourceStateManifest];
+  assert !config.systemd.user.services.abird-host-agent-holds-ready.restartIfChanged;
+  assert config.systemd.user.services.abird-host-agent-holds-ready.reloadIfChanged;
+  assert config.systemd.user.services.abird-host-agent-holds-ready.reloadTriggers == [resourceManifest desiredResourceStateManifest];
+  assert lib.hasSuffix "-abird-host-agent-recheck-holds"
+  (toString config.systemd.user.services.abird-host-agent-holds-ready.serviceConfig.ExecReload);
   assert builtins.elem "abird-host-agent-holds.service" config.systemd.services.demo.requires;
   assert builtins.elem "incus.service" config.systemd.services.abird-host-agent-holds.after;
   assert builtins.elem "user@2001.service" config.systemd.services.abird-host-agent-holds.wants;

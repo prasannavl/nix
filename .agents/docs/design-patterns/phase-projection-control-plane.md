@@ -560,7 +560,12 @@ delegate marker publication exclusively to a changed system unit:
 which creates a cross-manager deadlock. The ordinary system service repeats the
 same reconciliation at boot and after activation. The user readiness wait is
 bounded so any future ordering regression fails visibly instead of hanging a
-deployment indefinitely.
+deployment indefinitely. A changed user readiness gate reloads and checks the
+new marker instead of stopping. Stopping the gate propagates through its reverse
+`Requires=` edges and tears down unrelated resources. The system reconciler
+still enforces actual holds before publishing the marker. If the marker is
+absent, stop the gate explicitly: a failed systemd reload alone leaves it
+active.
 
 Every independent runtime lifecycle owner must carry the same cold-start gate as
 its public resource unit. Native Quadlet container units therefore require the
