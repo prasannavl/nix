@@ -2,6 +2,7 @@
   ab,
   fmtScript,
   lintScript,
+  updateConfig ? null,
   packageSet,
   pkgs,
 }: let
@@ -73,25 +74,28 @@
       exec env FMT_IN_NIX_SHELL=1 bash ${fmtScript} "$@"
     '';
   };
-in rec {
-  inherit formatterPackages lintPackages packageOps;
-
-  fmt = formatterApp;
-  lint = lintApp;
-  formatter = fmt;
-
-  apps = {
-    lint = {
-      type = "app";
-      program = "${lint}/bin/${lint.meta.mainProgram}";
-      inherit (lint) meta;
+  taskPackages =
+    {
+      fmt = formatterApp;
+      lint = lintApp;
+    }
+    // pkgs.lib.optionalAttrs (updateConfig != null) {
+      update = import ./update {
+        inherit pkgs;
+        inherit (updateConfig) policy imageQuery;
+      };
     };
-    fmt = {
-      type = "app";
-      program = "${fmt}/bin/${fmt.meta.mainProgram}";
-      inherit (fmt) meta;
-    };
-  };
-
-  packages = {inherit fmt lint;};
-}
+in
+  taskPackages
+  // {
+    inherit formatterPackages lintPackages packageOps;
+    formatter = taskPackages.fmt;
+    packages = taskPackages;
+    apps =
+      builtins.mapAttrs (_: app: {
+        type = "app";
+        program = "${app}/bin/${app.meta.mainProgram}";
+        inherit (app) meta;
+      })
+      taskPackages;
+  }

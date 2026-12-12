@@ -91,6 +91,7 @@ assert core.name == "ab-core"; let
             inherit ab pkgs;
             packageSet = packages.stdPackages;
             inherit (taskConfig) fmtScript lintScript;
+            updateConfig = taskConfig.update or null;
           };
         }
       )
