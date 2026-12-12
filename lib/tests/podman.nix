@@ -539,6 +539,9 @@
   nativeVerifyScriptPath = nativeVerifyUnit.serviceConfig.ExecStart;
 in
   assert failedAssertions == [];
+  assert builtins.all (check:
+    builtins.elem check config.system.checks
+    && !(builtins.elem check config.system.extraDependencies)) [quadletGeneratorCheck systemdUserGraphCheck];
   assert stack.user == "tester";
   assert stack.backend == "compose";
   assert laneStack.backend == "quadlet";

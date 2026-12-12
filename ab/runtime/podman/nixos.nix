@@ -3747,7 +3747,7 @@ in {
           podmanComposeQuadletGeneratorCheck = quadletGeneratorCheck;
           podmanComposeSystemdUserGraphCheck = systemdUserGraphCheck;
         };
-        extraDependencies = [
+        checks = [
           quadletGeneratorCheck
           systemdUserGraphCheck
         ];
