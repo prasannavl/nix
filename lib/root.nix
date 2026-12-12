@@ -304,6 +304,7 @@
   nixosImages = import ./images.nix {
     inherit machineProfiles mkNixosSystem;
     stacks = rootLib.stacks;
+    repoSource = inputs.self.outPath;
   };
 
   # We use this for build plan cache.

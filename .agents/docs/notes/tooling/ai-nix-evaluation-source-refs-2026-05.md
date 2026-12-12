@@ -8,10 +8,14 @@ This note applies to AI-agent validation commands in this repo: `nix eval`,
 
 ## Rule
 
-- Do not use explicit `path:` flake refs for AI-driven repo evaluation.
+- Use explicit `path:` flake refs only for intentionally prepared inputs, never
+  for a working checkout.
 - Use Git-aware refs so Nix snapshots the tracked repo state and does not copy
   ignored or untracked build output such as `target/`, `node_modules/`,
   `.cache/`, or `.direnv/`.
+- Source selection and lock writes are independent. Use `--no-write-lock-file`
+  for read-only automation; use `--no-update-lock-file` when a release must fail
+  rather than resolve a missing or stale lock. Keep lock updates explicit.
 - From the repo root, prefer `.`:
 
   ```bash
@@ -56,36 +60,31 @@ explicit before evaluating. Prefer one of:
 
 Do not use `path:` as a convenience shortcut during AI evaluation.
 
-## Self-referencing flakes from Nix expressions
+## Source ownership
 
-- `builtins.getFlake "/abs/repo"` inside a `nix build --impure --expr` resolves
-  to a `path:` input, even when the path is a Git repository. The path fetcher
-  descends into git-ignored linked worktrees under `worktrees/` and fails on
-  unreadable leftovers (for example mode-`000` test fixtures under `tmp/`).
-- Force the Git fetcher through the shared helper `lib/flake/repo-flake.nix`,
-  which keeps the fetcher choice in one place and falls back to a plain path for
-  non-Git exports:
+- Inside a flake, reuse `self`. From a Nix expression outside the flake, use
+  `ab.repo.flake.self {repoRoot = ...;}` for a checkout (including linked
+  worktrees), or use `preparedSource` **instead** for an intentional Git-less
+  export. The producer owns the export contents. There is no ignore-file
+  fallback. Pass paths into shell-driven expressions as arguments, not Nix code.
+- Unlike the CLI, `builtins.getFlake (toString ./.)` and an absolute path string
+  passed to `builtins.getFlake` use the path fetcher. `--offline` and
+  `--dry-run` do not prevent copying.
+- The installer validates what it ships. Both standard and custom images embed
+  the exact snapshot used for target evaluation at `/etc/nixos`. A forbidden
+  name fails evaluation; validation cannot undo a prior acquisition. The CLI
+  accepts either `INSTALLER_REPO_ROOT` or `INSTALLER_PREPARED_SOURCE`. It does
+  not write lockfiles; specs, stores and result links stay outside a prepared
+  export. The offline installer may reopen that prepared tree as
+  `path:/etc/nixos`.
+- Reopening a prepared snapshot preserves source bytes, not Git revision
+  metadata.
+- Packages and checks select their own build inputs. See the
+  [isolated Rust example](isolated-rust-derivation-source.md).
 
-  ```nix
-  flake = import ${REPO_ROOT}/lib/flake/repo-flake.nix {repoRoot = ${REPO_ROOT};};
-  ```
+Offline regression tests (no system build or disk writes):
 
-  From another Nix file, use
-  `import ./relative/path/repo-flake.nix {inherit repoRoot;}`.
-- The helper's `git+file://` branch needs an impure evaluation context. Pass
-  `--impure` for `--expr`; in practice `--file` evaluations rooted in the
-  checkout accept the ref without `--impure`.
-- Do not re-derive `builtins.getFlake "git+file://..."` at call sites. This is
-  the shared behavior for `lib/ext/*/update.sh`, `pkgs/ext/*/update.sh`, and
-  `lib/installer/build-image.nix`; the `self-reference-fetcher` lint step
-  enforces it. See
-  `.agents/docs/notes/apps/tailscale-upstream-package-2026-05.md`.
-
-## builtins.getFlake uses a different default
-
-For programmatic input discovery, pass an intentional `git+file:///...?rev=` ref
-with the exact committed object ID. A plain absolute string passed to
-`builtins.getFlake` uses path fetching and can walk ignored worktrees/tmp,
-unlike the Git-aware CLI repository ref. Integration input discovery hit a
-permission refusal in an ignored worktree before correction to an explicit Git
-snapshot. Do not change permissions or use a path-flake workaround.
+```bash
+python3 -B ab/repo/tests/test_self_flake.py
+python3 -B lib/tests/repository/pvl/test_installer_source.py
+```

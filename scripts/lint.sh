@@ -725,9 +725,9 @@ run_root_flake_check() {
 	fi
 }
 
-# Repository self-reference must use ab/repo/self-flake.nix (Git fetcher); a
-# bare builtins.getFlake uses the path fetcher and walks Git-ignored worktrees.
-# Only the helper, offline-install.sh, and this guard may use it.
+# Repository self-reference must use ab/repo/self-flake.nix; a bare
+# builtins.getFlake uses the path fetcher and walks Git-ignored worktrees.
+# Only the helper, the prepared offline installer source, and this guard may use it.
 check_self_reference_fetcher() {
 	local file=""
 	local -a offenders=()

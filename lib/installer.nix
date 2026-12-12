@@ -1,10 +1,29 @@
 {
-  repoRoot ? ../.,
+  repoSource,
   userData ? import ../users/userdata.nix,
   userProfilesRoot ? ../users,
 }: let
   ab = import ../ab;
   systemComponent = ab.system;
+  # Repository shipping policy: validate names without following symlinks or
+  # changing the source used to evaluate the target configurations.
+  forbidden = rel: name:
+    builtins.elem name [".git" ".direnv" "result"]
+    || builtins.match "result-.*" name != null
+    || rel == "tmp"
+    || builtins.match "data/secrets/.*\\.key" rel != null;
+  validate = dir: prefix: let
+    entries = builtins.readDir dir;
+  in
+    builtins.all (name: let
+      rel = prefix + name;
+    in
+      if forbidden rel name
+      then throw "installer source: refusing to ship ${rel}; prepare an authorized source before evaluating the image"
+      else if entries.${name} == "directory"
+      then validate (dir + "/${name}") (rel + "/")
+      else true) (builtins.attrNames entries);
+  validatedSource = assert validate repoSource ""; repoSource;
 
   moduleFor = installerArgs @ {installerUsers ? {}, ...}: moduleArgs @ {
     inputs,
@@ -13,27 +32,6 @@
     pkgs,
     ...
   }: let
-    repoSource = lib.cleanSourceWith {
-      src = repoRoot;
-      filter = path: _type: let
-        root = toString repoRoot;
-        rel = lib.removePrefix "${root}/" (toString path);
-        base = baseNameOf path;
-        isSecretKey =
-          lib.hasPrefix "data/secrets/" rel
-          && lib.hasSuffix ".key" rel;
-      in
-        !(
-          base
-          == ".git"
-          || base == ".direnv"
-          || base == "result"
-          || lib.hasPrefix "result-" base
-          || rel == "tmp"
-          || lib.hasPrefix "tmp/" rel
-          || isSecretKey
-        );
-    };
     userProfiles = lib.filterAttrs (_: profile: profile != null) (builtins.listToAttrs (
       map
       (userName: let
@@ -50,7 +48,8 @@
     module = systemComponent.installer.module (
       installerArgs
       // {
-        inherit repoSource userData userProfiles;
+        repoSource = validatedSource;
+        inherit userData userProfiles;
         storageOverrideRepoPath = "ab/system/installer/storage-override.nix";
       }
     );

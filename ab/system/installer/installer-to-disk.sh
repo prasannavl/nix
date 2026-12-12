@@ -56,7 +56,9 @@ die() {
 ensure_runtime_shell() {
 	local runtime_shell_flag="${INSTALLER_TO_DISK_IN_NIX_SHELL:-0}"
 	local script_path
-	local flake_path
+	local root="${INSTALLER_REPO_ROOT:-}"
+	local prepared="${INSTALLER_PREPARED_SOURCE:-}"
+	local flake_ref source_kind=git
 	local -a runtime_packages=(
 		nixpkgs#bash
 		nixpkgs#coreutils
@@ -79,15 +81,32 @@ ensure_runtime_shell() {
 	fi
 
 	script_path="${BASH_SOURCE[0]:-$0}"
-	flake_path="${INSTALLER_REPO_ROOT:-}"
-	if [ -z "$flake_path" ]; then
-		flake_path="$(cd "$(dirname "${script_path}")" && pwd -P)"
-		while [ "$flake_path" != "/" ] && [ ! -f "$flake_path/flake.nix" ]; do
-			flake_path="$(dirname "$flake_path")"
+	[ -z "$root" ] || [ -z "$prepared" ] || die "Use either INSTALLER_REPO_ROOT or INSTALLER_PREPARED_SOURCE, not both"
+	if [ -n "$prepared" ]; then
+		root="$prepared"
+		source_kind=path
+	elif [ -z "$root" ]; then
+		root="$(cd "$(dirname "${script_path}")" && pwd -P)"
+		while [ "$root" != "/" ] && [ ! -f "$root/flake.nix" ]; do
+			root="$(dirname "$root")"
 		done
-		[ -f "$flake_path/flake.nix" ] || die "Could not find an enclosing flake.nix; set INSTALLER_REPO_ROOT"
 	fi
-	exec nix --quiet --no-warn-dirty shell --inputs-from "${flake_path}" "${runtime_packages[@]}" -c env INSTALLER_TO_DISK_IN_NIX_SHELL=1 INSTALLER_REPO_ROOT="$flake_path" bash "${script_path}" "$@"
+	[[ "$root" == /* && -f "$root/flake.nix" ]] || die "Expected an absolute source root containing flake.nix"
+	root="$(cd "$root" && pwd -P)"
+	if [ "$source_kind" = path ]; then
+		[[ ! -e "$root/.git" && ! -L "$root/.git" ]] || die "Prepared source must be Git-less; use INSTALLER_REPO_ROOT for a checkout"
+	else
+		[[ -e "$root/.git" ]] || die "Expected a Git checkout; use INSTALLER_PREPARED_SOURCE for an intentionally prepared export"
+	fi
+	flake_ref="$(INSTALLER_SOURCE_ROOT="$root" INSTALLER_SOURCE_KIND="$source_kind" nix eval --impure --raw --expr '
+		let root = builtins.getEnv "INSTALLER_SOURCE_ROOT"; in
+		builtins.flakeRefToString (
+			if builtins.getEnv "INSTALLER_SOURCE_KIND" == "path"
+			then { type = "path"; path = root; }
+			else { type = "git"; url = root; }
+		)
+	')"
+	exec nix --quiet --no-warn-dirty shell --no-write-lock-file --inputs-from "$flake_ref" "${runtime_packages[@]}" -c env INSTALLER_TO_DISK_IN_NIX_SHELL=1 bash "$script_path" "$@"
 }
 
 require_cmds() {

@@ -2,6 +2,7 @@
   machineProfiles,
   mkNixosSystem,
   stacks,
+  repoSource,
   ...
 }: let
   ab = import ../ab;
@@ -10,7 +11,7 @@
   hosts = import ../hosts {
     inherit machineProfiles mkNixosSystem stacks;
   };
-  installer = import ./installer.nix {};
+  installer = import ./installer.nix {repoSource = repoSource;};
   installerImages = systemComponent.installer.images {
     inherit hosts mkNixosSystem;
     moduleFor = installer.moduleFor;

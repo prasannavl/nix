@@ -61,6 +61,10 @@ Options:
   --list                List declared bundles and installable target images.
   -h, --help            Show this help.
 
+Source: discover a Git checkout or set INSTALLER_REPO_ROOT. For an
+intentionally prepared Git-less export, set INSTALLER_PREPARED_SOURCE instead.
+Prepared exports are not modified; specify --out-link to retain a result link.
+
 Target config file shape:
   {
     name = "installer-targets";
@@ -100,10 +104,44 @@ info() {
 	printf '%s\n' "$*" >&2
 }
 
+# Resolve the source before any Nix command can acquire it.
+init_source() {
+	local root="${INSTALLER_REPO_ROOT:-}"
+	local prepared="${INSTALLER_PREPARED_SOURCE:-}"
+
+	[ -z "$root" ] || [ -z "$prepared" ] || die "Use either INSTALLER_REPO_ROOT or INSTALLER_PREPARED_SOURCE, not both"
+	SOURCE_ARG=repoRoot
+	if [ -n "$prepared" ]; then
+		root="$prepared"
+		SOURCE_ARG=preparedSource
+	elif [ -z "$root" ]; then
+		root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+		while [ "$root" != "/" ] && [ ! -f "$root/flake.nix" ]; do
+			root="$(dirname "$root")"
+		done
+	fi
+	[[ "$root" == /* && -f "$root/flake.nix" ]] || die "Expected an absolute source root containing flake.nix"
+	REPO_ROOT="$(cd "$root" && pwd -P)"
+	if [ "$SOURCE_ARG" = preparedSource ]; then
+		[[ ! -e "$REPO_ROOT/.git" && ! -L "$REPO_ROOT/.git" ]] || die "Prepared source must be Git-less; use INSTALLER_REPO_ROOT for a checkout"
+	else
+		[[ -e "$REPO_ROOT/.git" ]] || die "Expected a Git checkout; use INSTALLER_PREPARED_SOURCE for an intentionally prepared export"
+	fi
+
+	require_cmds nix
+	REPO_REF="$(INSTALLER_SOURCE_ROOT="$REPO_ROOT" INSTALLER_SOURCE_ARG="$SOURCE_ARG" nix eval --impure --raw --expr '
+		let root = builtins.getEnv "INSTALLER_SOURCE_ROOT"; in
+		builtins.flakeRefToString (
+			if builtins.getEnv "INSTALLER_SOURCE_ARG" == "preparedSource"
+			then { type = "path"; path = root; }
+			else { type = "git"; url = root; }
+		)
+	')"
+}
+
 ensure_runtime_shell() {
 	local runtime_shell_flag="${INSTALLER_BUILDER_IN_NIX_SHELL:-0}"
 	local script_path
-	local flake_path
 	local -a runtime_packages=(
 		nixpkgs#bash
 		nixpkgs#coreutils
@@ -117,32 +155,11 @@ ensure_runtime_shell() {
 		return
 	fi
 
-	if ! command -v nix >/dev/null 2>&1; then
-		die "Required command not found: nix"
-	fi
-
 	script_path="${BASH_SOURCE[0]:-$0}"
-	flake_path="${INSTALLER_REPO_ROOT:-}"
-	if [ -z "$flake_path" ]; then
-		flake_path="$(cd "$(dirname "${script_path}")" && pwd -P)"
-		while [ "$flake_path" != "/" ] && [ ! -f "$flake_path/flake.nix" ]; do
-			flake_path="$(dirname "$flake_path")"
-		done
-		[ -f "$flake_path/flake.nix" ] || die "Could not find an enclosing flake.nix; set INSTALLER_REPO_ROOT"
-	fi
-	exec nix --quiet --no-warn-dirty shell --inputs-from "${flake_path}" "${runtime_packages[@]}" -c env INSTALLER_BUILDER_IN_NIX_SHELL=1 INSTALLER_REPO_ROOT="$flake_path" bash "${script_path}" "$@"
+	exec nix --quiet --no-warn-dirty shell --no-write-lock-file --inputs-from "$REPO_REF" "${runtime_packages[@]}" -c env INSTALLER_BUILDER_IN_NIX_SHELL=1 bash "$script_path" "$@"
 }
 
 init_vars() {
-	SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
-	REPO_ROOT="${INSTALLER_REPO_ROOT:-}"
-	if [ -z "$REPO_ROOT" ]; then
-		REPO_ROOT="$SCRIPT_DIR"
-		while [ "$REPO_ROOT" != "/" ] && [ ! -f "$REPO_ROOT/flake.nix" ]; do
-			REPO_ROOT="$(dirname "$REPO_ROOT")"
-		done
-		[ -f "$REPO_ROOT/flake.nix" ] || die "Could not find an enclosing flake.nix; set INSTALLER_REPO_ROOT"
-	fi
 	COMMAND_NAME="${INSTALLER_BUILDER_COMMAND:-ab/system/installer/builder.sh}"
 	HOSTS=()
 	TARGETS=()
@@ -168,23 +185,14 @@ init_vars() {
 	PRINT_OVERLAY_MOUNT="0"
 	USE_SYSTEM_STORE="0"
 	DRY_RUN="0"
-	BUILD_SPEC_FILE=""
-	CONFIG_RAW_FILE=""
-	TEMP_FILES=()
+	SPEC_DIR=""
 }
 
 cleanup() {
-	local path
-
-	if [ -n "$BUILD_SPEC_FILE" ]; then
-		rm -f "$BUILD_SPEC_FILE"
+	if [ -n "$SPEC_DIR" ]; then
+		rm -f -- "$SPEC_DIR"/*.json
+		rmdir -- "$SPEC_DIR"
 	fi
-	if [ -n "$CONFIG_RAW_FILE" ]; then
-		rm -f "$CONFIG_RAW_FILE"
-	fi
-	for path in "${TEMP_FILES[@]}"; do
-		rm -f "$path"
-	done
 }
 
 require_cmds() {
@@ -596,15 +604,15 @@ shell_quote_args() {
 list_images() {
 	require_cmds nix
 	info "Installable default target images:"
-	nix eval --json "${REPO_ROOT}#nixosImages.installer" --apply 'x: builtins.filter (name: name != "bundle") (builtins.attrNames x)'
+	nix eval --no-write-lock-file --json "${REPO_REF}#nixosImages.installer" --apply 'x: builtins.filter (name: name != "bundle") (builtins.attrNames x)'
 	info "Declared bundles:"
-	nix eval --json "${REPO_ROOT}#nixosImages.installer.bundle" --apply 'x: builtins.filter (name: name != "profiles") (builtins.attrNames x)'
+	nix eval --no-write-lock-file --json "${REPO_REF}#nixosImages.installer.bundle" --apply 'x: builtins.filter (name: name != "profiles") (builtins.attrNames x)'
 	info "Declared bundle profiles:"
-	nix eval --json "${REPO_ROOT}#nixosImages.installer.bundle.profiles" --apply 'x: builtins.attrNames x'
+	nix eval --no-write-lock-file --json "${REPO_REF}#nixosImages.installer.bundle.profiles" --apply 'x: builtins.attrNames x'
 }
 
 list_installable_hosts_raw() {
-	nix eval --raw "${REPO_ROOT}#nixosImages.installer" --apply 'x: builtins.concatStringsSep "\n" (builtins.filter (name: name != "bundle") (builtins.attrNames x))'
+	nix eval --no-write-lock-file --raw "${REPO_REF}#nixosImages.installer" --apply 'x: builtins.concatStringsSep "\n" (builtins.filter (name: name != "bundle") (builtins.attrNames x))'
 }
 
 json_string() {
@@ -623,11 +631,7 @@ resolve_path() {
 }
 
 make_temp_json() {
-	local path
-
-	path="$(mktemp "${REPO_ROOT}/tmp/installer-json.XXXXXX.json")"
-	TEMP_FILES+=("$path")
-	printf '%s\n' "$path"
+	mktemp "${SPEC_DIR}/rewrite.XXXXXX.json"
 }
 
 rewrite_json_file() {
@@ -1100,12 +1104,13 @@ config_default_name() {
 normalize_config_spec() {
 	local config_file
 	local spec_file
+	local config_raw_file
 	config_file="$(resolve_path "$1")"
 	spec_file="$2"
 
 	[ -r "$config_file" ] || die "Config file is not readable: $config_file"
-	CONFIG_RAW_FILE="$(mktemp "${REPO_ROOT}/tmp/installer-config.XXXXXX.json")"
-	nix eval --json --file "$config_file" >"$CONFIG_RAW_FILE"
+	config_raw_file="${SPEC_DIR}/config.json"
+	nix eval --json --file "$config_file" >"$config_raw_file"
 	jq '
 		{
 			installerName: (.installerName // .name // ""),
@@ -1174,7 +1179,7 @@ normalize_config_spec() {
 				}
 			end
 		)
-	' "$CONFIG_RAW_FILE" >"$spec_file"
+	' "$config_raw_file" >"$spec_file"
 }
 
 apply_config_fresh_ids() {
@@ -1342,9 +1347,9 @@ build_installer() {
 		validate_name "$BUNDLE"
 		IMAGE_NAME="${IMAGE_NAME:-$BUNDLE}"
 		if [ "$installer_profile" = "minimal" ]; then
-			installable="${REPO_ROOT}#nixosImages.installer.bundle.${BUNDLE}.config.system.build.isoImage"
+			installable="${REPO_REF}#nixosImages.installer.bundle.${BUNDLE}.config.system.build.isoImage"
 		else
-			installable="${REPO_ROOT}#nixosImages.installer.bundle.profiles.${installer_profile}.${BUNDLE}.config.system.build.isoImage"
+			installable="${REPO_REF}#nixosImages.installer.bundle.profiles.${installer_profile}.${BUNDLE}.config.system.build.isoImage"
 		fi
 	else
 		use_custom_expr="1"
@@ -1354,9 +1359,9 @@ build_installer() {
 		if [ -n "$BUNDLE" ]; then
 			die "Build-time overrides require --host/--hosts, --target/--targets, or the default all-host custom image; do not combine with --bundle"
 		fi
-		mkdir -p "${REPO_ROOT}/tmp"
-		spec_file="$(mktemp "${REPO_ROOT}/tmp/installer-image.XXXXXX.json")"
-		BUILD_SPEC_FILE="$spec_file"
+		# Never put generated specs inside a prepared flake input.
+		SPEC_DIR="$(mktemp -d /tmp/installer-image.XXXXXX)"
+		spec_file="${SPEC_DIR}/spec.json"
 		if [ -n "$CONFIG_FILE" ]; then
 			prepare_config_spec "$spec_file"
 		else
@@ -1366,6 +1371,9 @@ build_installer() {
 		installable="${INSTALLER_SPEC_BUILDER:-${REPO_ROOT}/lib/installer-build-image.nix}"
 	fi
 
+	if [ "$SOURCE_ARG" = preparedSource ] && [ -z "$OUT_LINK" ]; then
+		NO_LINK="1"
+	fi
 	if [ "$USE_SYSTEM_STORE" = "1" ] && [ -z "$OUT_LINK" ] && [ "$NO_LINK" != "1" ]; then
 		OUT_LINK="${REPO_ROOT}/result-installer-${IMAGE_NAME}"
 	fi
@@ -1376,12 +1384,23 @@ build_installer() {
 		NO_LINK="1"
 		store_root="$(resolve_path "$STORE_ROOT")"
 	fi
+	if [ "$SOURCE_ARG" = preparedSource ]; then
+		local output_dir
+		if [ "$NO_LINK" != "1" ]; then
+			output_dir="$(realpath -m -- "$(dirname "$OUT_LINK")")"
+			[[ "$output_dir/" != "$REPO_ROOT/"* ]] || die "Result link must be outside the prepared source"
+		fi
+		if [ -n "$store_root" ]; then
+			output_dir="$(realpath -m -- "$store_root")"
+			[[ "$output_dir/" != "$REPO_ROOT/"* ]] || die "Custom store must be outside the prepared source"
+		fi
+	fi
 	if [ "$PRINT_OVERLAY_MOUNT" = "1" ]; then
 		print_overlay_mount_command "$store_root"
 		return
 	fi
 
-	cmd=(nix build --print-out-paths)
+	cmd=(nix build --no-write-lock-file --print-out-paths)
 	if [ "$USE_OVERLAY_STORE" = "1" ]; then
 		cmd+=(--extra-experimental-features local-overlay-store)
 		cmd+=(--store "$(overlay_store_url_for_root "$store_root")")
@@ -1395,7 +1414,7 @@ build_installer() {
 	fi
 
 	if [ "$use_custom_expr" = "1" ]; then
-		cmd+=(--file "$installable" --argstr repoRoot "$REPO_ROOT" --argstr specFile "$spec_file")
+		cmd+=(--file "$installable" --argstr "$SOURCE_ARG" "$REPO_ROOT" --argstr specFile "$spec_file")
 	else
 		cmd+=("$installable")
 	fi
@@ -1407,7 +1426,6 @@ build_installer() {
 	if [ "$DRY_RUN" = "1" ]; then
 		if [ -n "$spec_file" ]; then
 			rm -f "$spec_file"
-			BUILD_SPEC_FILE=""
 			printf 'Dry run removed temporary spec file.\n' >&2
 		fi
 		if [ "$USE_OVERLAY_STORE" = "1" ]; then
@@ -1436,7 +1454,6 @@ build_installer() {
 
 	if [ -n "$spec_file" ]; then
 		rm -f "$spec_file"
-		BUILD_SPEC_FILE=""
 	fi
 
 	if [ -n "$OUT_LINK" ]; then
@@ -1451,6 +1468,7 @@ build_installer() {
 }
 
 main() {
+	init_source
 	ensure_runtime_shell "$@"
 	init_vars
 	trap cleanup EXIT

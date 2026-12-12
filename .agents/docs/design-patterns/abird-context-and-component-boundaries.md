@@ -401,10 +401,11 @@ runtime -> service/stack dependency or sibling-source import is introduced.
 
 Generic installer, disk override, persistence, installer-set/image algebra, spec
 realization, and the installer CLI live under `ab/system/installer/**`.
-`lib/installer.nix` supplies only repository source filtering and concrete
-user/profile data; `lib/installer-build-image.nix` binds self-flake evaluation
-for the CLI. Reusable installer constructors receive repository/source/user data
-explicitly and do not import Z `users/**`, `hosts/**`, or `lib/**` source.
+`lib/installer.nix` validates the installer shipping source and supplies
+concrete user/profile data; `lib/installer-build-image.nix` binds self-flake
+evaluation for the CLI. Reusable installer constructors receive
+repository/source/user data explicitly and do not import Z `users/**`,
+`hosts/**`, or `lib/**` source.
 
 The composition-purity follow-up completes those splits: AI NixOS rendering is
 service-owned, host-agent/host-manager NixOS integration is service-owned,

@@ -1,10 +1,14 @@
 {
-  repoRoot,
+  repoRoot ? null,
+  preparedSource ? null,
   specFile,
 }: let
-  ab = import ../ab;
-  flake = ab.repo.flake.self {repoRoot = repoRoot;};
-  installer = import ./installer.nix {inherit repoRoot;};
+  flake = import ../ab/repo/self-flake.nix {inherit repoRoot preparedSource;};
+  # The image implementation, target configs and embedded source share one snapshot.
+  ab = import "${flake.outPath}/ab";
+  installer = import "${flake.outPath}/lib/installer.nix" {
+    repoSource = flake.outPath;
+  };
 in
   ab.system.installer.buildImage {
     inherit flake specFile;
