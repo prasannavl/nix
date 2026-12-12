@@ -1,7 +1,9 @@
 {pkgs}: let
   inherit (pkgs.stdenv.hostPlatform.go) GOOS GOARCH;
   nativePlatform = "${GOOS}/${GOARCH}";
-  ownerPath = "${pkgs.podman}/bin:/run/wrappers/bin:${pkgs.lib.makeBinPath [pkgs.coreutils pkgs.dnsutils pkgs.skopeo pkgs.util-linux]}:/run/current-system/sw/bin";
+  # Netavark needs systemd-run inside the rootless namespace to scope Aardvark
+  # outside the service that starts it. /run/current-system is not visible there.
+  ownerPath = "${pkgs.podman}/bin:/run/wrappers/bin:${pkgs.lib.makeBinPath [pkgs.coreutils pkgs.dnsutils pkgs.skopeo pkgs.systemd pkgs.util-linux]}:/run/current-system/sw/bin";
   python = pkgs.python3.withPackages (ps: [(ps.toPythonModule pkgs.podman-compose)]);
   script = ./compose-image-plan.py;
   project = pkgs.writeShellScriptBin "podman-compose-project" ''

@@ -177,6 +177,8 @@ in {
             f"| jq -r '.[0].Config.Labels[\"{label}\"] // \"\"'"
         ).strip()
 
+    wait_active(root, provider, provider_ready, consumer, consumer_ready)
+
     with subtest("failed native staging cleans runtime files through ExecStopPost"):
         machine.fail(f"{ctl} start {broken}")
         assert show(broken_stage, "Result") == "exit-code"
@@ -208,8 +210,6 @@ in {
             f"{partial_good}"
         )
 
-    wait_active(root, provider, provider_ready, consumer, consumer_ready)
-
     with subtest("base generation owns both services through Compose"):
         assert applied_backend() == "compose"
         provider_id = container_id("mixed-provider")
@@ -221,6 +221,9 @@ in {
         ) == "consumer"
         assert show(private_container, "LoadState") == "not-found"
         assert show(private_network, "LoadState") == "not-found"
+        dns_pid = machine.succeed("pgrep -u tester -x aardvark-dns").strip()
+        dns_unit = machine.succeed(f"ps -p {dns_pid} -o uunit=").strip()
+        assert dns_unit.endswith(".scope"), dns_unit
 
     with subtest("teardown preserves the legacy unit's project, environment and provider flags"):
         image = machine.succeed(f"{podman} inspect mixed-provider | jq -r '.[0].Image'").strip()

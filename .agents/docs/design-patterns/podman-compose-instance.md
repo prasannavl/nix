@@ -353,10 +353,12 @@ from becoming fleet-wide data-plane restarts.
 - Pre-activation image pulling is a non-disruptive preparation transaction, not
   an invocation of runtime preflight. It shares the rootless mutation lock for
   image-store safety, ignores a generation-stamp mismatch, and never queries or
-  repairs live projects. If a durable dirty marker, required-preflight marker,
-  or abandoned mutation exists, defer the pull to the activation graph. The
-  generated image-pull unit remains ordered after the per-user preflight and is
-  the fail-closed retry owner once runtime repair is safe. Preparation must also
+  repairs live projects. Do not write project mutation markers for an image-only
+  acquisition: an interrupted pull is retried by image presence, not project
+  repair. If a durable dirty marker, required-preflight marker, or abandoned
+  mutation exists, defer the pull to the activation graph. The generated
+  image-pull unit remains ordered after the per-user preflight and is the
+  fail-closed retry owner once runtime repair is safe. Preparation must also
   defer successfully when either its service lifecycle lock or the shared
   rootless lock is busy; bound both acquisitions so an old-generation helper
   cannot prevent installing the candidate generation that replaces it. Apply the
@@ -391,7 +393,10 @@ from becoming fleet-wide data-plane restarts.
   `fuse-overlayfs` processes inherit the unit cgroup, so `control-group` would
   send them the graceful stop signal alongside the helper and invalidate live
   container mounts. The helper owns graceful compose cleanup; systemd retains
-  the whole-cgroup final SIGKILL boundary for a genuinely wedged stop.
+  the whole-cgroup final SIGKILL boundary. Netavark must launch the shared
+  Aardvark daemon in its own user scope: the Podman engine PATH includes the
+  store-qualified systemd tools because `/run/current-system/sw/bin` is not
+  visible inside Podman's rootless network namespace.
 - Before NixOS submits changed user-unit stop jobs, the Podman module drains
   changed active main units sequentially from the old control registry. Abort on
   the first failed drain and do not schedule later units. This containment
