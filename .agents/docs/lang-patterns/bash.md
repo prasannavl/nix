@@ -69,6 +69,8 @@
   with the required packages.
 - Keep recursion-guard env vars local to `ensure_runtime_shell` instead of
   storing them as top-level globals.
+- External source updaters use `ab/repo/update/lib.sh` for the checkout shell;
+  declare only additional tools.
 - Exception: wrapper scripts do not need their own `ensure_runtime_shell` when
   they immediately delegate to another repo script or entrypoint that already
   owns runtime dependency setup and `nix shell` re-exec behavior.

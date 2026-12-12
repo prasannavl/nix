@@ -248,6 +248,14 @@ Infrastructure managed outside NixOS modules lives in `tf/`.
   prerequisites still run before the controller when required.
 - Deploy derives dependency waves from `deps`.
 
+## Repository maintenance
+
+Run `nix run .#update -- --report` to inspect flake inputs, external sources and
+container image pins without updating them. The installed task selects the
+current checkout or `--repo PATH`; `./scripts/update.sh --report` selects its
+own checkout. Both use the [shared engine](ab/repo/update/README.md) with the
+policy and image query bound by `lib/repo-context.nix`.
+
 ## Package Conventions
 
 Package and child-flake conventions are documented in

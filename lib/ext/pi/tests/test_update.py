@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "update.sh"
+COMMON = SCRIPT.parents[3] / "ab/repo/update/lib.sh"
 DEFINITIONS = SCRIPT.read_text().rsplit('\nmain "$@"', 1)[0]
 HASH = "sha256-" + "A" * 43 + "="
 
@@ -33,7 +35,7 @@ TARGET_LIBC=glibc
 ALL_PACKAGES=(sample)
 """
         result = subprocess.run(
-            ["bash", "-c", DEFINITIONS + setup + body],
+            ["bash", "-c", f"source {shlex.quote(str(COMMON))}\n" + DEFINITIONS + setup + body],
             capture_output=True,
             text=True,
             env={**os.environ, **(env or {})},
@@ -260,6 +262,10 @@ resolve_deps sample 1.0.0 >/dev/null
   };
 in {inputs.nixpkgs.legacyPackages.${builtins.currentSystem} = pkgs;}
 ''')
+        support = helper.parent / "update"
+        support.mkdir()
+        for name in ("lib.sh", "staged-package.nix"):
+            shutil.copy2(COMMON.parent / name, support)
         suite = self.root / "staged suite"
         package = suite / "sample/default.nix"
         package.parent.mkdir(parents=True)
@@ -273,6 +279,7 @@ in {inputs.nixpkgs.legacyPackages.${builtins.currentSystem} = pkgs;}
             r'''
 STAGING_DIR="$RUNTIME_DIR/staged suite"
 REPO_ROOT="$RUNTIME_DIR/repo with spaces"
+source "$REPO_ROOT/ab/repo/update/lib.sh"
 write_staged_sources() { render_sources > "$STAGING_DIR/sources.nix"; }
 nix() {
   [[ "$1 $2 $3 $4" == '--no-warn-dirty build --impure --no-link' ]] || return 91
@@ -280,7 +287,7 @@ nix() {
   local evaluated
   evaluated="$(command nix --offline eval --raw --impure "$@" result)" || return
   if [[ "$evaluated" == "locked-pkgs:$FAKE_HASH" ]]; then
-    printf 'got: %s\n' "$REAL_HASH" >&2
+    printf "error: hash mismatch in fixed-output derivation 'fixture.drv':\nspecified: %s\ngot: %s\n" "$FAKE_HASH" "$REAL_HASH" >&2
     return 1
   fi
   printf '%s\n' "$evaluated"

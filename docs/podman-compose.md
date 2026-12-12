@@ -182,7 +182,7 @@ override. Paths under `tests/`, `fixtures/` and `examples/` are excluded from
 shared discovery.
 
 Run `scripts/update.sh --only-images --report` to check versions,
-`scripts/update/podman-images.py --dry-run` to preview the source edits, or
+`scripts/update.sh --only-images --dry-run` to preview the source edits, or
 `scripts/update.sh --only-images` to apply them. A normal `scripts/update.sh`
 run includes image updates.
 

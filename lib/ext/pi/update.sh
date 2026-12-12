@@ -16,19 +16,10 @@ Examples:
 EOF
 }
 
-die() {
-	echo "$*" >&2
-	exit 1
-}
-
 init_vars() {
-	REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../../.." && pwd -P)"
-	PI_DIR="${REPO_ROOT}/lib/ext/pi"
+	PI_DIR="$UNIT_DIR"
 	SOURCES_FILE="${PI_DIR}/sources.nix"
-	REQUESTED_VERSION=""
-	FORCE=0
-	REPORT=0
-	COLOR_MODE="auto"
+	init_update_options
 	CHANGED=0
 	RUNTIME_DIR=""
 	NPM_CACHE=""
@@ -92,10 +83,7 @@ contains_package() {
 validate_options() {
 	local package
 
-	case "$COLOR_MODE" in
-	auto | always | never) ;;
-	*) die "--color must be one of: auto, always, never" ;;
-	esac
+	validate_color
 
 	if ((${#REQUESTED_PACKAGES[@]} == 0)); then
 		REQUESTED_PACKAGES=("${ALL_PACKAGES[@]}")
@@ -132,24 +120,6 @@ resolve_metadata() {
 	npm --cache "$NPM_CACHE" --loglevel=silent view "${registry_name}@${selector}" --json
 }
 
-use_color() {
-	case "$COLOR_MODE" in
-	always) return 0 ;;
-	never) return 1 ;;
-	auto) [[ -t 1 ]] ;;
-	esac
-}
-
-print_update_line() {
-	local line="$1"
-
-	if use_color; then
-		printf -- '- \033[1;38;2;232;170;117m%s\033[0m\n' "$line"
-	else
-		printf -- '- %s\n' "$line"
-	fi
-}
-
 report_package() {
 	local package="$1"
 	local metadata current latest
@@ -169,8 +139,7 @@ prefetch_unpack_hash() {
 
 	[[ "$url" == https://* ]] || die "Expected HTTPS source URL"
 
-	nix store prefetch-file --json --hash-type sha256 --unpack "$url" |
-		jq -er .hash
+	prefetch_sha256 "$url" --unpack
 }
 
 set_source_record() {
@@ -249,43 +218,19 @@ render_sources() {
 }
 
 write_staged_sources() {
-	local next_file="${STAGING_DIR}/sources.next.nix"
-
-	render_sources >"$next_file"
-	alejandra --quiet "$next_file"
-	chmod 0644 "$next_file"
-	mv "$next_file" "${STAGING_DIR}/sources.nix"
+	write_source_file "${STAGING_DIR}/sources.nix" render_sources
 }
 
 build_package() {
-	local package="$1"
-
-	nix --no-warn-dirty build --impure --no-link \
-		--argstr repoRoot "$REPO_ROOT" \
-		--argstr packageDir "${STAGING_DIR}/${package}" \
-		--expr '
-      {repoRoot, packageDir}: let
-        flake = import (repoRoot + "/ab/repo/self-flake.nix") {repoRoot = repoRoot;};
-        pkgs = builtins.getAttr builtins.currentSystem flake.inputs.nixpkgs.legacyPackages;
-      in
-        pkgs.callPackage (packageDir + "/default.nix") {}
-    '
+	build_staged_package "${STAGING_DIR}/$1"
 }
 
 compute_npm_deps_hash() {
-	local package="$1"
-	local build_output npm_deps_hash
+	local package="$1" hash
 
-	set_npm_deps_hash "$package" "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-	if build_output="$(build_package "$package" 2>&1)"; then
-		die "Expected fake npmDepsHash build to fail for ${package}"
-	fi
-	npm_deps_hash="$(awk '/got:[[:space:]]+sha256-/ {print $2}' <<<"$build_output" | tail -n1)"
-	[[ -n "$npm_deps_hash" ]] || {
-		printf '%s\n' "$build_output" >&2
-		die "Could not determine npmDepsHash for ${package}"
-	}
-	set_npm_deps_hash "$package" "$npm_deps_hash"
+	set_npm_deps_hash "$package" "$(fake_output_hash)"
+	hash="$(fixed_output_hash "npmDepsHash for $package" build_package "$package")"
+	set_npm_deps_hash "$package" "$hash"
 }
 
 init_target_platform() {
@@ -533,27 +478,11 @@ install_sources() {
 }
 
 ensure_runtime_shell() {
-	local runtime_shell_flag="${UPDATE_PI_IN_NIX_SHELL:-0}"
-	local script_path flake_path
-	local -a runtime_packages=(
-		nixpkgs#bash
-		nixpkgs#alejandra
-		nixpkgs#coreutils
-		nixpkgs#gawk
-		nixpkgs#jq
-		nixpkgs#nix
-		nixpkgs#nodejs
-	)
-
-	if [[ "$runtime_shell_flag" == "1" ]]; then
-		return
-	fi
-	command -v nix >/dev/null 2>&1 || die "Required command not found: nix"
-
-	script_path="${BASH_SOURCE[0]:-$0}"
-	flake_path="$(cd "$(dirname "$script_path")/../../.." && pwd -P)"
-	exec nix --quiet --no-warn-dirty shell --inputs-from "$flake_path" \
-		"${runtime_packages[@]}" -c env UPDATE_PI_IN_NIX_SHELL=1 bash "$script_path" "$@"
+	local root
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+	# shellcheck source=ab/repo/update/lib.sh
+	source "$root/ab/repo/update/lib.sh"
+	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_PI_IN_NIX_SHELL nodejs -- "$@"
 }
 
 main() {

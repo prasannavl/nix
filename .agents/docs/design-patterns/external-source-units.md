@@ -92,11 +92,16 @@ runtime behavior. Version updates must not regenerate `default.nix`.
 
 ## Reporting and updates
 
-`scripts/update.sh` discovers `sources.nix` files one directory below both
-external roots.
+`nix run .#update -- --report` and `./scripts/update.sh --report` use the same
+engine. It discovers `sources.nix` one directory below each external root in
+`lib/update-policy.nix`. `lib/update-images.nix` supplies the repository's image
+inventory. Keep package selectors and upstream versions with each unit; use
+`ab/repo/update/lib.sh` for the checkout shell, reports and staged writes.
+GNOME's named recipes and Pi's package directories use the same staged build
+helper and locked Nixpkgs.
 
 - Units with an executable updater delegate reports and updates to that script.
-- Units without an updater use `scripts/update/helper.py report-sources`, the
+- Units without an updater use `ab/repo/update/helper.py report-sources`, the
   generic kind-based read-only reporter. That subcommand never invokes child ref
   synchronization or mutates source state.
 - A non-executable `update.sh` is rejected rather than silently treated as
@@ -199,4 +204,5 @@ and diagnostics.
 - `pkgs/ext/*/sources.nix`
 - `pkgs/ext/*/update.sh`
 - `scripts/update.sh`
-- `scripts/update/helper.py` (`report-sources`)
+- `ab/repo/update/` (engine and tests)
+- `lib/update-policy.nix` and `lib/update-images.nix` (repository policy)

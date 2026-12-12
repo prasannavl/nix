@@ -190,29 +190,9 @@
     pkgs.runCommand "nix-repo-registry-test" {} ''
       touch "$out"
     '';
-  nvidiaUpdaterTest =
-    pkgs.runCommand "nvidia-updater-test" {
-      nativeBuildInputs = [pkgs.bash pkgs.jq pkgs.python3];
-    } ''
-      mkdir -p lib/ext/nvidia scripts/update/tests
-      cp ${../../lib/ext/nvidia/update.sh} lib/ext/nvidia/update.sh
-      cp ${../../scripts/update.sh} scripts/update.sh
-      cp ${../../scripts/update/tests/test_nvidia_update.py} scripts/update/tests/test_nvidia_update.py
-      chmod u+w lib/ext/nvidia/update.sh
-      patchShebangs lib/ext/nvidia/update.sh
-      python scripts/update/tests/test_nvidia_update.py
-      touch "$out"
-    '';
+  nvidiaUpdaterTest = import ../../lib/ext/nvidia/tests {inherit pkgs;};
   ollamaTests = import ../../ab/services/ollama/tests {pkgs = pkgs;};
-  podmanImageUpdaterTest =
-    pkgs.runCommand "podman-image-updater-test" {
-      nativeBuildInputs = [pkgs.gitMinimal pkgs.python3];
-    } ''
-      cp -R ${../../scripts/update} scripts-update
-      chmod -R u+w scripts-update
-      python scripts-update/tests/test_podman_image_updater.py
-      touch "$out"
-    '';
+  updateTests = import ../../ab/repo/update/tests {inherit pkgs;};
   prismLlamaCppPackageTest = pkgs.runCommand "prism-llama-cpp-package-test" {} ''
     test -x ${pkgs.prism-llama-cpp-rocm}/llama-server
     test -x ${pkgs.prism-llama-cpp-cuda}/llama-server
@@ -228,18 +208,7 @@
     }" = false
     touch "$out"
   '';
-  prismLlamaCppUpdaterTest =
-    pkgs.runCommand "prism-llama-cpp-updater-test" {
-      nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.curl pkgs.jq pkgs.python3];
-    } ''
-      mkdir -p repo/lib/ext/prism-llama-cpp repo/scripts/update/tests repo/tmp
-      cp ${../../lib/ext/prism-llama-cpp/update.sh} repo/lib/ext/prism-llama-cpp/update.sh
-      cp ${../../scripts/update/tests/test_prism_llama_cpp_update.py} repo/scripts/update/tests/test_prism_llama_cpp_update.py
-      chmod u+w repo/lib/ext/prism-llama-cpp/update.sh repo/scripts/update/tests/test_prism_llama_cpp_update.py
-      cd repo
-      python -m unittest scripts.update.tests.test_prism_llama_cpp_update
-      touch "$out"
-    '';
+  prismLlamaCppUpdaterTest = import ../../lib/ext/prism-llama-cpp/tests {inherit pkgs;};
   userService = import ../../ab/services/support/user-service.nix;
   validTimeoutReadyServiceAttrs = userService.mkTimeoutReadyAttrs 900;
   invalidTimeoutReadyServiceAttrs = builtins.tryEval (userService.mkTimeoutReadyAttrs 0);
@@ -298,7 +267,8 @@ in
     lib-llama-router-helper = llamaRouterTests.helper;
     lib-llama-router-module = llamaRouterTests.module;
     lib-lint-markdown = import ../../scripts/tests/lint-markdown.nix {pkgs = pkgs;};
-    lib-update-helper-repository = import ../../scripts/update/tests {pkgs = pkgs;};
+    lib-update-engine = updateTests.helper;
+    lib-update-runtime = updateTests.runtime;
     lib-lint-diff-packages = lintDiffPackagesTest;
     lib-lint-manifest-temp-cleanup = lintManifestTempCleanupTest;
     lib-lint-no-ifd = lintNoIfdTest;
@@ -310,7 +280,7 @@ in
     lib-ollama-module = ollamaTests.module;
     lib-pi-updater = import ../../lib/ext/pi/tests {inherit pkgs;};
     lib-pi-web = import ../../ab/services/pi-web/tests {inherit pkgs;};
-    lib-podman-image-updater = podmanImageUpdaterTest;
+    lib-podman-image-updater = updateTests.images;
     lib-prism-llama-cpp-updater = prismLlamaCppUpdaterTest;
     lib-service-module = serviceModuleTest;
     lib-service-client-identity = import ../../ab/stack/tests/service-client-identity.nix {inherit pkgs;};

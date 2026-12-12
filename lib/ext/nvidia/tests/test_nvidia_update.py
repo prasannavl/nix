@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 CURRENT = "620.70.06"
 CANDIDATE = "595.112.13"
 ARTIFACTS = [
@@ -26,9 +26,11 @@ class NvidiaUpdateTests(unittest.TestCase):
         self.repo = Path(temp.name)
         self.unit = self.repo / "lib/ext/nvidia"
         self.unit.mkdir(parents=True)
-        (self.repo / "scripts").mkdir()
+        (self.repo / "ab/repo/update").mkdir(parents=True)
+        shutil.copy2(REPO_ROOT / "ab/repo/update/lib.sh", self.repo / "ab/repo/update")
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        (self.repo / "flake.nix").write_text("{outputs = {...}: {};}")
         shutil.copy2(REPO_ROOT / "lib/ext/nvidia/update.sh", self.unit)
-        shutil.copy2(REPO_ROOT / "scripts/update.sh", self.repo / "scripts")
         self.source = self.unit / "sources.nix"
         self.initial = f'''{{
   nvidia = {{
@@ -92,9 +94,12 @@ printf '{"hash":"sha256-test"}\\n'
         }
         env.pop("GITHUB_TOKEN", None)
         env.pop("GH_TOKEN", None)
-        script = "scripts/update.sh" if suite else "lib/ext/nvidia/update.sh"
+        engine = REPO_ROOT / "ab/repo/update"
+        command = (["bash", engine / "update.sh", engine / "tests/policy.json",
+                    engine / "tests/empty-images.nix", "--repo", self.repo]
+                   if suite else ["bash", self.unit / "update.sh"])
         return subprocess.run(
-            ["bash", self.repo / script, *args],
+            [*command, *args],
             check=False,
             capture_output=True,
             text=True,

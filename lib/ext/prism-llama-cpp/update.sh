@@ -12,18 +12,9 @@ Examples:
 EOF
 }
 
-die() {
-	echo "$*" >&2
-	exit 1
-}
-
 init_vars() {
-	REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../../.." && pwd -P)"
-	TARGET_FILE="${REPO_ROOT}/lib/ext/prism-llama-cpp/sources.nix"
-	REQUESTED_VERSION=""
-	FORCE=0
-	REPORT=0
-	COLOR_MODE="auto"
+	TARGET_FILE="${UNIT_DIR}/sources.nix"
+	init_update_options
 	RESOLVED_TARGET_FILE=""
 	RESOLVED_VERSION=""
 	RELEASE_URL=""
@@ -31,98 +22,11 @@ init_vars() {
 	CUDA_HASH=""
 }
 
-parse_args() {
-	while [[ $# -gt 0 ]]; do
-		case "$1" in
-		--version | -v)
-			[[ $# -ge 2 ]] || die "Missing value for $1"
-			REQUESTED_VERSION="$2"
-			shift 2
-			;;
-		--force)
-			FORCE=1
-			shift
-			;;
-		--file | -f)
-			[[ $# -ge 2 ]] || die "Missing value for $1"
-			TARGET_FILE="$2"
-			shift 2
-			;;
-		--report)
-			REPORT=1
-			shift
-			;;
-		--ansi)
-			COLOR_MODE="always"
-			shift
-			;;
-		--color)
-			COLOR_MODE="always"
-			shift
-			;;
-		--color=*)
-			COLOR_MODE="${1#--color=}"
-			shift
-			;;
-		--help | -h)
-			usage
-			exit 0
-			;;
-		*)
-			die "Unknown argument: $1"
-			;;
-		esac
-	done
-}
-
-resolve_target_file() {
-	if [[ "$TARGET_FILE" = /* ]]; then
-		RESOLVED_TARGET_FILE="$TARGET_FILE"
-	else
-		RESOLVED_TARGET_FILE="${REPO_ROOT}/$TARGET_FILE"
-	fi
-}
-
-use_color() {
-	case "$COLOR_MODE" in
-	always) return 0 ;;
-	never) return 1 ;;
-	auto) [[ -t 1 ]] ;;
-	*) die "--color must be one of: auto, always, never" ;;
-	esac
-}
-
-print_update_line() {
-	local line="$1"
-	local color_code="1;38;2;232;170;117"
-	if use_color; then
-		printf -- '- \033[%sm%s\033[0m\n' "$color_code" "$line"
-	else
-		printf -- '- %s\n' "$line"
-	fi
-}
-
-get_current_version() {
-	[[ -f "$RESOLVED_TARGET_FILE" ]] || die "Target file not found: $RESOLVED_TARGET_FILE"
-	sed -nE 's/^[[:space:]]*version = "([^"]+)";.*/\1/p' "$RESOLVED_TARGET_FILE" | head -n1
-}
-
 has_current_hashes() {
 	local hash_count
 
 	hash_count="$(grep -oE '"sha256-[^"]+"' "$RESOLVED_TARGET_FILE" | wc -l)"
 	((hash_count >= 2))
-}
-
-print_report() {
-	local current_version="$1"
-	local latest_version="$2"
-
-	if [[ "$current_version" == "$latest_version" ]]; then
-		echo "- prism-llama-cpp: ${current_version} [latest]"
-	else
-		print_update_line "prism-llama-cpp: ${current_version} -> ${latest_version}"
-	fi
 }
 
 print_no_update() {
@@ -179,7 +83,7 @@ prefetch_artifact() {
 	local url hash
 
 	url="https://github.com/PrismML-Eng/llama.cpp/releases/download/${RESOLVED_VERSION}/llama-${RESOLVED_VERSION}-${target}.tar.gz"
-	hash="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -er .hash)"
+	hash="$(prefetch_sha256 "$url")"
 	printf -v "$hash_var" '%s' "$hash"
 }
 
@@ -217,17 +121,6 @@ render_file() {
 EOF
 }
 
-update_file() {
-	local tmp_file
-
-	mkdir -p "${REPO_ROOT}/tmp"
-	tmp_file="$(mktemp --suffix=.nix "${REPO_ROOT}/tmp/update-prism-llama-cpp.XXXXXX")"
-	render_file >"$tmp_file"
-	alejandra "$tmp_file" >/dev/null
-	chmod 0644 "$tmp_file"
-	mv "$tmp_file" "$RESOLVED_TARGET_FILE"
-}
-
 print_summary() {
 	cat <<EOF
 Updated $(basename "$RESOLVED_TARGET_FILE")
@@ -238,41 +131,21 @@ Updated $(basename "$RESOLVED_TARGET_FILE")
 EOF
 }
 
-ensure_runtime_shell() {
-	local runtime_shell_flag="${UPDATE_PRISM_LLAMA_CPP_IN_NIX_SHELL:-0}"
-	local script_path
-	local flake_path
-	local -a runtime_packages=(
-		nixpkgs#alejandra
-		nixpkgs#coreutils
-		nixpkgs#curl
-		nixpkgs#jq
-	)
-
-	if [ "$runtime_shell_flag" = "1" ]; then
-		return
-	fi
-
-	if ! command -v nix >/dev/null 2>&1; then
-		die "Required command not found: nix"
-	fi
-
-	script_path="${BASH_SOURCE[0]:-$0}"
-	flake_path="$(cd "$(dirname "${script_path}")/../../.." && pwd -P)"
-	exec nix --quiet --no-warn-dirty shell --inputs-from "${flake_path}" "${runtime_packages[@]}" -c env UPDATE_PRISM_LLAMA_CPP_IN_NIX_SHELL=1 bash "${script_path}" "$@"
-}
-
 main() {
 	local current_version
 
-	ensure_runtime_shell "$@"
+	local root
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+	# shellcheck source=ab/repo/update/lib.sh
+	source "$root/ab/repo/update/lib.sh"
+	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_PRISM_LLAMA_CPP_IN_NIX_SHELL -- "$@"
 	init_vars
-	parse_args "$@"
-	resolve_target_file
+	parse_update_args "$@"
+	RESOLVED_TARGET_FILE="$(resolve_source_file "$TARGET_FILE")"
 	get_release_metadata
-	current_version="$(get_current_version)"
+	current_version="$(read_source_version "$RESOLVED_TARGET_FILE")"
 	if ((REPORT)); then
-		print_report "$current_version" "$RESOLVED_VERSION"
+		report_version prism-llama-cpp "$current_version" "$RESOLVED_VERSION" plain
 		return
 	fi
 	if ((!FORCE)) && [[ "$current_version" == "$RESOLVED_VERSION" ]] && has_current_hashes; then
@@ -281,7 +154,7 @@ main() {
 	fi
 
 	compute_hashes
-	update_file
+	write_source_file "$RESOLVED_TARGET_FILE" render_file
 	print_summary
 }
 

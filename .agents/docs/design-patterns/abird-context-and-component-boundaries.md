@@ -393,6 +393,11 @@ Phase 14E also makes generic composition engines explicit APIs:
 that inject repository tests, completion hooks, inventory, phase documents and
 other deployment-specific context.
 
+When bound to a repository policy and image query, `ab.repo.tasks` exports the
+update package and app. The engine under `ab/repo/update/` does not import
+repository policy or depend on runtime image acquisition. `scripts/update.sh`
+selects the checkout; the package-local scripts own their upstream rules.
+
 Phase 14F applies the same ownership rule to Podman integration: runtime owns
 neutral port/readiness/firewall mechanics, Nginx owns reverse-proxy policy and
 projection, and stack tunnels own tunnel declaration/projection. Nginx/tunnel

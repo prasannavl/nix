@@ -51,8 +51,9 @@ Do not create an identity directory when its contents can be generic.
   defaults in `lib/tests/pvl/nix-builder-gc-coordination.nix`. Do not equalize
   production host policy to equalize tests.
 - Test upstream-following source recipes with their `lib/ext/<unit>/` owner;
-  test repository update commands under `scripts/update/tests/` and operational
-  helpers with their `scripts/ops/` owner.
+  test the shared update engine under `ab/repo/update/tests/`, actual policy in
+  `lib/tests/repository/pvl/update/`, and operational helpers with their
+  `scripts/ops/` owner.
 - Shared Nixbot ordering and packaging tests use neutral fixtures/contracts.
   Only the private migration-ledger assertion and its ledger belong under
   `pkgs/tools/nixbot/tests/abird/`.

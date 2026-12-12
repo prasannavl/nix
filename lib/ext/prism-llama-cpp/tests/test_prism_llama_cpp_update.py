@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).parents[3]
+REPO_ROOT = Path(__file__).parents[4]
 UPDATE_SCRIPT = REPO_ROOT / "lib/ext/prism-llama-cpp/update.sh"
 TMP_ROOT = REPO_ROOT / "tmp"
 

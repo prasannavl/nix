@@ -31,6 +31,10 @@
       tasks = {
         fmtScript = ../scripts/fmt.sh;
         lintScript = ../scripts/lint.sh;
+        update = {
+          policy = import ./update-policy.nix;
+          imageQuery = ./update-images.nix;
+        };
       };
       inherit externalPackagesFor;
     }

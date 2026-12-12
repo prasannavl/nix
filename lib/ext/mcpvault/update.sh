@@ -16,22 +16,12 @@ Examples:
 EOF
 }
 
-die() {
-	echo "$*" >&2
-	exit 1
-}
-
 init_vars() {
-	REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../../.." && pwd -P)"
-	UNIT_DIR="${REPO_ROOT}/lib/ext/mcpvault"
 	SOURCES_FILE="${UNIT_DIR}/sources.nix"
 	PACKAGE="@bitbonsai/mcpvault"
 	REGISTRY="https://registry.npmjs.org"
-	FAKE_HASH="sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-	REQUESTED_VERSION=""
-	FORCE=0
-	REPORT=0
-	COLOR_MODE="auto"
+	FAKE_HASH="$(fake_output_hash)"
+	init_update_options
 	RUNTIME_DIR=""
 	STAGING_DIR=""
 	RESOLVED_VERSION=""
@@ -71,33 +61,9 @@ parse_args() {
 			;;
 		esac
 	done
-	case "$COLOR_MODE" in
-	auto | always | never) ;;
-	*) die "--color must be one of: auto, always, never" ;;
-	esac
+	validate_color
 	if ((REPORT && FORCE)); then
 		die "--report cannot be combined with --force"
-	fi
-}
-
-use_color() {
-	case "$COLOR_MODE" in
-	always) return 0 ;;
-	never) return 1 ;;
-	auto) [[ -t 1 ]] ;;
-	esac
-}
-
-print_report() {
-	local current="$1"
-	local line="mcpvault: ${current} -> ${RESOLVED_VERSION}"
-
-	if [[ "$current" == "$RESOLVED_VERSION" ]]; then
-		echo "- mcpvault: ${current} [latest]"
-	elif use_color; then
-		printf -- '- \033[1;38;2;232;170;117m%s\033[0m\n' "$line"
-	else
-		printf -- '- %s\n' "$line"
 	fi
 }
 
@@ -151,9 +117,8 @@ stage_lock() {
 
 render_sources() {
 	local npm_deps_hash="$1"
-	local next_file="${STAGING_DIR}/sources.next.nix"
 
-	cat >"$next_file" <<EOF
+	cat <<EOF
 {
   mcpvault = {
     # npm release. update.sh regenerates runtime/, whose lock pins this release
@@ -167,37 +132,16 @@ render_sources() {
   };
 }
 EOF
-	alejandra --quiet "$next_file" >/dev/null
-	chmod 0644 "$next_file"
-	mv "$next_file" "${STAGING_DIR}/sources.nix"
 }
 
 build_staged() {
-	nix build --impure --no-link \
-		--argstr repoRoot "$REPO_ROOT" \
-		--argstr packageDir "$STAGING_DIR" \
-		--expr '
-      {repoRoot, packageDir}: let
-        flake = import (repoRoot + "/ab/repo/self-flake.nix") {repoRoot = repoRoot;};
-        pkgs = builtins.getAttr builtins.currentSystem flake.inputs.nixpkgs.legacyPackages;
-      in
-        pkgs.callPackage (packageDir + "/default.nix") {}
-    '
+	build_staged_package "$STAGING_DIR"
 }
 
 compute_npm_deps_hash() {
-	local build_output
-
-	render_sources "$FAKE_HASH"
-	if build_output="$(build_staged 2>&1)"; then
-		die "Expected fake npmDepsHash build to fail"
-	fi
-	NPM_DEPS_HASH="$(awk '/got:[[:space:]]+sha256-/ {print $2}' <<<"$build_output" | tail -n1)"
-	[[ -n "$NPM_DEPS_HASH" ]] || {
-		printf '%s\n' "$build_output" >&2
-		die "Could not determine npmDepsHash"
-	}
-	render_sources "$NPM_DEPS_HASH"
+	write_source_file "${STAGING_DIR}/sources.nix" render_sources "$FAKE_HASH"
+	NPM_DEPS_HASH="$(fixed_output_hash npmDepsHash build_staged)"
+	write_source_file "${STAGING_DIR}/sources.nix" render_sources "$NPM_DEPS_HASH"
 }
 
 install_files() {
@@ -212,44 +156,22 @@ install_files() {
 	mv "${STAGING_DIR}/sources.nix" "$SOURCES_FILE"
 }
 
-ensure_runtime_shell() {
-	local runtime_shell_flag="${UPDATE_MCPVAULT_IN_NIX_SHELL:-0}"
-	local script_path flake_path
-	local -a runtime_packages=(
-		nixpkgs#alejandra
-		nixpkgs#bash
-		nixpkgs#coreutils
-		nixpkgs#curl
-		nixpkgs#findutils
-		nixpkgs#gawk
-		nixpkgs#jq
-		nixpkgs#nix
-		nixpkgs#nodejs_22
-	)
-
-	if [[ "$runtime_shell_flag" == "1" ]]; then
-		return
-	fi
-	command -v nix >/dev/null 2>&1 || die "Required command not found: nix"
-
-	script_path="${BASH_SOURCE[0]:-$0}"
-	flake_path="$(cd "$(dirname "$script_path")/../../.." && pwd -P)"
-	exec nix --quiet --no-warn-dirty shell --inputs-from "$flake_path" \
-		"${runtime_packages[@]}" -c env UPDATE_MCPVAULT_IN_NIX_SHELL=1 bash "$script_path" "$@"
-}
-
 main() {
 	local current
 
 	shopt -s inherit_errexit
-	ensure_runtime_shell "$@"
+	local root
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+	# shellcheck source=ab/repo/update/lib.sh
+	source "$root/ab/repo/update/lib.sh"
+	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_MCPVAULT_IN_NIX_SHELL nodejs_22 -- "$@"
 	init_vars
 	parse_args "$@"
 	current="$(current_version)"
 	resolve_version
 
 	if ((REPORT)); then
-		print_report "$current"
+		report_version mcpvault "$current" "$RESOLVED_VERSION"
 		return
 	fi
 	if ((!FORCE)) && [[ "$current" == "$RESOLVED_VERSION" ]]; then

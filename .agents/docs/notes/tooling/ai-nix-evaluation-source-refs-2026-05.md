@@ -69,7 +69,8 @@ Do not use `path:` as a convenience shortcut during AI evaluation.
   fallback. Pass paths into shell-driven expressions as arguments, not Nix code.
 - Unlike the CLI, `builtins.getFlake (toString ./.)` and an absolute path string
   passed to `builtins.getFlake` use the path fetcher. `--offline` and
-  `--dry-run` do not prevent copying.
+  `--dry-run` do not prevent copying. Unit updaters use a checkout-only runtime
+  shell.
 - The installer validates what it ships. Both standard and custom images embed
   the exact snapshot used for target evaluation at `/etc/nixos`. A forbidden
   name fails evaluation; validation cannot undo a prior acquisition. The CLI

@@ -12,18 +12,9 @@ Examples:
 EOF
 }
 
-die() {
-	echo "$*" >&2
-	exit 1
-}
-
 init_vars() {
-	REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../../.." && pwd -P)"
-	TARGET_FILE="${REPO_ROOT}/lib/ext/vscode/sources.nix"
-	REQUESTED_VERSION=""
-	FORCE=0
-	REPORT=0
-	COLOR_MODE="auto"
+	TARGET_FILE="${UNIT_DIR}/sources.nix"
+	init_update_options
 	RESOLVED_TARGET_FILE=""
 	RESOLVED_VERSION=""
 	RESOLVED_REV=""
@@ -42,129 +33,11 @@ init_vars() {
 	DARWIN_ARM64_SERVER_HASH=""
 }
 
-parse_args() {
-	while [[ $# -gt 0 ]]; do
-		case "$1" in
-		--version | -v)
-			[[ $# -ge 2 ]] || die "Missing value for $1"
-			REQUESTED_VERSION="$2"
-			shift 2
-			;;
-		--force)
-			FORCE=1
-			shift
-			;;
-		--file | -f)
-			[[ $# -ge 2 ]] || die "Missing value for $1"
-			TARGET_FILE="$2"
-			shift 2
-			;;
-		--report)
-			REPORT=1
-			shift
-			;;
-		--ansi)
-			COLOR_MODE="always"
-			shift
-			;;
-		--color)
-			COLOR_MODE="always"
-			shift
-			;;
-		--color=*)
-			COLOR_MODE="${1#--color=}"
-			shift
-			;;
-		--help | -h)
-			usage
-			exit 0
-			;;
-		*)
-			die "Unknown argument: $1"
-			;;
-		esac
-	done
-}
-
-resolve_target_file() {
-	if [[ "$TARGET_FILE" = /* ]]; then
-		RESOLVED_TARGET_FILE="$TARGET_FILE"
-	else
-		RESOLVED_TARGET_FILE="${REPO_ROOT}/$TARGET_FILE"
-	fi
-}
-
-use_color() {
-	case "$COLOR_MODE" in
-	always) return 0 ;;
-	never) return 1 ;;
-	auto) [[ -t 1 ]] ;;
-	*) die "--color must be one of: auto, always, never" ;;
-	esac
-}
-
-print_update_line() {
-	local line="$1"
-	local current_version="$2"
-	local latest_version="$3"
-	local color_code="1;38;2;232;170;117"
-	if is_attention_update "$current_version" "$latest_version"; then
-		color_code="1;38;2;255;150;150"
-	fi
-	if use_color; then
-		printf -- '- \033[%sm%s\033[0m\n' "$color_code" "$line"
-	else
-		printf -- '- %s\n' "$line"
-	fi
-}
-
-is_attention_update() {
-	local current_version="$1"
-	local latest_version="$2"
-	local current_major current_minor latest_major latest_minor
-	local current_parts latest_parts
-
-	[[ "$current_version" =~ ^v?([0-9]+)([._-]([0-9]+))? ]] || return 1
-	current_major="${BASH_REMATCH[1]}"
-	current_minor="${BASH_REMATCH[3]:-0}"
-	[[ "$latest_version" =~ ^v?([0-9]+)([._-]([0-9]+))? ]] || return 1
-	latest_major="${BASH_REMATCH[1]}"
-	latest_minor="${BASH_REMATCH[3]:-0}"
-
-	if ((latest_major > current_major)); then
-		return 0
-	fi
-	current_parts="$(grep -oE '[0-9]+' <<<"$current_version" | wc -l)"
-	latest_parts="$(grep -oE '[0-9]+' <<<"$latest_version" | wc -l)"
-	if [[ "$current_version" =~ ^v?[0-9]+([._-][0-9]+)*$ ]] &&
-		[[ "$latest_version" =~ ^v?[0-9]+([._-][0-9]+)*$ ]] &&
-		((current_major == 0 && latest_major == 0 && current_parts > 2 && latest_parts > 2 && latest_minor > current_minor)); then
-		return 0
-	fi
-	return 1
-}
-
-get_current_version() {
-	[[ -f "$RESOLVED_TARGET_FILE" ]] || die "Target file not found: $RESOLVED_TARGET_FILE"
-	sed -nE 's/^[[:space:]]*version = "([^"]+)";.*/\1/p' "$RESOLVED_TARGET_FILE" | head -n1
-}
-
 has_current_hashes() {
 	local hash_count
 
 	hash_count="$(grep -oE '"sha256-[^"]+"' "$RESOLVED_TARGET_FILE" | wc -l)"
 	((hash_count >= 6))
-}
-
-print_report() {
-	local current_version="$1"
-	local latest_version="$2"
-
-	if [[ "$current_version" == "$latest_version" ]]; then
-		echo "- vscode: ${current_version} [latest]"
-	else
-		print_update_line "vscode: ${current_version} -> ${latest_version}" "$current_version" "$latest_version"
-	fi
 }
 
 print_no_update() {
@@ -272,17 +145,6 @@ render_file() {
 EOF
 }
 
-update_file() {
-	mkdir -p "${REPO_ROOT}/tmp"
-	local tmp_file
-	tmp_file="$(mktemp --suffix=.nix "${REPO_ROOT}/tmp/update-vscode.XXXXXX")"
-
-	render_file >"$tmp_file"
-	alejandra "$tmp_file" >/dev/null
-	chmod 0644 "$tmp_file"
-	mv "$tmp_file" "$RESOLVED_TARGET_FILE"
-}
-
 print_summary() {
 	cat <<EOF
 Updated $(basename "$RESOLVED_TARGET_FILE")
@@ -312,42 +174,21 @@ EOF
 EOF
 }
 
-ensure_runtime_shell() {
-	local runtime_shell_flag="${UPDATE_VSCODE_IN_NIX_SHELL:-0}"
-	local script_path
-	local flake_path
-	local -a runtime_packages=(
-		nixpkgs#alejandra
-		nixpkgs#coreutils
-		nixpkgs#curl
-		nixpkgs#gawk
-		nixpkgs#jq
-	)
-
-	if [ "$runtime_shell_flag" = "1" ]; then
-		return
-	fi
-
-	if ! command -v nix >/dev/null 2>&1; then
-		die "Required command not found: nix"
-	fi
-
-	script_path="${BASH_SOURCE[0]:-$0}"
-	flake_path="$(cd "$(dirname "${script_path}")/../../.." && pwd -P)"
-	exec nix --quiet --no-warn-dirty shell --inputs-from "${flake_path}" "${runtime_packages[@]}" -c env UPDATE_VSCODE_IN_NIX_SHELL=1 bash "${script_path}" "$@"
-}
-
 main() {
 	local current_version
 
-	ensure_runtime_shell "$@"
+	local root
+	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+	# shellcheck source=ab/repo/update/lib.sh
+	source "$root/ab/repo/update/lib.sh"
+	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_VSCODE_IN_NIX_SHELL -- "$@"
 	init_vars
-	parse_args "$@"
-	resolve_target_file
+	parse_update_args "$@"
+	RESOLVED_TARGET_FILE="$(resolve_source_file "$TARGET_FILE")"
 	get_release_metadata
-	current_version="$(get_current_version)"
+	current_version="$(read_source_version "$RESOLVED_TARGET_FILE")"
 	if ((REPORT)); then
-		print_report "$current_version" "$RESOLVED_VERSION"
+		report_version vscode "$current_version" "$RESOLVED_VERSION" numeric
 		return
 	fi
 	if ((!FORCE)) && [[ "$current_version" == "$RESOLVED_VERSION" ]] && has_current_hashes; then
@@ -357,7 +198,7 @@ main() {
 
 	resolve_release_notes_url
 	compute_hashes
-	update_file
+	write_source_file "$RESOLVED_TARGET_FILE" render_file
 	print_summary
 }
 
