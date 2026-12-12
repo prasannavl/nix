@@ -5,6 +5,7 @@ import pwd
 import stat
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1793,6 +1794,39 @@ class PodmanComposeHelperTest(unittest.TestCase):
             [call for call in self.podman_history_file.read_text().splitlines() if call.startswith("pull ")],
         )
         self.assertEqual("pulled\n", status_file.read_text(encoding="utf-8"))
+
+    def test_interrupted_image_preparation_leaves_no_project_mutation(self):
+        self.compose_dir.rmdir()
+        service_metadata = self.write_service_metadata(
+            "metadata-image-pull-interrupted.json",
+            pullComposeFiles=[str(self.pull_file())],
+            declaredImages=["docker.io/library/nginx:latest"],
+        )
+        preflight_metadata = self.write_runtime_preflight_metadata(service_metadata)
+
+        result = self.run_helper(
+            """
+            compose_pull_with_retry() {
+              if flock -n "$runtime_dir/podman-compose/rootless-lifecycle-v1.lock" true; then
+                return 1
+              fi
+              kill -KILL "$$"
+            }
+            cmd_image_pull
+            """,
+            check=False,
+            NIX_PODMAN_COMPOSE_METADATA=str(service_metadata),
+            NIX_PODMAN_COMPOSE_SERVICE_NAME="test-compose",
+            NIX_PODMAN_COMPOSE_RUNTIME_PREFLIGHT_METADATA=str(preflight_metadata),
+            NIX_PODMAN_COMPOSE_IMAGE_PULL_PREFLIGHT_POLICY="prepare",
+            XDG_RUNTIME_DIR=str(self.runtime_dir),
+            TEST_PODMAN_MODE="success",
+        )
+
+        self.assertEqual(-signal.SIGKILL, result.returncode, result.stderr)
+        self.assertFalse(
+            (self.runtime_dir / "podman-compose/rootless-mutations/test-compose").exists()
+        )
 
     def test_prepare_image_pull_defers_when_service_lifecycle_is_busy(self):
         pull_file = self.pull_file()

@@ -2684,7 +2684,11 @@ begin_rootless_mutation_timeout() {
 		exec 6>&-
 		return "$preflight_rc"
 	fi
-	mark_rootless_mutation_in_progress "$reason"
+	# Acquisition only adds images. An interrupted pull must not make
+	# live projects look like an interrupted lifecycle operation.
+	if [ "$preflight_policy" != prepare ]; then
+		mark_rootless_mutation_in_progress "$reason"
+	fi
 }
 
 begin_image_pull_mutation() {
