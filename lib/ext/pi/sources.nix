@@ -4,8 +4,8 @@
     package = "@gotgenes/pi-anthropic-auth";
     owner = "gotgenes";
     repo = "pi-anthropic-auth";
-    version = "3.8.0";
-    srcHash = "sha256-2RwYPZyQqKg7iUIChsGbYLndmq3Mv4HgPvkUsd+roxU=";
+    version = "3.9.0";
+    srcHash = "sha256-cNeM6gqEzhYP6RulrkTeQD1fxNQl52xk26OSPjJC58s=";
   };
 
   "pi-diff" = {
@@ -23,8 +23,8 @@
     package = "@narumitw/pi-goal";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.55.13";
-    srcHash = "sha256-zUUfVWjbxlwZqtKOnQEEevGbeHlkQ3oftrbG89Ai8h4=";
+    version = "0.56.0";
+    srcHash = "sha256-GmissaOJT+HdNk+jvhhFClnb7wWfUIG/ELEunveoM/8=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
@@ -238,8 +238,8 @@
     package = "pi-total-recall";
     owner = "samfoy";
     repo = "pi-total-recall";
-    version = "1.9.2";
-    srcHash = "sha256-fGYh7J4Qa6hU+8bxds/KGGKMnx9g1jhCqGftTe+Ae9M=";
+    version = "1.9.3";
+    srcHash = "sha256-jVRuOeFvrxxkmMAljpEjlk9rwTNNQY8aTpnUOk8rIsI=";
   };
 
   "pi-tps" = {
@@ -320,10 +320,10 @@
     package = "@agegr/pi-web";
     owner = "agegr";
     repo = "pi-web";
-    version = "0.22.0";
-    srcHash = "sha256-8S/hGT2bi2LTc4o/d0blTLooOnDSzm0mcRmggYqjI6M=";
-    releaseHash = "sha256-nJWGDgXslTvms2s7IUpG0FeRgok9Ss98pIFpmXX7G/Q=";
-    npmDepsHash = "sha256-sYzAI1K40LfzbQobBlNOn0kFg8SehGiZN/qbgdAuFO8=";
+    version = "0.22.2";
+    srcHash = "sha256-kG3Ud+2lAb3t/pdVK0q3HqSMG9Wu4guvJiLUIGUPkBg=";
+    releaseHash = "sha256-V19JjUpwt1fmxYLylVl+xjr+DlY9Ip+KT8lQPwuMLEU=";
+    npmDepsHash = "sha256-K17Fy9EzZJM41qMq3vwjPg8NujAQUKIKzfvtgcJA6bQ=";
   };
 
   "rpiv-advisor" = {

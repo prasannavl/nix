@@ -4,9 +4,9 @@
     owner = "agavra";
     repo = "tuicr";
     tagPrefix = "v";
-    version = "0.30.0";
-    rev = "502c435dbd1f4d4814e580eb476dad19f478cd70";
-    hash = "sha256-NmQGLpZrwaI0jEz6Nj7y7E5bLfM6cXVS2ASM+p3Iusw=";
-    cargoHash = "sha256-bAHBnC0AmlETp262/Wx9INBv9QX7WUw6c3tXQ3K8x5s=";
+    version = "0.31.0";
+    rev = "22e389f66f03c461474a9d593974880a3224be3f";
+    hash = "sha256-zz5Zk9anj0OcHkb/HDcBR6kn2HtJxanz5iksJiRRke4=";
+    cargoHash = "sha256-iX3Tx+/HgkuVNfvs0jLLDw1SI7nNTyKhF8v2uRqocD4=";
   };
 }
