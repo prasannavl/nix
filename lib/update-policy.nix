@@ -38,10 +38,6 @@ in {
     releaseTags = {
       "ghcr.io/immich-app/immich-server" = immichRelease;
       "ghcr.io/immich-app/immich-machine-learning" = immichRelease;
-      "docker.stirlingpdf.com/stirlingtools/stirling-pdf" = {
-        repository = "Stirling-Tools/Stirling-PDF";
-        stripPrefix = "v";
-      };
     };
   };
 }

@@ -29,7 +29,7 @@ in {
       source = ''
         services:
           stirling-pdf:
-            image: docker.stirlingpdf.com/stirlingtools/stirling-pdf:3.5.0
+            image: docker.io/stirlingtools/stirling-pdf:3.6.0
             container_name: stirling-pdf
             user: 0:0
             environment:
