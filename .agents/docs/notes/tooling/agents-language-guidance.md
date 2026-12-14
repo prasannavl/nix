@@ -1,6 +1,6 @@
 # Language guidance in AGENTS.md
 
-The ten current root `AGENTS.md` files use two sections:
+The eleven current root `AGENTS.md` files use two sections:
 
 - **Common:** shared repo policy and a language/tooling subsection. Keep the
   shared text identical; include only tooling blocks that apply. Design, batch
@@ -10,10 +10,12 @@ The ten current root `AGENTS.md` files use two sections:
   toolchain selection, component boundaries and validation commands. Local
   worktree restrictions still apply.
 
-| Shared tooling block | Repositories                                                         |
-| -------------------- | -------------------------------------------------------------------- |
-| Nix store hygiene    | All ten                                                              |
-| Rust / Cargo cache   | `nix`, `z`, `aw`, `dotlink`, `zerogravity`, `agentc` extensions only |
+| Shared tooling block   | Repositories                                                                       |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| Nix store hygiene      | All eleven                                                                         |
+| Rust / Cargo cache     | `nix`, `z`, `aw`, `dotlink`, `zerogravity`, `craneberry`, `agentc` extensions only |
+| Pinned `dev.nix` entry | `z`, `craneberry`, `alaya`                                                         |
+| Linked-build helper    | `z`, `craneberry`                                                                  |
 
 `opcode`, `alaya`, and both p7 GNOME extensions have no Cargo guidance. The
 extensions use GJS at runtime and Deno for tests, not Node installs. `alaya`
