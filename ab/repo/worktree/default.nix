@@ -1,7 +1,4 @@
-{
-  pkgs,
-  policy,
-}: let
+{pkgs}: let
   inherit (pkgs) lib;
   runtime = lib.fileset.toSource {
     root = ./.;
@@ -15,7 +12,7 @@
     };
     runtimeInputs = [pkgs.gitMinimal pkgs.coreutils];
     text = ''
-      exec ${pkgs.python3}/bin/python3 -EB ${runtime}/main.py ${lib.escapeShellArg (builtins.toJSON policy)} "$@"
+      exec ${pkgs.python3}/bin/python3 -EB ${runtime}/main.py "$@"
     '';
     passthru.shellHook = ''
       CARGO_TARGET_DIR="$(${lib.getExe tool} prepare)" || exit $?

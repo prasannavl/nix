@@ -3,7 +3,7 @@
   fmtScript,
   lintScript,
   updateConfig ? null,
-  worktreeConfig ? null,
+  enableWorktree ? false,
   packageSet,
   pkgs,
 }: let
@@ -83,11 +83,8 @@
       fmt = formatterApp;
       lint = lintApp;
     }
-    // pkgs.lib.optionalAttrs (worktreeConfig != null) {
-      worktree = import ./worktree {
-        inherit pkgs;
-        policy = worktreeConfig;
-      };
+    // pkgs.lib.optionalAttrs enableWorktree {
+      worktree = import ./worktree {pkgs = pkgs;};
     }
     // pkgs.lib.optionalAttrs (updateConfig != null) {
       update = import ./update {

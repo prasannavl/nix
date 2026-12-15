@@ -14,7 +14,6 @@ class WorktreeTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.env = {"PATH": os.environ["PATH"], "HOME": str(self.root)}
-        self.tool = "worktree"
         self.tree = self.root / "linked checkout"
         self.git("init", "-q")
         self.git("worktree", "add", "--orphan", "-qb", "topic", self.tree)
@@ -38,7 +37,7 @@ class WorktreeTest(unittest.TestCase):
 
     def wt(self, *args, cwd=None, code=0, **env):
         result = subprocess.run(
-            [self.tool, *args],
+            ["worktree", *args],
             env=self.env | env,
             cwd=cwd or self.tree,
             check=False,
@@ -120,15 +119,35 @@ class WorktreeTest(unittest.TestCase):
         self.cache.symlink_to(self.root)
         self.wt(code=2)
 
-    def test_two_locks_need_independent_targets(self):
-        (self.tree / "desktop/Cargo.lock").write_text("package=[]")
+    def test_discover_locked_projects(self):
+        # A member shares the parent lock; a second lock there is a conflict.
+        member = self.tree / "desktop"
+        (member / "Cargo.lock").write_text("package=[]")
         self.wt(code=2)
-        self.tool = os.environ["MULTI_WORKTREE"]
-        self.assertEqual(self.wt("prepare"), "")
+        self.assertFalse(self.cache.exists())
+        (member / "Cargo.lock").unlink()
+
+        (self.tree / ".gitignore").write_text("scratch/\n")
+        for path in ("tests/fixtures/demo", "vendor/demo", "scratch/demo", "one/demo", "two/demo"):
+            project = self.tree / path
+            project.mkdir(parents=True)
+            self.workspace(project)
+        self.git("-C", self.tree, "add", "Cargo.toml", "Cargo.lock", "one", "tests", "vendor")
+
+        # A conflict on the last project must not leave the first one linked.
+        target = self.tree / "two/demo/target"
+        target.mkdir()
+        self.wt("prepare", code=2)
+        self.assertFalse(self.cache.exists())
+        self.assertFalse((self.tree / "target").is_symlink())
+        target.rmdir()
+
+        self.assertEqual(self.shell_target(member), "unset")
         self.wt("exec", "--", "printenv", "CARGO_TARGET_DIR", code=1)
-        self.assertEqual((self.tree / "target").readlink(), self.cache / "cargo/root")
-        target = self.tree / "desktop/target"
-        self.assertEqual(target.readlink(), self.cache / "cargo/nested")
+        for path in ("target", "one/demo/target", "two/demo/target"):
+            self.assertEqual((self.tree / path).readlink(), self.cache / "cargo" / path)
+        for path in ("desktop", "tests/fixtures/demo", "vendor/demo", "scratch/demo"):
+            self.assertFalse(os.path.lexists(self.tree / path / "target"))
         target.unlink()
         target.symlink_to(self.root)
         self.wt(code=2)

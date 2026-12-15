@@ -9,10 +9,7 @@ let
       [(import ./lib/overlays/unstable.nix {inputs.unstable = source "unstable";})]
       ++ ab.core.toolchainOverlays {};
   };
-  worktree = import ./ab/repo/worktree {
-    inherit pkgs;
-    policy = import ./lib/worktree.nix;
-  };
+  worktree = import ./ab/repo/worktree {pkgs = pkgs;};
 in
   (import ./lib/dev-shells.nix {
     inherit pkgs worktree;

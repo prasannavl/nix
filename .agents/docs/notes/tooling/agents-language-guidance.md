@@ -24,6 +24,12 @@ the current Git worktree automatically. Explicit `worktree prepare [checkout]`
 is optional. Standalone projects carry their own tooling, not an infrastructure
 flake dependency.
 
+In the monorepos, agentc and Craneberry the helper discovers independent Cargo
+projects from adjacent `Cargo.toml` and `Cargo.lock` files in the live checkout.
+No Nix workspace list. A linked checkout mirrors each workspace's relative
+`target` path below `<primary>/.cache/build/<git-id>/cargo/` for multi-workspace
+builds. Fixtures, vendored dependencies and ignored scratch are not projects.
+
 `opcode`, `alaya`, and both p7 GNOME extensions have no Cargo guidance. The
 extensions use GJS at runtime and Deno for tests, not Node installs. `alaya`
 uses Bun, not Node. Check owned manifests and actual build entry points before

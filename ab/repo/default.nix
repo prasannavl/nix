@@ -93,7 +93,7 @@ assert core.name == "ab-core"; let
             packageSet = packages.stdPackages;
             inherit (taskConfig) fmtScript lintScript;
             updateConfig = taskConfig.update or null;
-            worktreeConfig = taskConfig.worktree or null;
+            enableWorktree = taskConfig.enableWorktree or false;
           };
         }
       )

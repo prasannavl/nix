@@ -31,7 +31,7 @@
       tasks = {
         fmtScript = ../scripts/fmt.sh;
         lintScript = ../scripts/lint.sh;
-        worktree = import ./worktree.nix;
+        enableWorktree = true;
         update = {
           policy = import ./update-policy.nix;
           imageQuery = ./update-images.nix;
