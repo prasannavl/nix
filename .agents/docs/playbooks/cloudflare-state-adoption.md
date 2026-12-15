@@ -69,9 +69,11 @@ of the dashboard.
 3. Run:
    - `nix shell nixpkgs#opentofu -c tofu -chdir=tf/cloudflare-platform init`
    - `nix shell nixpkgs#opentofu -c tofu -chdir=tf/cloudflare-apps init`
-4. Snapshot the current remote states before each wave:
-   - `tofu -chdir=tf/cloudflare-platform state pull > .agents/runs/<session>/cloudflare-platform.tfstate.json`
-   - `tofu -chdir=tf/cloudflare-apps state pull > .agents/runs/<session>/cloudflare-apps.tfstate.json`
+4. Snapshot the current remote states in a private session directory before each
+   wave. Keep it until recovery and verification are complete:
+   - `mkdir -p .cache/runs && session=$(mktemp -d .cache/runs/cloudflare.XXXXXXXX)`
+   - `tofu -chdir=tf/cloudflare-platform state pull > "$session/cloudflare-platform.tfstate.json"`
+   - `tofu -chdir=tf/cloudflare-apps state pull > "$session/cloudflare-apps.tfstate.json"`
 5. Do not run `apply` for a phase until its import wave finishes and `plan`
    shows no unintentional creates or destroys.
 
@@ -219,7 +221,7 @@ If an import was attached to the wrong address:
 
 ## Import Manifest Guidance
 
-Build a session-local manifest under `.agents/runs/<session>/` before executing
+Build a session-local manifest under `.cache/runs/<session>/` before executing
 imports. Each row should capture:
 
 - project

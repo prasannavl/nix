@@ -9,13 +9,13 @@ Usage:
 Options:
   --apply              Execute imports into the configured Terraform backends.
   --apply-from-run-id ID
-                       Reuse .agents/runs/<ID>/manifest.json instead of
+                       Reuse .cache/runs/<ID>/manifest.json instead of
                        re-reading modules and Cloudflare API. Requires
                        --apply.
   --project NAME       Limit to one project. Repeat for multiple projects.
                        Defaults to: cloudflare-dns, cloudflare-platform,
                        cloudflare-apps.
-  --run-id ID          Override the run/session id used under .agents/runs/.
+  --run-id ID          Override the run/session id used under .cache/runs/.
   --keep-workspace     Keep the temporary planning workspace under tmp/.
   -h, --help
 
@@ -27,7 +27,7 @@ Behavior:
     the full desired address set even when the live backend state is missing or
     partial.
   - It writes a recovery manifest and shell command list under
-    .agents/runs/<run-id>/.
+    .cache/runs/<run-id>/.
 EOF
 }
 

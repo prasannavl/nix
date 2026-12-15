@@ -14,19 +14,19 @@ Options:
                            Repeatable.
   --address-contains TEXT  Select resources whose address or desired metadata
                            mentions the given text. Repeatable.
-  --from-run-id ID         Reuse .agents/runs/<ID>/manifest.json and desired
+  --from-run-id ID         Reuse .cache/runs/<ID>/manifest.json and desired
                            inventories instead of rebuilding from the repo/API.
   --project NAME           Limit to one project. Repeat for multiple projects.
                            Defaults to: cloudflare-dns, cloudflare-platform,
                            cloudflare-apps.
-  --run-id ID              Override the run/session id used under .agents/runs/.
+  --run-id ID              Override the run/session id used under .cache/runs/.
   --keep-workspace         Keep the temporary planning workspace under tmp/
                            when rebuilding inventory from the repo/API.
   -h, --help
 
 Behavior:
   - This script is planning-only by default and does not mutate Terraform state.
-  - It writes a selective migration plan under .agents/runs/<run-id>/:
+  - It writes a selective migration plan under .cache/runs/<run-id>/:
     - selected-manifest.json
     - import-into-target.sh
     - remove-from-source.sh
