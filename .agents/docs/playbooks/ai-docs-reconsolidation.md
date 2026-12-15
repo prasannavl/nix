@@ -12,7 +12,7 @@ Run this playbook when one or more of these are true:
 
 - `.agents/docs/notes/` has accumulated several small overlapping notes in the
   same topic area.
-- `.agents/runs/` contains completed session artifacts that should no longer be
+- `.cache/runs/` contains completed session artifacts that should no longer be
   treated as active staging state.
 - `.agents/docs/README.md` has become noisy, flat, or out of sync with the
   current canonical files.
@@ -24,9 +24,8 @@ Run this playbook when one or more of these are true:
 1. Keep `.agents/docs/playbooks/` for reusable, execution-oriented procedures.
 2. Keep `.agents/docs/notes/` for durable task memory, design decisions,
    lessons, and final state.
-3. Treat `.agents/runs/` as temporary staging or short-lived execution history.
-   Once the outcome is durable and settled, fold the important content back into
-   notes and remove the run artifacts.
+3. Use ignored `.cache/runs/` for temporary coordination. Keep concise
+   conclusions with their owner, not copies of run output.
 4. Update `.agents/docs/README.md` whenever files are added, removed, renamed,
    or moved.
 5. Preserve only short provenance in canonical notes; do not keep multiple full
@@ -44,7 +43,7 @@ Run this playbook when one or more of these are true:
 3. List the current contents of:
    - `.agents/docs/notes/`
    - `.agents/docs/playbooks/`
-   - `.agents/runs/`
+   - `.cache/runs/`
 4. Identify topic clusters with duplicated or incremental notes.
 5. Check whether any `runs/` entries are still active staging work before
    deleting or folding them back.
@@ -122,10 +121,9 @@ For each completed run folder:
    - important provider quirks
    - verification outcomes
    - one-time reconciliation decisions
-4. Remove temporary run markdowns once their durable content is preserved.
-5. Remove temporary state snapshots and other bulky run artifacts when they are
-   no longer needed for active work.
-6. Delete empty run directories.
+4. Retire only owned, inactive runs under the
+   [scratch rules](../../../AGENTS.md#worktrees-and-scratch). Preserve any
+   operational inputs still needed by their owners.
 
 ### 5. Clean the index
 
@@ -140,8 +138,7 @@ For each completed run folder:
 
 ## Verification
 
-1. Re-list `.agents/docs/notes/`, `.agents/docs/playbooks/`, and
-   `.agents/runs/`.
+1. Re-list `.agents/docs/notes/`, `.agents/docs/playbooks/`, and `.cache/runs/`.
 2. Confirm the surviving files match the updated `.agents/docs/README.md`.
 3. Confirm each remaining doc has a clear home:
    - note
@@ -149,8 +146,7 @@ For each completed run folder:
    - active run staging artifact
 4. Confirm the canonical notes still contain the important final state from any
    deleted note or run manifest.
-5. If `.agents/runs/` is empty after cleanup, leave it empty rather than
-   reintroducing placeholder clutter.
+5. Do not create placeholder files or directories for runs.
 6. Confirm the surviving docs use generic role-based placeholders instead of
    live hostnames, domains, or other operational names where possible.
 7. Run the full repo lint entrypoint before finishing so Markdown and any
@@ -163,5 +159,5 @@ A successful run of this playbook should leave:
 
 - fewer overlapping files under `.agents/docs/notes/`
 - only reusable procedures under `.agents/docs/playbooks/`
-- little or nothing under `.agents/runs/` unless active staging is in progress
+- little or nothing under `.cache/runs/` unless active staging is in progress
 - an updated `.agents/docs/README.md` that points at the current canonical set
