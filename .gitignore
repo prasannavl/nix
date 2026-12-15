@@ -29,6 +29,10 @@ crash.log
 .playwright-mcp/
 
 # Repo-specific
+# Managed Cargo links (directory-only rules do not match symlinks).
+/target
+/pkgs/examples/hello-rust-isolated/target
+
 flake.lock
 !/flake.lock
 *.override.nix

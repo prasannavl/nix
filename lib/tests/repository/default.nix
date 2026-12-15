@@ -402,6 +402,7 @@ in
     lib-flake-service-moves = import ./service-moves.nix {inherit pkgs;};
     lib-flake-projection-domain-fold = import ./projection-domain-fold.nix {inherit pkgs;};
     lib-flake-repository-fold = import ../../../ab/repo/tests/repository-fold.nix {inherit pkgs;};
+    lib-worktree = import ../../../ab/repo/worktree/tests {inherit pkgs;};
     lib-flake-config-family = import ./config-family.nix {inherit pkgs;};
     lib-flake-nested-rust-package = assert toString nestedRustPackage.sourcePath == toString ../../../pkgs/examples/hello-rust/default.nix;
       pkgs.runCommand "lib-flake-nested-rust-package-test" {} ''

@@ -46,6 +46,7 @@ assert core.name == "ab-core"; let
   flake = {
     outputs = args: import ./flake-outputs.nix args;
     self = args: import ./self-flake.nix args;
+    lockedSource = import ./locked-source.nix;
   };
   runtimeCloseouts = args: import ./runtime-closeouts.nix args;
 
@@ -92,6 +93,7 @@ assert core.name == "ab-core"; let
             packageSet = packages.stdPackages;
             inherit (taskConfig) fmtScript lintScript;
             updateConfig = taskConfig.update or null;
+            worktreeConfig = taskConfig.worktree or null;
           };
         }
       )

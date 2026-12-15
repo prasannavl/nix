@@ -3,6 +3,7 @@
   fmtScript,
   lintScript,
   updateConfig ? null,
+  worktreeConfig ? null,
   packageSet,
   pkgs,
 }: let
@@ -50,6 +51,7 @@
     ])
   );
 
+  worktreeHook = taskPackages.worktree.shellHook or "";
   lintApp = pkgs.writeShellApplication {
     name = "lint";
     meta = {
@@ -58,6 +60,7 @@
     };
     runtimeInputs = lintPackages;
     text = ''
+      ${worktreeHook}
       export PKG_OPS_MANIFEST=${packageOps.manifestFile}
       exec env LINT_IN_NIX_SHELL=1 bash ${lintScript} "$@"
     '';
@@ -70,6 +73,7 @@
     };
     runtimeInputs = formatterPackages;
     text = ''
+      ${worktreeHook}
       export PKG_OPS_MANIFEST=${packageOps.manifestFile}
       exec env FMT_IN_NIX_SHELL=1 bash ${fmtScript} "$@"
     '';
@@ -78,6 +82,12 @@
     {
       fmt = formatterApp;
       lint = lintApp;
+    }
+    // pkgs.lib.optionalAttrs (worktreeConfig != null) {
+      worktree = import ./worktree {
+        inherit pkgs;
+        policy = worktreeConfig;
+      };
     }
     // pkgs.lib.optionalAttrs (updateConfig != null) {
       update = import ./update {

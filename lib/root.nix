@@ -271,23 +271,11 @@
         ++ modules;
     };
 
-  devShellsLib = import ./dev-shells.nix {
-    inherit (nixpkgs) lib;
-  };
-
   devShells = builtins.mapAttrs (system: pkgs:
-    devShellsLib.mkDevShells {
+    import ./dev-shells.nix {
       inherit pkgs;
-      rootPackages = [
-        pkgs.alejandra
-        pkgs.bun
-        pkgs.git
-        pkgs.jq
-        pkgs.nix
-        pkgs.nix-output-monitor
-        pkgs.nvd
-        inputs.agenix.packages.${system}.default
-      ];
+      agenix = inputs.agenix.packages.${system}.default;
+      worktree = packageOutputs.${system}.tasks.worktree;
       childPackages = packageOutputs.${system}.packages;
     })
   pkgsBySystem;
