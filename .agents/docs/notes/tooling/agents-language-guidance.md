@@ -10,12 +10,19 @@ The eleven current root `AGENTS.md` files use two sections:
   toolchain selection, component boundaries and validation commands. Local
   worktree restrictions still apply.
 
-| Shared tooling block   | Repositories                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------- |
-| Nix store hygiene      | All eleven                                                                         |
-| Rust / Cargo cache     | `nix`, `z`, `aw`, `dotlink`, `zerogravity`, `craneberry`, `agentc` extensions only |
-| Pinned `dev.nix` entry | `z`, `craneberry`, `alaya`                                                         |
-| Linked-build helper    | `z`, `craneberry`                                                                  |
+| Shared tooling block    | Repositories                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------- |
+| Nix store hygiene       | All eleven                                                                         |
+| Rust / Cargo cache      | `nix`, `z`, `aw`, `dotlink`, `zerogravity`, `craneberry`, `agentc` extensions only |
+| Pinned `dev.nix` entry  | All eleven                                                                         |
+| Stateless linked builds | All except `alaya`, subject to local checkout restrictions                         |
+
+`aw`, `dotlink` and `zerogravity` use their single primary checkout for routine
+work. Their common tooling does not authorize additional checkouts. For
+permitted linked builds, root shell entry and `worktree exec -- COMMAND` resolve
+the current Git worktree automatically. Explicit `worktree prepare [checkout]`
+is optional. Standalone projects carry their own tooling, not an infrastructure
+flake dependency.
 
 `opcode`, `alaya`, and both p7 GNOME extensions have no Cargo guidance. The
 extensions use GJS at runtime and Deno for tests, not Node installs. `alaya`

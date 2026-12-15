@@ -1,18 +1,16 @@
-# Agent Runs
+# Agent runs
 
-Use `.agents/runs/<session>/` for temporary execution state that does not belong
-to one plan's durable collaboration record. A run may support one plan, several
-plans, or plan-independent work.
+Use ignored `.cache/runs/<session>/` for transient coordination, diagnostics and
+run output. Keep durable conclusions with their source or owning plan. Clear
+disposable scratch after checking ownership and inactivity. Preserve existing
+operational inputs until their owners retire them.
 
-A run may contain scratch files, temporary logs, partial generated output,
-staging copies, and debugging evidence. Identify its actor, scope, related plan
-IDs, and Git worktree when those exist.
+Use `<primary>/.cache/locks/` for cross-agent filesystem locks, shared by all
+linked checkouts. Resolve the primary from the parent of
+`git rev-parse --path-format=absolute --git-common-dir`. Do not use a
+checkout-local lock for repository-wide coordination.
 
-Use `.agents/runs/locks/` only for temporary cross-agent filesystem locks when
-atomic replacement is not possible. A run directory is not a Git worktree; use
-`worktrees/<session>/` for isolated Git implementation.
-
-Promote durable outcomes into repository changes or append-only plan events.
-Permanent records should reference commits and durable artifacts, not run paths.
-Clean successful runs after integration. Retain failed runs only while they are
-useful for debugging or when the user asks to keep them.
+While older checkouts still use an existing primary lock under
+`<primary>/.agents/runs/locks/`, acquire that lock first, then the matching
+cache lock. Keep both until the operation finishes. Create new locks only in the
+cache.
