@@ -21,30 +21,20 @@ Serve.
 - Shared MCP declarations live in `users/pvl/mcp/default.nix` and write
   `~/.config/mcp/mcp.json` for both Pi and DSH: obsidian, playwright,
   powerpoint, plus blender, gimp, and computer-use-linux on graphical hosts.
-- DSH's web profile is declaratively assembled by `users/pvl/dsh`. Plugin
-  packages stay immutable Nix store links under
-  `~/.dsh/profiles/web/node_modules` (`pi2dsh`, `pi-mcp-adapter`, `bladebro`).
-  Home Manager activation seeds writable copies of `package.json` (pinned deps
-  and bundles), `compatibility.json` (the exact DSH runtime exemption), and
-  `pnpm-workspace.yaml`, refreshing them when the pinned generation changes.
-- The profile files must stay writable: DSH rewrites `cordis.yml` on every boot
-  and package operations rewrite `package.json`. Symlinking them from the store
-  fails activation with `EROFS`. `cordis.patch.yml` remains user-owned and is
-  seeded once if missing.
-- `dsh-web` orders after `home-manager-pvl.service` so a first boot or a changed
-  pin seeds the profile before DSH reads it.
-- `lib/ext/pi2dsh` packages `pi2dsh@0.28.0-next.1` with its npm dependency
-  closure (DSH peers omitted) and an updater; `lib/ext/pi/pi-mcp-adapter`
-  supplies `pi-mcp-adapter@7.0.1`. DSH runs the Pi MCP proxy through pi2dsh,
-  restoring lazy server startup, disk metadata cache, idle disconnect after 10
-  minutes, and the single `mcp` proxy tool.
-- Bladebro is not in `mcp.json`: Pi loads it as an extension and DSH loads its
-  native DSH bundle (`dsh-plugin.mjs`). The DSH profile includes the Nix-built
-  bladebro package with `@deepseek-ai/dsh-mcp-client` added as a declared peer
-  so DSH's linked-package resolver supplies its MCP bridge.
-- Profile pins and plugin packages are Nix-owned. A runtime plugin change is
-  writable but only survives until the next activation that reseeds the pinned
-  generation; update pins through the owning Nix packages and updaters.
+- DSH's web profile is declarative, read-only input assembled by
+  `users/pvl/dsh`: `~/.dsh/profiles/web` gets Home Manager links for
+  `package.json` (pinned deps and bundles), `compatibility.json` (the exact DSH
+  runtime exemption), `pnpm-workspace.yaml`, and the plugin packages under
+  `node_modules` (`pi2dsh`, `pi-mcp-adapter`, `bladebro`).
+- DSH owns the two mutable files. It rewrites `cordis.yml` on every boot and
+  `cordis.patch.yml` is the user's own layer, so neither is managed here; DSH
+  creates them as regular files, which is why no activation step is needed
+  (symlinking them from the store fails with `EROFS`).
+- `dsh-web` orders after `home-manager-pvl.service` so the profile links exist
+  before DSH reads them.
+- Plugin add/remove through DSH's manager is unavailable in this profile because
+  the manifest is a read-only store link; change `users/pvl/dsh` or the owning
+  `lib/ext` pins and let the deployment apply them.
 - Most other Pi extensions have DSH built-in equivalents: subagents, goals,
   todos, plan/workflow, schedule, background jobs, diff view, session
   management, model discovery, and the plugin manager.
