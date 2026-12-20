@@ -16,6 +16,8 @@ in rec {
     ./inputrc
     ./dotfiles
     ./pi
+    ./dsh
+    ./mcp
   ];
   core = mkModule coreModules;
 
@@ -45,6 +47,8 @@ in rec {
     ./ranger
     ./vscode
     ./pi
+    ./dsh
+    ./mcp
     ./direnv
     ./xdg-user-dirs
     ./env/cargo.nix
@@ -58,6 +62,8 @@ in rec {
     ./dotfiles
     ./neovim
     ./pi
+    ./dsh
+    ./mcp
   ];
   lxc = mkModule lxcModules;
 }

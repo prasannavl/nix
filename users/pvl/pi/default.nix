@@ -2,7 +2,6 @@
   nixos = {...}: {};
 
   home = {
-    config,
     pkgs,
     osConfig,
     ...
@@ -34,11 +33,6 @@
     piAnthropicAuth = pkgs.callPackage ../../../lib/ext/pi/pi-anthropic-auth {};
     piToolManager = pkgs.callPackage ../../../lib/ext/pi/pi-tool-manager {};
     bladebro = pkgs.bladebro;
-    computerUseLinux = pkgs.computer-use-linux;
-    gimpMcp = pkgs.gimp-mcp;
-    mcpForBlender = pkgs.mcp-for-blender;
-    mcpvault = pkgs.mcpvault;
-    officePowerpoint = pkgs.office-powerpoint-mcp-server;
     piModelsDiscoveryRoot = "${piModelsDiscovery}/share/pi/packages/pi-models-discovery";
     piSessionManagerRoot = "${piSessionManager}/share/pi/packages/pi-session-manager";
     piSubagentsRoot = "${piSubagents}/lib/node_modules/@gotgenes/pi-subagents";
@@ -64,66 +58,17 @@
     piMcpAdapterRoot = "${piMcpAdapter}/lib/node_modules/pi-mcp-adapter";
     bladebroRoot = "${bladebro}/share/pi/packages/bladebro";
     piDiffConfig = {disabledTools = ["apply_patch"];};
-    # The desktop MCP servers drive a live Blender/GIMP/session, so they stay on
-    # the graphical hosts and off the headless container profiles. Playwright
-    # runs `--headless`, so it needs no session and is declared everywhere; its
-    # ~2.3 GiB browser closure is accepted on the container profiles too. The
-    # adapter reads the standard shared MCP file as its user-global server
-    # source and keeps its own writable overrides in mcp-adapter.json.
-    graphicalHost = !osConfig.boot.isContainer;
     # Hosts whose system profile installs `unstable.herdr` (see
     # hosts/*/packages.nix). Keep this list in sync with those hosts: the Pi
     # integration is inert outside a Herdr pane.
     herdrHosts = ["pvl-a1" "pvl-l5"];
     herdrPiIntegration = "${pkgs.unstable.herdr}/share/herdr/integrations/pi/herdr-agent-state.ts";
-    # Obsidian vault read/written by mcpvault; Obsidian itself need not run.
-    obsidianVault = "${config.home.homeDirectory}/notes";
-    mcpConfig = {
-      mcpServers =
-        {
-          obsidian = {
-            command = "${mcpvault}/bin/mcpvault";
-            args = [obsidianVault];
-          };
-          playwright = {
-            command = "${pkgs.playwright-mcp}/bin/playwright-mcp";
-            args = ["--headless" "--isolated"];
-          };
-          powerpoint = {
-            command = "${officePowerpoint}/bin/ppt_mcp_server";
-          };
-        }
-        // pkgs.lib.optionalAttrs graphicalHost {
-          blender = {
-            command = "${mcpForBlender}/bin/mcp-for-blender";
-          };
-          gimp = {
-            command = "${gimpMcp}/bin/gimp-mcp-server";
-          };
-          computer-use-linux = {
-            command = "${computerUseLinux}/bin/computer-use-linux";
-            args = ["mcp"];
-            # One process per session: AT-SPI element indices stay valid across
-            # calls, so keep the server alive instead of idling it out.
-            lifecycle = "lazy-keep-alive";
-          };
-        };
-    };
   in {
-    home.packages =
-      [
-        pkgs.unstable.pi-coding-agent
-        piWeb
-        bladebro
-        mcpvault
-        officePowerpoint
-        pkgs.playwright-mcp
-      ]
-      ++ pkgs.lib.optionals graphicalHost [
-        computerUseLinux
-        gimpMcp
-        mcpForBlender
-      ];
+    home.packages = [
+      pkgs.unstable.pi-coding-agent
+      piWeb
+      bladebro
+    ];
 
     home.file =
       {
@@ -163,9 +108,6 @@
         # pi-diff can register write/edit/apply_patch. Keep agents on Pi's
         # write/read tools by turning off its patch tool.
         ".pi/agent/pi-diff.json".text = builtins.toJSON piDiffConfig;
-
-        # Shared MCP server declarations for Pi's MCP adapter (and other hosts).
-        ".config/mcp/mcp.json".text = builtins.toJSON mcpConfig;
 
         ".pi/agent/skills/pi-models-discovery/SKILL.md".source = "${piModelsDiscoveryRoot}/SKILL.md";
         # pi-total-recall's manifest points its skill at the bundled
