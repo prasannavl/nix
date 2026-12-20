@@ -1,6 +1,7 @@
 {...}: {
   imports = [
     ./ai.nix
+    ./dsh-web.nix
     ./dotlink.nix
     ./kache.nix
     ./llama-router.nix
