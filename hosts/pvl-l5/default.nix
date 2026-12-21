@@ -20,4 +20,9 @@
 
   time.timeZone = lib.mkForce null;
   services.automatic-timezoned.enable = true;
+
+  programs.captive-browser = {
+    enable = true;
+    interface = "wlan0";
+  };
 }
