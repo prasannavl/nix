@@ -25,7 +25,10 @@ Serve.
   `users/pvl/dsh`: `~/.dsh/profiles/web` gets Home Manager links for
   `package.json` (pinned deps and bundles), `compatibility.json` (the exact DSH
   runtime exemption), `pnpm-workspace.yaml`, and the plugin packages under
-  `node_modules` (`pi2dsh`, `pi-mcp-adapter`, `bladebro`).
+  `node_modules` (`pi2dsh`, `pi-mcp-adapter`, `bladebro`,
+  `@deepseek-ai/dsh-subagent-codex`). The profile enables the experimental
+  voice-input, auto-review, forge, plugin-market, inspector, and cot-translation
+  bundles plus the Codex subagent, sourced from the running DSH installation.
 - DSH owns the two mutable files. It rewrites `cordis.yml` on every boot and
   `cordis.patch.yml` is the user's own layer, so neither is managed here; DSH
   creates them as regular files, which is why no activation step is needed

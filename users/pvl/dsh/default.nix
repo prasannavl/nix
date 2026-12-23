@@ -7,6 +7,7 @@
     bladebro = pkgs.bladebro;
     dsh = pkgs.unstable.deepseek-harness;
     profileDir = ".dsh/profiles/web";
+    subagentCodex = "${dsh}/libexec/dsh/packages/subagent/subagent-codex";
 
     # Bladebro's native DSH plugin imports @deepseek-ai/dsh-mcp-client from the
     # host, but its package manifest omits that peer. Declare it so DSH's linked
@@ -38,12 +39,20 @@
             pi2dsh = pi2dsh.version;
             pi-mcp-adapter = piMcpAdapter.version;
             bladebro = bladebro.version;
+            "@deepseek-ai/dsh-subagent-codex" = "link:${subagentCodex}";
           };
           dsh.profile.bundles = [
             "@deepseek-ai/dsh-base"
             "@deepseek-ai/dsh-web-app"
             "pi2dsh"
             "bladebro"
+            "@deepseek-ai/dsh-experimental-voice-input-bundle"
+            "@deepseek-ai/dsh-experimental-auto-review"
+            "@deepseek-ai/dsh-experimental-forge-bundle"
+            "@deepseek-ai/dsh-experimental-plugin-market-bundle"
+            "@deepseek-ai/dsh-experimental-inspector-profile"
+            "@deepseek-ai/dsh-experimental-cot-translation-bundle"
+            "@deepseek-ai/dsh-subagent-codex"
           ];
         };
         "${profileDir}/compatibility.json".text = builtins.toJSON {
@@ -59,6 +68,7 @@
         "${profileDir}/node_modules/pi2dsh".source = "${pi2dsh}/lib/node_modules/pi2dsh";
         "${profileDir}/node_modules/pi-mcp-adapter".source = "${piMcpAdapter}/lib/node_modules/pi-mcp-adapter";
         "${profileDir}/node_modules/bladebro".source = bladebroForDsh;
+        "${profileDir}/node_modules/@deepseek-ai/dsh-subagent-codex".source = subagentCodex;
       };
     };
   };
