@@ -4,16 +4,16 @@
     package = "bladebro";
     owner = "dondai44423";
     repo = "bladebro";
-    version = "4.9.1";
-    srcHash = "sha256-sc7UKikhq55rDZSAGD4xbl26xscqXWMBHkIyBkGt60E=";
+    version = "4.10.1";
+    srcHash = "sha256-1TYu3G5L3WZCkKjONVH8rcW+vOb5QASGYehZ2s+uB4k=";
     releases = {
       x86_64-linux = {
         package = "bladebro-linux-x64";
-        hash = "sha256-CW5SrUXGKch1144i3NqCKxCZ6jbDVyvgoerKCbHz2GA=";
+        hash = "sha256-glaa0boYzGHZnF9G2fjCHWM1+1Uc1ntPLxcdgcGQbIY=";
       };
       aarch64-linux = {
         package = "bladebro-linux-arm64";
-        hash = "sha256-e2EPwexq784+oKKp9Dg8G/HK0Oq/Wrmp/5G8nZv4QWQ=";
+        hash = "sha256-uAKXoKGCd2nXIxX+KTqpkVMQO59/ovMRa+m9G4AfjuM=";
       };
     };
   };

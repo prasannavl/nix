@@ -4,23 +4,23 @@
     owner = "stalwartlabs";
     repo = "cli";
     tagPrefix = "v";
-    version = "2.0.1";
+    version = "2.0.2";
     releases = {
       x86_64-linux = {
         target = "x86_64-unknown-linux-musl";
-        hash = "sha256-yNegUlseTssVVU5Kuqyc1MZ1y3HgRvK4iECR6pWOOCc=";
+        hash = "sha256-cQJ+5yBQhbuImUZo+6AYhm3gYgpBha51jvJe9AXWlNU=";
       };
       aarch64-linux = {
         target = "aarch64-unknown-linux-musl";
-        hash = "sha256-UO1vt0/M2X1C0MDBiSG5/Ct+qH6zP0lNKoJjrHTT1Pc=";
+        hash = "sha256-ZrkSnTYog5aTSlKWtJxZUoDpHdHTIxAPIF4mvCH79Rw=";
       };
       x86_64-darwin = {
         target = "x86_64-apple-darwin";
-        hash = "sha256-rkFSGMfy8U4zIZ97x+tRg7xF35EEUrTjqJUsGh5P/uY=";
+        hash = "sha256-XC4Z85YaWSAwcN9/gfpa+GuBjW4N/x8yI+rcJtO/40o=";
       };
       aarch64-darwin = {
         target = "aarch64-apple-darwin";
-        hash = "sha256-UwumP26VMq5XU5Fb9ujSr/WWhx2jtQuiJWDB93/ft40=";
+        hash = "sha256-WRKtG5zvYbbcBriaw+EgnvpjHmpO490RdVad8JsyH5E=";
       };
     };
   };

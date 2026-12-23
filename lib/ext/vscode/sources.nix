@@ -1,22 +1,22 @@
 {
   vscode = {
     kind = "vscode-stable";
-    version = "1.150.0";
-    rev = "c1c08d4bc39acf595a956a93846b9cd257d466af";
+    version = "1.151.1";
+    rev = "5333c1dd678257d8b3d71cbd683e0923ad2d3d0d";
     srcNames = {
-      x86_64-linux = "code-stable-x64-1796795888.tar.gz";
-      aarch64-linux = "code-stable-arm64-1796795932.tar.gz";
+      x86_64-linux = "code-stable-x64-1797643138.tar.gz";
+      aarch64-linux = "code-stable-arm64-1797642897.tar.gz";
       aarch64-darwin = "VSCode-darwin-arm64.zip";
     };
     srcHashes = {
-      x86_64-linux = "sha256-7smy/vfyAuqWTCn0rSegkl9ZgOS5kyIHplVc2HVmEQU=";
-      aarch64-linux = "sha256-Wro8LRO+NwDwtp4zRo1jub6OzNHiO1t9TcsxYjibGFg=";
-      aarch64-darwin = "sha256-MakN3v5oqV62Fkqm406fy/Vlyg/VAPkTX8hWKf8aijM=";
+      x86_64-linux = "sha256-wd64d5SO0vxiRe0CKHHpZcdRETh8p6N5AGAI1ThuglU=";
+      aarch64-linux = "sha256-KbOhP7HnMGAjMMlkBql6OvtX+VyexdIOn7WazUtjlAQ=";
+      aarch64-darwin = "sha256-yAKuf2FdNj61wbfmlhi4q/XXQjvmz1E5ZgVEMaAY5kM=";
     };
     serverHashes = {
-      x86_64-linux = "sha256-6XgNoOUxh7dUkIUCw8ugGNmyVswk64bfYQeZxlnWaVo=";
-      aarch64-linux = "sha256-7lD8wIMdk1004BHL1bIzQgu9f0AMN3Ow55i5k9Rdt/E=";
-      aarch64-darwin = "sha256-l6tQdqxMjCxNjBPGWcuFRC8ttE37tVSe+Wv74ldz3eQ=";
+      x86_64-linux = "sha256-YxGDVNuM7xRUlSNitfaN+q6xLInWZ4sNU9cDiEx1Wpg=";
+      aarch64-linux = "sha256-djj5/Zu1vBwMz+0J22G+mA0mHrCBp169p/klpznfPZo=";
+      aarch64-darwin = "sha256-azCy3d3nt5Rh3Pwfij0wnSREINKchHA7L1vnKkR6auk=";
     };
   };
 }
