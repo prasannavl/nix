@@ -209,6 +209,7 @@ resolve_deps sample 1.0.0 >/dev/null
                 "version": "1.0.0",
                 "srcHash": HASH,
                 "depsResolver": "registry",
+                "hold": "waiting for upstream tag",
                 "deps": {},
             },
             "retained": {
@@ -390,6 +391,29 @@ main --report --package extra-package
             catalog.read_text(),
             '{ extra-package = {package = "extra-package"; version = "1.0.0";}; }',
         )
+
+    def test_held_package_skipped_by_default_and_allowed_explicitly(self):
+        (self.root / "sources.json").write_text(
+            json.dumps(
+                {
+                    "held": {"package": "held", "hold": "waiting for upstream tag"},
+                    "ready": {"package": "ready"},
+                }
+            )
+        )
+        result = self.shell("""
+SOURCES_JSON="$(<"$WORKING_SOURCES")"
+ALL_PACKAGES=(held ready)
+REQUESTED_PACKAGES=(); REQUESTED_VERSION=''; FORCE=0; REPORT=0; COLOR_MODE=never
+validate_options
+printf 'default:%s\n' "${REQUESTED_PACKAGES[*]}"
+REQUESTED_PACKAGES=(held)
+validate_options
+printf 'explicit:%s\n' "${REQUESTED_PACKAGES[*]}"
+""")
+        self.assertIn("held: held; skipping (waiting for upstream tag)", result.stdout)
+        self.assertIn("default:ready", result.stdout)
+        self.assertIn("explicit:held", result.stdout)
 
     def test_unchanged_version_does_not_build_or_write(self):
         result = self.shell("""

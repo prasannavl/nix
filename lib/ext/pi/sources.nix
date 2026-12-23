@@ -16,6 +16,7 @@
     version = "0.9.3";
     releaseHash = "sha256-T9Kv6h3HCo0LH3zQbPHt/p5AXzrm3F8YHTuKH2EL1qw=";
     npmDepsHash = "sha256-mJxQuoofQ+pqJb05lh8s/s4darGnrT7Or65Z2HqdkJ0=";
+    hold = "npm 0.10.0 has no upstream v0.10.0 tag";
   };
 
   "pi-goal" = {

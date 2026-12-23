@@ -5,8 +5,9 @@ usage() {
 	cat <<EOF
 Usage: lib/ext/pi/update.sh [--package NAME] [--version VERSION] [--force] [--report] [--ansi|--color=WHEN]
 
-Updates all Pi packages by default. Repeat --package to select packages.
---version requires exactly one selected package.
+Updates all Pi packages by default, skipping entries marked `hold` in
+sources.nix. Repeat --package to select packages; an explicit selection
+overrides the hold. --version requires exactly one selected package.
 
 Examples:
   lib/ext/pi/update.sh
@@ -80,13 +81,24 @@ contains_package() {
 	return 1
 }
 
+package_hold() {
+	jq -r --arg package "$1" '.[$package].hold // empty' <<<"$SOURCES_JSON"
+}
+
 validate_options() {
-	local package
+	local package hold
 
 	validate_color
 
 	if ((${#REQUESTED_PACKAGES[@]} == 0)); then
-		REQUESTED_PACKAGES=("${ALL_PACKAGES[@]}")
+		for package in "${ALL_PACKAGES[@]}"; do
+			hold="$(package_hold "$package")"
+			if [[ -n "$hold" ]]; then
+				echo "${package}: held; skipping (${hold})"
+				continue
+			fi
+			REQUESTED_PACKAGES+=("$package")
+		done
 	fi
 	for package in "${REQUESTED_PACKAGES[@]}"; do
 		contains_package "$package" || die "Unknown Pi package: $package"
@@ -188,7 +200,7 @@ set_npm_deps_hash() {
 
 render_sources() {
 	local package field value
-	local -a fields=(kind package owner repo version rev srcHash releaseHash npmDepsHash depsResolver)
+	local -a fields=(kind package owner repo version rev srcHash releaseHash npmDepsHash depsResolver hold)
 
 	echo "{"
 	for package in "${ALL_PACKAGES[@]}"; do
