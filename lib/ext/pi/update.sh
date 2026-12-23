@@ -5,7 +5,7 @@ usage() {
 	cat <<EOF
 Usage: lib/ext/pi/update.sh [--package NAME] [--version VERSION] [--force] [--report] [--ansi|--color=WHEN]
 
-Updates all Pi packages by default, skipping entries marked `hold` in
+Updates all Pi packages by default, skipping entries marked "hold" in
 sources.nix. Repeat --package to select packages; an explicit selection
 overrides the hold. --version requires exactly one selected package.
 
