@@ -725,16 +725,16 @@ run_root_flake_check() {
 	fi
 }
 
-# Repository self-reference must use ab/repo/self-flake.nix; a bare
+# Repository self-reference must use az.lib.repo.flake.self; a bare
 # builtins.getFlake uses the path fetcher and walks Git-ignored worktrees.
-# Only the helper, the prepared offline installer source, and this guard may use it.
+# Only the direct lock resolver and this guard may use it.
 check_self_reference_fetcher() {
 	local file=""
 	local -a offenders=()
 
 	while IFS= read -r -d $'\0' file; do
 		case "${file}" in
-		ab/repo/self-flake.nix | ab/system/installer/offline-install.sh | scripts/lint.sh) continue ;;
+		lib/inputs.nix | scripts/lint.sh) continue ;;
 		esac
 		if grep -q 'builtins\.getFlake' "${file}"; then
 			offenders+=("${file}")
@@ -745,7 +745,7 @@ check_self_reference_fetcher() {
 		return 0
 	fi
 
-	printf 'Use ab/repo/self-flake.nix instead of builtins.getFlake for repository self-reference:\n' >&2
+	printf 'Use az.lib.repo.flake.self instead of builtins.getFlake for repository self-reference:\n' >&2
 	printf '  - %s\n' "${offenders[@]}" >&2
 	return 1
 }

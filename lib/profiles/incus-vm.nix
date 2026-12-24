@@ -18,7 +18,7 @@ in {
       inherit hostName tailscaleClient;
       runtimeProfile = ab.runtime.incus.profiles.vm;
       machineIdModule = ab.services.machineId.module;
-      hostAgentModule = ab.services.abirdHostAgent.module;
+      hostAgentModule = ab.services.az-agent.module;
       fail2banModule = ab.services.fail2banHelper.module;
       nixPolicyModule = ./policy/nix.nix;
       localeModule = ./policy/locale.nix;

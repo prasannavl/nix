@@ -1,12 +1,13 @@
 # Hardware and install-storage config. The hardware module list started from
 # nixos-generate-config; keep generated hardware updates narrow.
 {
+  ab,
   config,
   lib,
   modulesPath,
   ...
 }: let
-  diskoLib = import ../../ab/system/storage/disko.nix {lib = lib;};
+  diskoLib = ab.system.storage.disko;
 in {
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")

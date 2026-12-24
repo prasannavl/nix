@@ -1,7 +1,9 @@
-{pkgs}: let
-  core = import ../../../ab/core;
-  repoComponent = import ../../../ab/repo {inherit core;};
-  stackComponent = import ../../../ab/stack {inherit core;};
+{
+  pkgs,
+  ab,
+}: let
+  repoComponent = ab.repo;
+  stackComponent = ab.stack;
   serviceProjections = repoComponent.projections.services {
     serviceStack = stackComponent.serviceStack;
   };

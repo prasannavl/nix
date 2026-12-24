@@ -17,7 +17,10 @@ This is the nix driven monorepo, organized as small modules and composed via
 - `hosts/<host>/default.nix`: host-specific system definition and module
   imports.
 - `users/pvl/default.nix`: Base user + Home Manager module builder for `pvl`.
-- `ab/`: reusable package, runtime, service, system and stack components.
+- `inputs.az.lib`: shared framework. The same lock supplies `az-cli`, `az-agent`
+  and Bash `nixbot`. This candidate requires read access to `abird-ai/az`; a
+  binary cache is not source access. Never give a private credential to an
+  untrusted job.
 - `lib/`: repository composition and policy. `lib/root.nix` assembles the root
   outputs; child flakes use `lib/project.nix` to build packages with `pkgs` and
   `ab`.
@@ -50,9 +53,8 @@ Reference example: `pkgs/examples/hello-rust/flake.nix`.
 Container workloads run as rootless Podman compose stacks managed by a shared
 NixOS module:
 
-- `lib/podman.nix` binds repository policy to the shared Podman module in
-  `ab/runtime/podman/nixos.nix`; its lifecycle helpers live in
-  `ab/runtime/podman/`.
+- AZ's `mkFlake` binds Podman, nginx and tunnel projections to the host
+  registry. Pvl owns instance policy.
 - Deploy-time orchestration uses native `systemd.user` services, generated
   managed/ready targets, and NixOS' user-unit switch logic.
 - Hosts declare stacks under `services.podman-compose.<stack>` in a host service
@@ -73,10 +75,9 @@ module:
 
 - Parent host orchestration lives in `hosts/<parent-host>/incus.nix`.
 - `lib/incus.nix` binds the default images to the lifecycle module in
-  `ab/runtime/incus/nixos.nix`.
+  `ab.runtime.incus.nixos`.
 - The selected machine profile under `lib/profiles/` configures guest bootstrap.
-- `lib/images.nix` publishes both base images using
-  `ab/runtime/incus/images.nix`.
+- `lib/images.nix` publishes both base images using `ab.runtime.incus.images`.
 - Guests are declared under `services.incus-manager.<project>.instances.<name>`.
 - Machines can use the shared default image or point at per-machine image
   overrides.
@@ -104,7 +105,7 @@ are first-class citizens regardless of their backing infrastructure.
   point that imports the appropriate profile and host-specific modules.
 - Profiles under `lib/profiles/` provide layered baselines (`core.nix` for
   headless, `all.nix` for desktop, `incus-lxc.nix` for containers).
-- Device modules under `ab/system/hardware/devices/` encode physical hardware
+- Device modules under `ab.system.hardware.devices` encode physical hardware
   quirks.
 - `hosts/default.nix` registers every host into `nixosConfigurations`.
 - `hosts/nixbot.nix` maps deploy targets, SSH routing, and ordering.
@@ -115,7 +116,7 @@ are first-class citizens regardless of their backing infrastructure.
 
 Workflow: `.github/workflows/nixbot.yaml`.
 
-- Push to `master`: trigger build-only run.
+- During migration: manual only, dry by default. No run on push.
 - Manual (`workflow_dispatch`): set `hosts` and optionally deploy. Host
   selectors accept exact names, `all`, globs, and `!` exclusions such as
   `all,!pvl-a1`.
@@ -125,8 +126,8 @@ via the packaged `nixbot` entrypoint with `--ci-trigger`.
 
 Security note: deploy does **not** SCP/upload a script to CI host at runtime.
 The CI host forced-command key is restricted directly to the packaged `nixbot`
-command from `pkgs/tools/nixbot`, so CI/local trigger only invokes that allowed
-command.
+command from the locked AZ package, so CI/local trigger only invokes that
+allowed command.
 
 ## Deployment
 
@@ -149,22 +150,14 @@ and operational notes are documented in:
 Primary files for deployment are:
 
 - `hosts/nixbot.nix` (deploy target mapping/defaults)
-- `pkgs/tools/nixbot/` (canonical packaged nixbot source)
-- `nixbot` (packaged deployment entrypoint)
-- `pkgs/tools/nixbot/flake.nix` (packaged nixbot application wrapper)
-- `pkgs/tools/nixbot/nixos-module.nix` (package-owned NixOS service module)
-- `hosts/common/all.nix` and `hosts/common/ci.nix` (host-side nixbot policy)
-- `nixbot` runs in a cached `nix shell` toolchain with pinned tools (`nix`,
-  `age`, `cloudflared`, `coreutils`, `git`, `jq`, `nixos-rebuild-ng`, `openssh`,
-  `opentofu`, `procps`) so deploy runs use consistent command sets everywhere.
-- The packaged `nixbot` wrapper ships that same runtime toolchain directly and
-  executes the packaged nixbot entrypoint without depending on repo-relative
-  flake discovery.
+- `lib/root.nix` and `lib/project.nix` (AZ consumer, matched products)
+- `pkgs/tools/nixbot/nixbot.sh` (existing controller re-execution path)
+- `hosts/common/all.nix` and `hosts/common/ci.nix` (host-side policy)
 
-`abird-host-manager fleet` contains the native Rust implementation of the same
-workflow for explicit pre-cutover validation. It does not replace the packaged
-`nixbot`, its callers, or its Bash implementation until a separate reviewed
-cutover.
+Bash Nixbot remains the installed fleet launcher. `az fleet` is not a fallback
+when generation admission rejects a switch. The first transition from
+`abird-host-agent` needs independent maintenance and tested reversal; see the
+[deployment playbook](.agents/docs/playbooks/nixbot-deploy.md).
 
 ### GitHub API Authentication
 
@@ -253,8 +246,8 @@ Infrastructure managed outside NixOS modules lives in `tf/`.
 Run `nix run .#update -- --report` to inspect flake inputs, external sources and
 container image pins without updating them. The installed task selects the
 current checkout or `--repo PATH`; `./scripts/update.sh --report` selects its
-own checkout. Both use the [shared engine](ab/repo/update/README.md) with the
-policy and image query bound by `lib/repo-context.nix`.
+own checkout. Both use AZ’s update task, with Pvl policy and the image query
+bound by `lib/project.nix`.
 
 ## Package Conventions
 

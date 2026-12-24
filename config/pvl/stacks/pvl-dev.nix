@@ -1,5 +1,8 @@
-{accountData}:
-import ../registry.nix {
+{
+  accountData,
+  registry,
+}:
+registry {
   inherit accountData;
   stackName = "pvl-dev";
   env = "dev";

@@ -10,9 +10,18 @@ from pathlib import Path
 
 
 REPO = Path(__file__).resolve().parents[4]
-INSTALLER = REPO / "ab/system/installer"
 NIX_CONFIG = "experimental-features = nix-command flakes\nallow-import-from-derivation = false"
 FLAKE = '{ outputs = { self, ... }: { nixosImages.installer.fixture = {}; }; }\n'
+
+
+def installer_script(name):
+    result = subprocess.run(
+        ["nix", "eval", "--offline", "--impure", "--raw", "--expr",
+         f"toString (import ./lib/inputs.nix).az.lib.system.installer.scripts.{name}"],
+        cwd=REPO, env=os.environ | {"NIX_CONFIG": NIX_CONFIG},
+        check=True, text=True, capture_output=True,
+    )
+    return result.stdout
 
 
 class InstallerSourceTests(unittest.TestCase):
@@ -30,7 +39,7 @@ class InstallerSourceTests(unittest.TestCase):
         return subprocess.run(
             ["nix", "eval", "--offline", "--impure", "--raw", "--expr",
              'let source = builtins.getEnv "TEST_SOURCE"; '
-             'adapter = import ./lib/installer.nix {repoSource = source;}; '
+             'adapter = import ./lib/installer.nix {ab = (import ./lib/inputs.nix).az.lib; repoSource = source;}; '
              'module = adapter.moduleFor {installerName = "fixture"; targetConfigs = {};} '
              '{inputs = {}; lib = {}; modulesPath = "/unused"; pkgs = {};}; '
              'in module.environment.etc.nixos.source'],
@@ -76,10 +85,10 @@ class InstallerSourceTests(unittest.TestCase):
             "REAL_NIX": shutil.which("nix"),
             "NIX_CALL_LOG": str(log),
         }
-        for script in ("builder.sh", "installer-to-disk.sh"):
+        for script in ("builder", "installerToDisk"):
             with self.subTest(script=script):
                 log.unlink(missing_ok=True)
-                command = ["bash", str(INSTALLER / script), "--help"]
+                command = ["bash", installer_script(script), "--help"]
                 result = subprocess.run(command, env=env | {
                     "INSTALLER_REPO_ROOT": str(self.source)
                 }, capture_output=True, text=True)
@@ -107,7 +116,7 @@ class InstallerSourceTests(unittest.TestCase):
             'outputs = {...}: {nixosImages.installer.bundle.profiles = {};}; }'
         )
         result = subprocess.run(
-            ["bash", str(INSTALLER / "builder.sh"), "--list"],
+            ["bash", installer_script("builder"), "--list"],
             env=self.env | {"INSTALLER_PREPARED_SOURCE": str(self.source),
                             "INSTALLER_BUILDER_IN_NIX_SHELL": "1"},
             capture_output=True, text=True,
@@ -118,7 +127,7 @@ class InstallerSourceTests(unittest.TestCase):
     def test_prepared_builder_dry_runs_keep_export_unchanged(self):
         env = self.env | {"INSTALLER_PREPARED_SOURCE": str(self.source),
                           "INSTALLER_BUILDER_IN_NIX_SHELL": "1"}
-        command = ["bash", str(INSTALLER / "builder.sh"), "--dry-run"]
+        command = ["bash", installer_script("builder"), "--dry-run"]
         result = subprocess.run(command, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--no-link", result.stderr)

@@ -1,6 +1,8 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   inherit (pkgs) lib;
-  ab = (import ../../../ab).forPkgs {pkgs = pkgs;};
   inherit (ab.services) analytics nginx websites;
   servicesPath = ["services" "example"];
   stackName = "docs";

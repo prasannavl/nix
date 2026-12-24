@@ -7,7 +7,7 @@
 }: let
   incusLib = ab.runtime.incus.helpersFor {inherit config;};
   incusSecrets = ../../data/secrets/globals/incus;
-  fabricPolicy = (import ../../ab).stack.fabric.incus {inherit lib;};
+  fabricPolicy = inputs.az.lib.stack.fabric.incus {inherit lib;};
   fpp = fabricPolicy.fabricPolicyProfiles;
   abirdProjection = {
     addressBases = {
@@ -91,7 +91,7 @@
       };
     };
   };
-  abirdFabric = (import ../../ab).stack.fabric.projection {
+  abirdFabric = inputs.az.lib.stack.fabric.projection {
     inherit lib;
     projection = abirdProjection;
   };

@@ -1,7 +1,11 @@
-{lib, ...}: {
+{
+  ab,
+  lib,
+  ...
+}: {
   imports = [
     ../common/pvl.nix
-    ../../ab/system/hardware/devices/lenovo-legion-5-15ach6h.nix
+    ab.system.hardware.devices.lenovoLegion5
     ./sys.nix
     ./nix-ld.nix
     ./packages.nix

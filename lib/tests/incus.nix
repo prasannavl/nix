@@ -1,8 +1,11 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+  host,
+}: let
   lib = pkgs.lib;
-  core = import ../../ab/core;
-  runtime = (import ../../ab/runtime {inherit core;}).mk {inherit pkgs;};
-  stack = import ../../ab/stack {inherit core;};
+  inherit (ab) stack;
+  inherit (host.ab) runtime;
   incusLib = runtime.incus.helpers // (stack.fabric.incus {inherit lib;});
   managedFabricPolicy = incusLib.mkManagedFabricPolicy {
     defaultFabric = {
@@ -125,6 +128,7 @@
     system = pkgs.stdenv.hostPlatform.system;
     pkgs = pkgs;
     specialArgs.inputs = fakeInputs;
+    specialArgs.ab = host.ab;
     modules = [
       ../incus.nix
       {
@@ -461,7 +465,7 @@
   delegationUnit = config.systemd.services.incus-cert-delegation-tenant;
   proxyVariants = [changedProxyConfig addedProxyConfig removedProxyConfig];
   changedProxyState = builtins.fromJSON changedProxyConfig.environment.etc."incus-machines/web.json".text;
-  legacyWebState = builtins.fromJSON (builtins.readFile ../../ab/runtime/incus/tests/fixtures/pre-live-proxies-state.json);
+  legacyWebState = builtins.fromJSON (builtins.readFile ab.runtime.testing.incus.state);
   proxyMigrationState = pkgs.writeText "proxy-migration-state.json" (builtins.toJSON changedProxyState);
   proxyMigrationInstance = pkgs.writeText "proxy-migration-instance.json" (builtins.toJSON {
     metadata = {
@@ -678,7 +682,7 @@ in
   assert autoStartSettle1.before == [];
   assert lib.hasInfix "--machine ignored" autoStartSettle1.serviceConfig.ExecStart;
     pkgs.runCommand "incus-module-test" {nativeBuildInputs = [pkgs.bash pkgs.jq pkgs.coreutils];} ''
-      source ${../../ab/runtime/incus/helper.sh}
+      source ${runtime.incus.scripts.manager}
       init_vars
       meta="$(proxy_metadata_for_state "$(<${proxyMigrationState})" "$(<${proxyMigrationInstance})")"
       jq -en --argjson meta "$meta" --arg hash ${lib.escapeShellArg changedProxyState.configHash} \
@@ -687,7 +691,7 @@ in
       wire="$(nixos_meta_to_config_json "$meta")"
       roundtrip="$(nixos_meta_from_config_json "$wire")"
       jq -en --argjson meta "$meta" --argjson roundtrip "$roundtrip" '$meta == $roundtrip'
-      oldMeta="$(source ${../../ab/runtime/incus/tests/fixtures/pre-live-proxies-helper.sh.raw}; init_vars; nixos_meta_from_config_json "$wire")"
+      oldMeta="$(source ${ab.runtime.testing.incus.helper}; init_vars; nixos_meta_from_config_json "$wire")"
       jq -en --argjson old "$oldMeta" --argjson expected ${lib.escapeShellArg legacyWebState.userMeta."user.nixos-meta"} \
         '$old == $expected'
       touch "$out"

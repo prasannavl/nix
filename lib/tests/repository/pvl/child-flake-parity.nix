@@ -1,11 +1,14 @@
 {
   pkgs,
   crane,
+  az,
 }: let
   # Test expectations derive from existing manifest definitions/selectors.
   # Production children simply call their own definition: no routing registry.
   root = ../../../..;
-  manifest = (import ../../../../pkgs/manifest.nix).packages;
+  binder = import ../../../project.nix;
+  projectRegistry = az.lib.withRepository (binder.repository az);
+  manifest = pkgs.lib.filterAttrs (_: entry: builtins.isPath entry || entry ? path) (import ../../../../pkgs/manifest.nix).packages;
   routeCandidates = builtins.concatMap (name: let
     entry = manifest.${name};
     definition =
@@ -51,10 +54,7 @@
     "pkgs/examples/hello-rust-isolated/flake.nix"
     "pkgs/examples/hello-web-static/flake.nix"
     "pkgs/support/nats-http-bridge/flake.nix"
-    "pkgs/tools/abird-host-agent/flake.nix"
-    "pkgs/tools/abird-host-manager/flake.nix"
     "pkgs/tools/nats-wrecking-ball/flake.nix"
-    "pkgs/tools/nixbot/flake.nix"
   ];
   children = pkgs.lib.filterAttrs (path: _: builtins.elem path portablePaths) allChildren;
   allWrappers = builtins.mapAttrs (path: _: import (root + "/${path}")) allChildren;
@@ -66,10 +66,9 @@
     "pkgs/examples/hello-node/flake.nix"
     "pkgs/examples/hello-python/flake.nix"
     "pkgs/examples/hello-web-static/flake.nix"
-    "pkgs/tools/nixbot/flake.nix"
   ];
   requiresCrane = path: builtins.elem path rustClosurePaths && !(builtins.elem path nonRustPathsAll);
-  abCore = import ../../../../ab/core;
+  abCore = az.lib.core;
   abFor = packagePkgs:
     abCore.mk {
       pkgs = packagePkgs;
@@ -100,7 +99,7 @@
     inherit crane;
   };
   # Bound independent nixpkgs imports: default-construction smoke coverage is
-  # hello-rust (Crane/artifacts), manager (internalDeps), and nested llmug
+  # hello-rust (Crane/artifacts), and nested llmug
   # (custom outputs). All retained wrappers still get actual outputs evaluation
   # and canonical parity with the parent's injected package set below.
   # Independent defaults compare with identical construction, not arbitrary
@@ -108,15 +107,16 @@
   defaultPkgs = import pkgs.path {
     inherit system;
     overlays = [
-      (import ../../../../ab/core/packaging/rust/toolchain.nix {inputs = {inherit crane;};}).overlay
+      (abCore.testing.rust.toolchain {inputs = {inherit crane;};}).overlay
       (import ../../../overlays/rust-policy.nix)
+      (binder.standalone az)
     ];
   };
   repoPackagesFor = packagePkgs:
-    (import ../../../../lib/repo-context.nix {pkgs = packagePkgs;}).repo.packages.packages;
+    (projectRegistry.repo.packagesFor packagePkgs).packages;
   parentPackages = repoPackagesFor pkgs;
   defaultPackages = repoPackagesFor defaultPkgs;
-  plainPkgs = inputs.nixpkgs.legacyPackages.${system};
+  plainPkgs = inputs.nixpkgs.legacyPackages.${system}.extend (binder.standalone az);
   plainPackages = repoPackagesFor plainPkgs;
   canonical = packages: route:
     pkgs.lib.attrByPath route.output
@@ -136,7 +136,6 @@
   smokePaths =
     [
       "pkgs/examples/hello-rust/flake.nix"
-      "pkgs/tools/abird-host-manager/flake.nix"
     ]
     ++ nonRustPaths;
   defaultOutputs = builtins.listToAttrs (map (path: {
@@ -292,7 +291,7 @@
           ${system} =
             parentHello.checks.${system}
             // {
-              fmt = parentPackages.abird-host-agent.checks.fmt;
+              fmt = parentPackages.nats-wrecking-ball.checks.fmt;
             };
         };
     };
@@ -305,7 +304,7 @@
           ${system} =
             parentHello.apps.${system}
             // {
-              default = parentHello.apps.${system}.default // {program = pkgs.lib.getExe parentPackages.abird-host-agent;};
+              default = parentHello.apps.${system}.default // {program = pkgs.lib.getExe parentPackages.nats-wrecking-ball;};
             };
         };
     };
@@ -314,27 +313,14 @@
     // {
       devShells.${system}.default = pkgs.mkShell {packages = [pkgs.git];};
     };
-  managerFile = ../../../../pkgs/tools/abird-host-manager/default.nix;
-  managerConstructorArgs = builtins.functionArgs (import managerFile);
   parentAb = abFor pkgs;
-  manager = parentPackages.abird-host-manager;
-  directManager = pkgs.callPackage managerFile {ab = parentAb;};
-  managerOwnsHostAgentDependency = managerConstructorArgs.abirdHostAgent;
-  explicitManager = pkgs.callPackage managerFile {
-    ab = parentAb;
-    abirdHostAgent = parentPackages.abird-host-agent;
-  };
-  sourceOnlyManager = pkgs.callPackage managerFile {
-    ab = parentAb;
-    abirdHostAgent = null;
-  };
   directCloudflare = pkgs.callPackage ../../../../pkgs/cloudflare-apps/default.nix {ab = parentAb;};
 in
   assert (pkgs.craneLib or null) != null;
   assert children != {};
   # Multiple manifest variants must not silently select the first expectation.
   assert builtins.length existingRoutes == builtins.length (builtins.attrNames allChildren);
-  assert builtins.length (builtins.attrNames allChildren) == 13;
+  assert builtins.attrNames allChildren == builtins.sort builtins.lessThan (portablePaths ++ ["pkgs/tools/auto-power-profile/flake.nix"]);
   assert builtins.all (path:
     (allWrappers.${path}.inputs.crane.url or null)
     == (
@@ -392,26 +378,6 @@ in
     inherit pkgs;
     packageFile = helloFile;
   }).drvPath;
-  # Defaults stay package-owned; explicit derivations and null remain valid
-  # overrides. Root and child construction share one bound package context.
-  assert managerOwnsHostAgentDependency;
-  assert manager.drvPath == directManager.drvPath;
-  assert manager.drvPath == explicitManager.drvPath;
-  assert builtins.isString sourceOnlyManager.drvPath;
-  assert (let
-    source = sourceOnlyManager.src.src;
-    path = source.origSrc + "/pkgs/tools/abird-host-agent/Cargo.toml";
-  in
-    source.filter (toString path) "regular" && builtins.pathExists path);
-  assert manager.cargoArtifacts.drvPath == directManager.cargoArtifacts.drvPath;
-  # The package-owned dependency is present in the manager source closure.
-  assert (let
-    source = manager.src.src;
-    path = source.origSrc + "/pkgs/tools/abird-host-agent/Cargo.toml";
-  in
-    source.filter (toString path) "regular" && builtins.pathExists path);
-  assert !(manager ? memberLayer) && !(manager ? sharedDepsBase);
-  assert !(parentPackages.abird-host-agent ? memberLayer);
   assert parentPackages.cloudflare-apps.drvPath == directCloudflare.drvPath;
   assert parentPackages.cloudflare-apps.deploy.drvPath == directCloudflare.deploy.drvPath;
   assert !(fallbackHello.packages.${system}.default ? cargoArtifacts);

@@ -11,6 +11,7 @@ init_vars() {
 	init_update_options
 }
 
+# shellcheck disable=SC2034 # AZ reads COLOR_MODE when reporting.
 parse_args() {
 	while (($#)); do
 		case "$1" in
@@ -90,11 +91,6 @@ EOF
 
 main() {
 	local pin current candidate x64 arm64
-	local root
-	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-	# shellcheck source=ab/repo/update/lib.sh
-	source "$root/ab/repo/update/lib.sh"
-	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_KACHE_IN_NIX_SHELL -- "$@"
 	init_vars
 	parse_args "$@"
 	pin="$(nix eval --json --file "$TARGET_FILE" kache)"
@@ -115,4 +111,11 @@ main() {
 	fi
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	if [[ ${AB_UPDATE_UNIT:-} =~ ^/nix/store/[^/]+/bin/update-unit$ ]]; then
+		exec "$AB_UPDATE_UNIT" "$0" "$@"
+	fi
+	unit="$(realpath -s -- "$0")"
+	cd -- "$(git -C "$(dirname "$unit")" rev-parse --show-toplevel)"
+	exec nix run --no-write-lock-file .#update.unit -- "$unit" "$@"
+fi

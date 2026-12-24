@@ -1,8 +1,12 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   repo = ../../../../..;
 in
   pkgs.runCommand "update-helper-repository-test" {
     nativeBuildInputs = [pkgs.nix pkgs.python3];
+    AZ_UPDATE_SUPPORT = ab.repo.update.support;
     NIX_REMOTE = "dummy://";
     PYTHONDONTWRITEBYTECODE = "1";
   } ''

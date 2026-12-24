@@ -12,7 +12,7 @@ pkgs.runCommand "website-telemetry-browser" {
   ip link add fixture0 type dummy
   ip addr add 192.0.2.1/32 dev fixture0
   ip link set fixture0 up
-  ${pkgs.lib.getExe pkgs.nodejs} ${../../../ab/core/packaging/web}/tests/telemetry.browser.mjs
+  ${pkgs.lib.getExe pkgs.nodejs} ${./web}/tests/telemetry.browser.mjs
   SH
   touch "$out"
 ''

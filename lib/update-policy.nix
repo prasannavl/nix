@@ -32,7 +32,6 @@ in {
     };
   };
   images = {
-    sharedRoot = "ab/services";
     sameMajor = dockerHub "postgres";
     evenMinorStable = dockerHub "nginx";
     releaseTags = {

@@ -1,15 +1,13 @@
 name: nixbot
 
 on:
-  push:
-    branches:
-      - master
+  # No automatic deployment during the AZ transition.
   workflow_dispatch:
     inputs:
       action:
         description: nixbot action
         required: true
-        default: run
+        default: deploy
         type: choice
         options:
           - run
@@ -22,12 +20,11 @@ on:
       hosts:
         description: Comma/space-separated hosts, or all
         required: true
-        default: all
         type: string
       dry:
         description: Dry run (tf plan, build and sanity checks only)
         required: true
-        default: false
+        default: true
         type: boolean
       force:
         description: Force (tf apply, deploy always)
@@ -45,7 +42,7 @@ concurrency:
 
 jobs:
   run:
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     name: nixbot
     runs-on: ubuntu-latest
     environment: prod
@@ -111,16 +108,12 @@ jobs:
             exit 1
           fi
 
-          input_action="${GITHUB_INPUT_ACTION:-}"
-          input_hosts="${GITHUB_INPUT_HOSTS:-all}"
-          input_dry="${GITHUB_INPUT_DRY:-false}"
+          action="${GITHUB_INPUT_ACTION:?explicit action required}"
+          hosts="${GITHUB_INPUT_HOSTS:?explicit host selection required}"
+          [[ "$hosts" =~ [^[:space:],] ]] || exit 1
+          input_dry="${GITHUB_INPUT_DRY:-true}"
           input_force="${GITHUB_INPUT_FORCE:-false}"
-          hosts="${input_hosts:-all}"
-          action="${input_action:-}"
           extra_args=()
-          if [ -z "${action}" ]; then
-            action="run"
-          fi
           if [ "${input_dry}" = "true" ]; then
             extra_args+=(--dry)
           fi
@@ -130,7 +123,6 @@ jobs:
 
           nix run .#nixbot -- "${action}" \
             --ci-trigger \
-            --control-plane-first \
             --hosts "${hosts}" \
             "${extra_args[@]}" \
             --sha "${GITHUB_SHA}"

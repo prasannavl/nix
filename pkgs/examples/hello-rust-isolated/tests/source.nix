@@ -1,16 +1,15 @@
 # Evaluation only. See the isolated Rust derivation source note for the dirty probe.
 {projectRoot ? toString ../../../..}: let
   root = /. + projectRoot;
-  repo = ../../../..;
   relative = "pkgs/examples/hello-rust-isolated";
   project = root + "/${relative}";
-  pins = (builtins.fromJSON (builtins.readFile (repo + "/flake.lock"))).nodes;
-  plain = import (builtins.fetchTree pins.nixpkgs.locked) {system = builtins.currentSystem;};
+  inputs = import ../../../../lib/inputs.nix;
+  plain = import inputs.nixpkgs {system = builtins.currentSystem;};
   cranePkgs = plain.extend (final: _: {
-    craneLib = import (builtins.fetchTree pins.crane.locked) {pkgs = final;};
+    craneLib = import inputs.crane {pkgs = final;};
   });
   package = pkgs: let
-    scope = (import (repo + "/ab/core")).packageScope {
+    scope = inputs.az.lib.core.packageScope {
       inherit pkgs;
       projectRoot = root;
     };

@@ -1,24 +1,27 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   inherit (pkgs) lib;
-  repoComponent = import ../../../ab/repo {core = import ../../../ab/core;};
+  repoComponent = ab.repo;
   stacks = {
     alpha.name = "alpha";
     beta.name = "beta";
   };
   repoModules = {
-    repo.base = ../../../lib/default.nix;
+    repo.base = ../../../lib/project.nix;
     stacks = {
       alpha.feature = ../../../lib/root.nix;
-      beta.feature = ../../../ab/core/packaging/apps.nix;
+      beta.feature = ../../../lib/images.nix;
     };
   };
   composition = repoComponent.modules {
     inherit lib repoModules stacks;
   };
   paths = modules: map toString modules;
-  repoPath = toString ../../../lib/default.nix;
+  repoPath = toString ../../../lib/project.nix;
   alphaPath = toString ../../../lib/root.nix;
-  betaPath = toString ../../../ab/core/packaging/apps.nix;
+  betaPath = toString ../../../lib/images.nix;
   invalid = repoModules:
     builtins.tryEval (builtins.deepSeq (repoComponent.modules {
         inherit lib repoModules stacks;
@@ -39,17 +42,17 @@ in
   assert !(invalid {repo.missing = /definitely-missing-repository-module.nix;}).success;
   assert !(invalid {
     repo = {
-      first = ../../../lib/default.nix;
-      second = ../../../lib/default.nix;
+      first = ../../../lib/project.nix;
+      second = ../../../lib/project.nix;
     };
   }).success;
   assert !(invalid {
-    repo.feature = ../../../lib/default.nix;
+    repo.feature = ../../../lib/project.nix;
     stacks.alpha.feature = ../../../lib/root.nix;
   }).success;
   assert !(invalid {
-    repo.base = ../../../lib/default.nix;
-    stacks.alpha.feature = ../../../lib/default.nix;
+    repo.base = ../../../lib/project.nix;
+    stacks.alpha.feature = ../../../lib/project.nix;
   }).success;
   assert !(invalid {
     stacks.alpha.feature = ../../../lib/root.nix;

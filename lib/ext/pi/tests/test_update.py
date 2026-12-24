@@ -12,7 +12,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "update.sh"
 COMMON = SCRIPT.parents[3] / "ab/repo/update/lib.sh"
-DEFINITIONS = SCRIPT.read_text().rsplit('\nmain "$@"', 1)[0]
+DEFINITIONS = SCRIPT.read_text().split('\nif [[ "${BASH_SOURCE[0]}"', 1)[0]
 HASH = "sha256-" + "A" * 43 + "="
 
 

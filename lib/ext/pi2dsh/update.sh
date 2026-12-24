@@ -30,6 +30,7 @@ init_vars() {
 	NPM_DEPS_HASH=""
 }
 
+# shellcheck disable=SC2034 # AZ reads COLOR_MODE when reporting.
 parse_args() {
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
@@ -162,11 +163,6 @@ main() {
 	local current
 
 	shopt -s inherit_errexit
-	local root
-	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-	# shellcheck source=ab/repo/update/lib.sh
-	source "$root/ab/repo/update/lib.sh"
-	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_PI2DSH_IN_NIX_SHELL nodejs_24 -- "$@"
 	init_vars
 	parse_args "$@"
 	current="$(current_version)"
@@ -191,4 +187,14 @@ main() {
 	echo "Updated pi2dsh ${current} -> ${RESOLVED_VERSION} (npmDepsHash=${NPM_DEPS_HASH})"
 }
 
-main "$@"
+# shellcheck disable=SC2034 # Read by the AZ unit runner.
+update_requires=(nodejs_24)
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	if [[ ${AB_UPDATE_UNIT:-} =~ ^/nix/store/[^/]+/bin/update-unit$ ]]; then
+		exec "$AB_UPDATE_UNIT" "$0" "$@"
+	fi
+	unit="$(realpath -s -- "$0")"
+	cd -- "$(git -C "$(dirname "$unit")" rev-parse --show-toplevel)"
+	exec nix run --no-write-lock-file .#update.unit -- "$unit" "$@"
+fi

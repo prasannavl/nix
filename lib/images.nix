@@ -1,17 +1,15 @@
 {
+  ab,
+  repoSource,
+}: {
   machineProfiles,
   mkNixosSystem,
-  stacks,
-  repoSource,
+  hosts,
   ...
 }: let
-  ab = import ../ab;
   systemComponent = ab.system;
-  incusImages = import ../ab/runtime/incus/images.nix;
-  hosts = import ../hosts {
-    inherit machineProfiles mkNixosSystem stacks;
-  };
-  installer = import ./installer.nix {repoSource = repoSource;};
+  incusImages = ab.runtime.incus.images;
+  installer = import ./installer.nix {inherit ab repoSource;};
   installerImages = systemComponent.installer.images {
     inherit hosts mkNixosSystem;
     moduleFor = installer.moduleFor;

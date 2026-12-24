@@ -1,6 +1,9 @@
 # Check dispatch and aggregate membership without evaluating an extended suite.
-{lib}: let
-  registry = import ../../extended-checks.nix;
+{
+  lib,
+  ab,
+}: let
+  registry = args: import ../../extended-checks.nix (args // {inherit ab;});
   forPlatform = isLinux: {
     lib = lib;
     stdenv.hostPlatform.isLinux = isLinux;

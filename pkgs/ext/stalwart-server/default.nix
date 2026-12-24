@@ -182,7 +182,7 @@ in
         path = "pkgs/ext/stalwart-server";
         watchPaths = [
           "lib/ext/stalwart-cli"
-          "ab/services/stalwart/helper.sh"
+          "flake.lock"
         ];
         checks.test = {
           command = ''cd "$repo_root" && nix build --no-link .#checks.${stdenvNoCC.hostPlatform.system}.lib-stalwart-{cli,helper}'';

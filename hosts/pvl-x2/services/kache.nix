@@ -1,5 +1,5 @@
-{...}: {
-  imports = [../../../ab/services/kache];
+{ab, ...}: {
+  imports = [ab.services.kache.module];
 
   services.kache = {
     enable = true;

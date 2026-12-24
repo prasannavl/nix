@@ -1,6 +1,7 @@
 let
-  secretsLib = (import ../../ab).stack.secrets;
-  repositoryConfig = import ../../config;
+  ab = (import ../../lib/inputs.nix).az.lib;
+  secretsLib = ab.stack.secrets;
+  repositoryConfig = import ../../config {inherit ab;};
   userdata = repositoryConfig.shared.accounts.users;
   admins = userdata.pvl.sshKeys;
   nixbotKeys = userdata.nixbot.sshKeys;

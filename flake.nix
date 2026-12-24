@@ -2,6 +2,7 @@
   description = "NixOS Config";
 
   inputs = {
+    az.url = "git+ssh://git@github.com/abird-ai/az?ref=main";
     systems.url = "github:nix-systems/default";
 
     flake-utils = {
@@ -107,30 +108,5 @@
     };
   };
 
-  outputs = inputs:
-    (import ./lib/root.nix {
-      inherit inputs;
-      # Repository composition manifest: every repository-specific fact about
-      # the shared flake library is declared here and injected as arguments
-      # (see .agents/docs/design-patterns/shared-test-areas.md).
-      repositoryConfig = import ./config;
-      repositoryInventory = import ./hosts/nixbot.nix;
-      repositoryChecksFor = args:
-        (import ./lib/repo-checks.nix) (args // {crane = inputs.crane;});
-      repositoryExtendedChecksFor = import ./lib/extended-checks.nix;
-      # The full table is required: this assignment replaces the shared
-      # default wholesale, so omitting an entry drops it from the input set.
-      inputSetInputNames.default = {
-        nixpkgs = "nixpkgs";
-        homeManager = "home-manager";
-        agenix = "agenix";
-        disko = "disko";
-        vscodeExt = "vscode-ext";
-        antigravity = "antigravity";
-        p7Borders = "p7-borders";
-        p7Cmds = "p7-cmds";
-        noctalia = "noctalia";
-        llmAgents = "llm-agents";
-      };
-    }).outputs;
+  outputs = inputs: import ./lib/root.nix inputs;
 }

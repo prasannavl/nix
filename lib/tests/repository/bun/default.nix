@@ -1,5 +1,7 @@
-{pkgs}: let
-  ab = (import ../../../../ab).core.mk {inherit pkgs;};
+{
+  pkgs,
+  ab,
+}: let
   example = ../../../../pkgs/examples/hello-node;
   exampleSrc = pkgs.lib.fileset.toSource {
     root = example;

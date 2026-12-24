@@ -4,7 +4,7 @@
   goVersion ? null,
   sourceFile ? null,
 }: let
-  flake = import (repoRoot + "/ab/repo/self-flake.nix") {repoRoot = repoRoot;};
+  flake = (import ../../inputs.nix).az.lib.repo.flake.self {repoRoot = repoRoot;};
   pkgs = import flake.inputs.nixpkgs {
     system = builtins.currentSystem;
     config.allowUnfree = true;

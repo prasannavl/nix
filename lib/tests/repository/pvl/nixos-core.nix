@@ -1,5 +1,7 @@
-{pkgs}: let
-  ab = (import ../../../../ab/core).mk {pkgs = pkgs;};
+{
+  pkgs,
+  ab,
+}: let
   hello = pkgs.example-hello-rust;
   # Child parity checks the export exists. Consume it as a NixOS module,
   # without realising hello-rust or a system closure.

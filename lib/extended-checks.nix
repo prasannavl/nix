@@ -1,13 +1,18 @@
 # Opt-in only. Repository manifests supply their own named leaves, never `all`.
 {
+  ab,
   pkgs,
   repositorySuites ? {},
   ...
 }: let
-  validate = (import ../ab).core.validation.mk "extendedChecks";
+  validate = ab.core.validation.mk "extendedChecks";
+  packageArgs = {
+    inherit pkgs;
+    ab = ab.core.mk {inherit pkgs;};
+  };
   shared = {
-    bun-repro = import ./tests/repository/bun {inherit pkgs;};
-    website-portability = import ./tests/repository/website-portability.nix {inherit pkgs;};
+    bun-repro = import ./tests/repository/bun packageArgs;
+    website-portability = import ./tests/repository/website-portability.nix packageArgs;
     website-telemetry-browser = import ./tests/repository/website-telemetry-browser.nix {inherit pkgs;};
   };
   suites = validate.mergeUniqueAttrs "suite names" [shared repositorySuites];

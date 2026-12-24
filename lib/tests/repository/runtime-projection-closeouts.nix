@@ -1,5 +1,8 @@
-{pkgs}: let
-  repoComponent = import ../../../ab/repo {core = import ../../../ab/core;};
+{
+  pkgs,
+  ab,
+}: let
+  repoComponent = ab.repo;
   digest = builtins.hashString "sha256" "projection";
   document = {
     schema_version = 1;

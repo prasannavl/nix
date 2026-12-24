@@ -4,8 +4,11 @@ helper. It uses Pvl's current image tag and synthetic extension targets to
 exercise policy rendering; it neither registers a host consumer nor asserts
 the live database catalogs.
 */
-{pkgs}: let
-  postgresExtensions = import ../../../../ab/services/postgres-extensions/default.nix {inherit pkgs;};
+{
+  pkgs,
+  ab,
+}: let
+  inherit (ab.services) postgresExtensions;
   policy = postgresExtensions.mkTimescalePolicy {
     imageTag = "pg18.6-ts2.30.1";
     extensions = {

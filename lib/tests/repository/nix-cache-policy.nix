@@ -1,5 +1,8 @@
-{pkgs}: let
-  repoComponent = import ../../../ab/repo {core = import ../../../ab/core;};
+{
+  pkgs,
+  ab,
+}: let
+  repoComponent = ab.repo;
   cachePolicy = repoComponent.cache;
   cache = url: host: fabric: priority: {
     inherit url priority;
@@ -29,7 +32,7 @@
       inherit host fabric;
     }).substituters;
   upstream = policy.caches.base // {consumers = [ciIdentity];};
-  systemNixModule = import ../../../ab/system/nix/default.nix;
+  systemNixModule = ab.system.nix.module;
   clientSettings = caches:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
       inherit pkgs;

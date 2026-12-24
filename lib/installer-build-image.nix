@@ -3,10 +3,11 @@
   preparedSource ? null,
   specFile,
 }: let
-  flake = import ../ab/repo/self-flake.nix {inherit repoRoot preparedSource;};
+  flake = (import ./inputs.nix).az.lib.repo.flake.self {inherit repoRoot preparedSource;};
   # The image implementation, target configs and embedded source share one snapshot.
-  ab = import "${flake.outPath}/ab";
+  ab = flake.inputs.az.lib;
   installer = import "${flake.outPath}/lib/installer.nix" {
+    inherit ab;
     repoSource = flake.outPath;
   };
 in

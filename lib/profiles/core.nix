@@ -1,24 +1,28 @@
-{pkgs, ...}: {
+{
+  ab,
+  pkgs,
+  ...
+}: {
   imports = [
-    ../../ab/system/options.nix
+    ab.system.modules.options
     ./policy/nix.nix
-    ../../ab/system/boot/default.nix
-    ../../ab/system/kernel/default.nix
+    ab.system.modules.boot
+    ab.system.modules.kernel
     ./policy/locale.nix
     ./policy/network.nix
-    ../../ab/system/network/wifi.nix
-    ../../ab/system/security/default.nix
+    ab.system.modules.networkWifi
+    ab.system.modules.security
     ./policy/sudo.nix
     ./policy/systemd.nix
-    ../../ab/system/kernel/sysctl/inotify.nix
-    ../../ab/system/kernel/sysctl/coredump.nix
-    ../../ab/system/kernel/sysctl/panic.nix
-    ../../ab/system/kernel/sysctl/sysrq.nix
-    ../../ab/system/kernel/sysctl/vm.nix
-    ../../ab/system/users.nix
+    ab.system.modules.sysctl.inotify
+    ab.system.modules.sysctl.coredump
+    ab.system.modules.sysctl.panic
+    ab.system.modules.sysctl.sysrq
+    ab.system.modules.sysctl.vm
+    ab.system.modules.users
     ./policy/hardware.nix
-    ../../ab/system/nix/ld.nix
-    ../../ab/system/profiles/neovim.nix
+    ab.system.modules.nixLd
+    ab.system.modules.neovim
   ];
 
   programs = {

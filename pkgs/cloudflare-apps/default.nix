@@ -1,7 +1,7 @@
 {
   pkgs,
   ab,
-  nixbot ? ../tools/nixbot,
+  nixbot,
   llmugHello ? ./llmug-hello,
 }:
 ab.package.withDeps {

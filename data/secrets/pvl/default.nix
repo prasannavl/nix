@@ -4,7 +4,7 @@
   machines,
 }: let
   inherit (machines) pvl-x2;
-  secretsLib = (import ../../../ab).stack.secrets;
+  secretsLib = (import ../../../lib/inputs.nix).az.lib.stack.secrets;
   secrets = secretsLib.mkStack {
     base = "data/secrets/pvl";
     inherit scope;

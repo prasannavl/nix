@@ -1,11 +1,11 @@
 {
+  ab,
   config,
-  lib,
   stack,
   ...
 }: let
   registry = stack.serviceRegistry;
-  nginxLib = import ../../../../ab/services/nginx {inherit lib;};
+  nginxLib = ab.services.nginx;
   nginxPort = config.services.podman-compose.pvl.instances.nginx.exposedPorts.http.port;
   mediaDir = "/var/lib/pvl/media";
 in {

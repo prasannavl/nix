@@ -4,7 +4,7 @@
       nixPolicyModule = ./policy/nix.nix;
       localeModule = ./policy/locale.nix;
       networkPolicyModule = ./policy/network.nix;
-      hostAgentModule = ab.services.abirdHostAgent.module;
+      hostAgentModule = ab.services.az-agent.module;
     })
   ];
 }

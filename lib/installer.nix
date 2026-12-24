@@ -1,9 +1,9 @@
 {
+  ab,
   repoSource,
   userData ? import ../users/userdata.nix,
   userProfilesRoot ? ../users,
 }: let
-  ab = import ../ab;
   systemComponent = ab.system;
   # Repository shipping policy: validate names without following symlinks or
   # changing the source used to evaluate the target configurations.
@@ -50,7 +50,7 @@
       // {
         repoSource = validatedSource;
         inherit userData userProfiles;
-        storageOverrideRepoPath = "ab/system/installer/storage-override.nix";
+        storageOverrideRepoPath = "lib/storage-override.nix";
       }
     );
   in

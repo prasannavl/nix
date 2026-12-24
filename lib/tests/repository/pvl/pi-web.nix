@@ -1,11 +1,14 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   lib = pkgs.lib;
   package = pkgs.callPackage ../../../../lib/ext/pi/pi-web {};
   evaluate = host: settings:
     (import (pkgs.path + "/nixos/lib/eval-config.nix") {
       system = pkgs.stdenv.hostPlatform.system;
       pkgs = pkgs;
-      specialArgs.ab = (import ../../../../ab).forPkgs {pkgs = pkgs;};
+      specialArgs = {inherit ab;};
       modules = [
         (../../../../hosts + "/${host}/services/pi-web.nix")
         {

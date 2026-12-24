@@ -1,8 +1,9 @@
 # A detached package author selects a native executable or a Worker artifact
 # from the same route declarations. No deployment credentials or account IDs.
-{pkgs}: let
-  core = import ../../../ab/core;
-  ab = core.mk {inherit pkgs;};
+{
+  pkgs,
+  ab,
+}: let
   inherit (ab.platform) db target;
   migrations = pkgs.writeTextDir "0001.sql" "create table notes (message text not null);";
   native = target.bunHttp.executable {
@@ -88,6 +89,6 @@ in
       done
 
       export HOME="$TMPDIR"
-      node ${./website-portability.mjs} ${deployed} ${../../../ab/core/platform/targets/cloudflare-worker/tests/packaged-worker.mjs}
+      node ${./website-portability.mjs} ${deployed} ${./web/packaged-worker.mjs}
       touch "$out"
     ''

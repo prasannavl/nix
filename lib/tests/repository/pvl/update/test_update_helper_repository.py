@@ -1,6 +1,7 @@
 """Retained wrappers agree with their own root inputs, without fixed repo values."""
 
 import importlib.util
+import os
 import sys
 import json
 import subprocess
@@ -9,9 +10,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[5]
-sys.path.insert(0, str(ROOT / "ab/repo/update"))
+SUPPORT = Path(os.environ["AZ_UPDATE_SUPPORT"])
+sys.path.insert(0, str(SUPPORT))
 SPEC = importlib.util.spec_from_file_location(
-    "update_helper_repository", ROOT / "ab/repo/update/helper.py"
+    "update_helper_repository", SUPPORT / "helper.py"
 )
 HELPER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(HELPER)

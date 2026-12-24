@@ -1,6 +1,6 @@
 {
   users,
-  accountsLib ? (import ../ab).stack.accounts,
+  accountsLib,
   ...
 }: {
   users = {

@@ -1,11 +1,14 @@
 # Evaluation-only integration coverage using the caller's real pinned Crane.
 # No Rust compilation and no import-from-derivation are needed for these checks.
-{pkgs}: let
-  helper = import ../../../../ab/core/packaging/pkg-helper.nix {
+{
+  pkgs,
+  ab,
+}: let
+  helper = ab.core.testing.packageHelper {
     projectRoot = ../../../..;
     treefmtConfig = ../../../../treefmt.toml;
   };
-  resolver = import ../../../../ab/core/packaging/rust/toolchain.nix;
+  resolver = ab.core.testing.rust.toolchain;
   seed = pkgs.extend (resolver {}).overlay;
   tool = pkgs.symlinkJoin {
     name = "rust-toolchain-integration";

@@ -1,5 +1,8 @@
-{pkgs}: let
-  repoComponent = import ../../../ab/repo {core = import ../../../ab/core;};
+{
+  pkgs,
+  ab,
+}: let
+  repoComponent = ab.repo;
   projectionFold = repoComponent.projections.fold;
   repositoryConfigFn = repoComponent.config;
   mkOutput = {
@@ -351,7 +354,9 @@
       };
     };
   };
-  extensionFold = import ../../../lib/projection-domains.nix {
+  extensionFold = ab.repo.projectionDomains {
+    inherit (ab.stack) serviceStack;
+    phaseProjectionFor = ab.stack.phase.projection;
     inherit (pkgs) lib;
     stacks = extensionRepository.scopeStacks;
     scopeOwners = extensionRepository.scopeOwners;
@@ -460,7 +465,9 @@
     }).domains
     true);
   orphanFragment = builtins.tryEval (builtins.deepSeq
-    (import ../../../lib/projection-domains.nix {
+    (ab.repo.projectionDomains {
+      inherit (ab.stack) serviceStack;
+      phaseProjectionFor = ab.stack.phase.projection;
       inherit (pkgs) lib;
       stacks = {};
       scopeOwners = {};

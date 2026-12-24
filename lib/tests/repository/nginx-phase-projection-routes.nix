@@ -1,7 +1,10 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   lib = pkgs.lib;
-  nginx = import ../../../ab/services/nginx {lib = lib;};
-  nginxBaseConfig = builtins.readFile ../../../ab/services/nginx/compose/nginx.conf;
+  nginx = (ab.forPkgs {inherit pkgs;}).services.nginx;
+  nginxBaseConfig = builtins.readFile nginx.baseFiles."nginx.conf".source;
   mkStack = serviceRoles: let
     roleHosts = {
       proxy = "proxy-system";
@@ -71,8 +74,8 @@
     ];
   };
   result =
-    (import ../../../ab/services/nginx/phase-routes.nix {
-      ingressProfiles = (import ../../../ab).stack.phase.ingressProfiles;
+    (ab.services.nginx.phaseRoutes {
+      ingressProfiles = ab.stack.phase.ingressProfiles;
     }) {
       inherit ingressForStack lib stack;
       phaseProjections = [projection];
@@ -138,8 +141,8 @@
       })
     ];
   renderedResult =
-    (import ../../../ab/services/nginx/phase-routes.nix {
-      ingressProfiles = (import ../../../ab).stack.phase.ingressProfiles;
+    (ab.services.nginx.phaseRoutes {
+      ingressProfiles = ab.stack.phase.ingressProfiles;
     }) {
       inherit lib stack;
       ingressForStack = renderedIngressForStack;

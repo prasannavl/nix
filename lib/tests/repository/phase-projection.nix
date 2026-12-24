@@ -1,5 +1,8 @@
-{pkgs}: let
-  stackComponent = import ../../../ab/stack {core = import ../../../ab/core;};
+{
+  pkgs,
+  ab,
+}: let
+  stackComponent = ab.stack;
   canonicalize = value: let
     unsigned = builtins.removeAttrs value ["projection_sha256"];
   in

@@ -1,10 +1,9 @@
-moduleArgs @ {
+{
   inputs,
-  pkgs,
+  ab,
   ...
 }: let
-  runtime = (import ../ab).runtime.mk {inherit pkgs;};
-  module = runtime.incus.nixos {
+  module = ab.runtime.incus.nixos {
     defaultImages = {
       lxc = inputs.self.nixosImages.incus-lxc-base;
       lxcAlias = "nixos-incus-lxc-base";
@@ -12,5 +11,4 @@ moduleArgs @ {
       vmAlias = "nixos-incus-vm-base";
     };
   };
-in
-  module moduleArgs
+in {imports = [module];}

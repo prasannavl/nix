@@ -1,4 +1,58 @@
-# Nixbot Deploy System (AI Reconstruction Spec)
+# Pvl deployment
+
+## First AZ transition
+
+- Pvl pins AZ in `flake.lock`. Qualify the source on a clean client and the
+  controller independently of substitution. The private pin is not permission to
+  distribute AZ or to expose credentials to a PR.
+- Do not publish this candidate to trigger deployment. The predecessor's
+  workflow can run the entire inventory on push. Exclude CI, scheduled runs,
+  boot sync and other writers before maintenance. Select one host explicitly.
+- All seven deployed systems have the complete schema-3 predecessor. AZ
+  registers `serviceMoves` and keeps `/var/lib/abird-host-agent` and its backup
+  root explicitly bound. Do not synthesize a fresh state directory.
+- Check both dispatcher names, bindings, old unit families, running, booted and
+  persistent generations, `/sbin/init`, independent console access, storage
+  ownership and rollback. A legacy dispatcher is not the current AZ dispatcher.
+  Active retired units veto the switch. Do not override a rejection, use
+  bootstrap as a fallback or clear holds, jobs or lock files.
+- A generation marked `UNCOMMITTED-CONTROLLER-GENERATION` is for local tests
+  only. Rebuild from a signed commit and verify the installed revision.
+- A cold transition requires separate maintenance approval, original software
+  and state retained together, a rehearsed reverse boot, exclusion through
+  reboot and verification of health before reopening submissions. A change of
+  profile alone does not select an Incus LXC boot.
+- `pvl-vlab` runs nested `pvl-vk`; parent downtime affects it. `pvl-vlab-1`
+  manages `pvl-vk-1` in X2's delegated project. Inspect the guest stop unit, not
+  just the server location: Vlab-1’s `ExecStop` calls `stop-instance` for VK-1.
+  Do not treat approval for a parent as approval to stop its guests. Keep X2 and
+  the Abird underlay out of the rollout.
+
+## Retained state
+
+- `hosts/default.nix` binds only installed machines to their existing agent
+  directory. New machines take AZ’s defaults. Never create a parallel
+  `/var/lib/az/agent` or change the backup root as part of a software switch.
+  Recheck the actual mount, ownership, holds, jobs, locks, grants, receipts,
+  backups and private build stores under exclusion. Preserve the lock inodes.
+- Use the configured system agent, not the unbound package. Verify status v3,
+  exact revision, resource IDs, deferrals and holds. Keep Nixbot’s
+  `/var/lib/nixbot/activation-results` separate and intact.
+- The Nixbot mirror is not an AZ workflow journal. Check controller
+  `/var/lib/nixbot/abird-host-manager`, standalone
+  `$XDG_STATE_HOME/abird-host-manager` (default base `~/.local/state`),
+  `.agents/runs/NAME/host-manager` in each checkout, and fleet-owned and capture
+  roots independently. Standalone state can belong to another repo. The active
+  list excludes archives, child records and publication recovery.
+- Preserve predecessor records with their original release. AZ refuses implicit
+  legacy peers. Never move old jobs into a new queue, merge archives, rewrite
+  accepted paths or bypass a conflict with a fresh journal. Check common Git
+  publication locks, host markers and Incus ownership separately. Follow the
+  locked AZ release’s `pkgs/az-cli/docs/state-cutover.md`.
+- Incus instance snapshots alone miss custom volumes. Qualify a paired restore
+  of the root and `/var/lib` with no external networking, production volumes or
+  delegated credentials attached. Keep competing boot and deploy routes excluded
+  until the live health checks pass.
 
 ## Goal
 
@@ -16,8 +70,8 @@ forced-command key, while regular `nixbot` SSH key behavior remains normal.
 - CI should have only:
   - Tailscale auth credential scoped to CI host reachability.
   - CI host ingress SSH key (forced-command only).
-- CI host ingress key must only run the packaged `nixbot` command from
-  `pkgs/tools/nixbot`.
+- CI host ingress key must only run the packaged `nixbot` command from the
+  locked AZ package.
 - Regular `nixbot` SSH access is sourced from `users/userdata.nix`
   `nixbot.sshKeys` and installed through `services.nixbot.user.authorizedKeys`.
 - CI host stores private deploy key at `/var/lib/nixbot/.ssh/id_ed25519` (from
@@ -38,7 +92,7 @@ If bootstrap fails, fallback uses configured bootstrap user/key path.
 
 - `nixbot`
 - `hosts/nixbot.nix`
-- `pkgs/tools/nixbot/nixos-module.nix`
+- `inputs.az.nixosModules.nixbot` and the locked `nixbot` package
 - `hosts/common/all.nix`
 - `hosts/common/ci.nix`
 

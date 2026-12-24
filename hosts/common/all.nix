@@ -7,7 +7,7 @@
 in {
   x.sshAgentForwardingUsers = lib.mkAfter ["nixbot"];
 
-  services.abird-host-agent.enable = lib.mkDefault true;
+  services.abird.az-agent.enable = lib.mkDefault true;
 
   services.nixbot = {
     enable = lib.mkDefault true;

@@ -1,15 +1,9 @@
 {
   packages = {
     auto-power-profile = ./tools/auto-power-profile/default.nix;
-    abird-host-agent = ./tools/abird-host-agent/default.nix;
-    abird-host-manager = {
-      path = ./tools/abird-host-manager/default.nix;
-      rootApp = true;
-    };
-    nixbot = {
-      path = ./tools/nixbot/default.nix;
-      rootApp = true;
-    };
+    az-agent = {};
+    az-cli.apps.az = [];
+    nixbot.rootApp = true;
     codex-wrapper = {
       path = ./tools/codex-wrapper/default.nix;
       apps.cr = [];

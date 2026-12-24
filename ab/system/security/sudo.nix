@@ -1,5 +1,0 @@
-{...}: {
-  security.sudo = {
-    enable = true;
-  };
-}

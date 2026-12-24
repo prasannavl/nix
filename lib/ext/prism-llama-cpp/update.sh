@@ -134,11 +134,6 @@ EOF
 main() {
 	local current_version
 
-	local root
-	root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-	# shellcheck source=ab/repo/update/lib.sh
-	source "$root/ab/repo/update/lib.sh"
-	update_runtime_shell "$root" "${BASH_SOURCE[0]}" UPDATE_PRISM_LLAMA_CPP_IN_NIX_SHELL -- "$@"
 	init_vars
 	parse_update_args "$@"
 	RESOLVED_TARGET_FILE="$(resolve_source_file "$TARGET_FILE")"
@@ -158,4 +153,11 @@ main() {
 	print_summary
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+	if [[ ${AB_UPDATE_UNIT:-} =~ ^/nix/store/[^/]+/bin/update-unit$ ]]; then
+		exec "$AB_UPDATE_UNIT" "$0" "$@"
+	fi
+	unit="$(realpath -s -- "$0")"
+	cd -- "$(git -C "$(dirname "$unit")" rev-parse --show-toplevel)"
+	exec nix run --no-write-lock-file .#update.unit -- "$unit" "$@"
+fi

@@ -1,11 +1,11 @@
-{...}: {
+{ab, ...}: {
   imports = [
     ./core.nix
-    ../../ab/system/desktop/audio.nix
-    ../../ab/system/desktop/base.nix
+    ab.system.modules.desktop.audio
+    ab.system.modules.desktop.base
     ./policy/wm.nix
-    ../../ab/system/security/gpg.nix
-    ../../ab/system/network/mdns.nix
+    ab.system.modules.gpg
+    ab.system.modules.mdns
   ];
 
   programs.seahorse.enable = true;

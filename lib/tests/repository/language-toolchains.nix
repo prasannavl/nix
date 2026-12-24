@@ -1,10 +1,13 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   fails = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
 
   rustDefault = pkgs.toolchains.rust null;
   goDefault = pkgs.toolchains.go null;
   goExact = pkgs.toolchains.go {version = "1.27.4";};
-  standaloneGo = import ../../../ab/core/packaging/go/toolchain.nix {inherit pkgs;};
+  standaloneGo = ab.core.testing.goToolchain {inherit pkgs;};
   nodeDefault = pkgs.toolchains.node null;
   node24 = pkgs.toolchains.node {version = "24";};
   pythonDefault = pkgs.toolchains.python null;

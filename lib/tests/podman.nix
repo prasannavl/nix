@@ -1,8 +1,10 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+  host,
+}: let
   lib = pkgs.lib;
-  sourceAttrs = import ../../ab/runtime/podman/tests/examples/source-attrs.nix;
-  sourceInlineText = import ../../ab/runtime/podman/tests/examples/source-inline-text.nix;
-  sourceFile = ../../ab/runtime/podman/tests/examples/source-file.compose.yml;
+  inherit (ab.runtime.testing.podman) sourceAttrs sourceInlineText sourceFile;
   localImageTar = pkgs.runCommand "local-image.tar" {} ''
     touch "$out"
   '';
@@ -32,9 +34,10 @@
   evalConfig = import (pkgs.path + "/nixos/lib/eval-config.nix") {
     system = pkgs.stdenv.hostPlatform.system;
     pkgs = pkgs;
+    specialArgs.ab = host.ab;
     modules = [
-      ../podman.nix
-      ../../ab/services/abird-host-agent
+      host.podmanModule
+      ab.services.modules.azAgent
       {
         system.stateVersion = "26.05";
         networking.hostName = "podman-compose-test";
@@ -74,7 +77,7 @@
         };
 
         services = {
-          abird-host-agent.enable = true;
+          abird.az-agent.enable = true;
 
           podman-compose = {
             demo = {
@@ -438,11 +441,11 @@
   imagePullUnit = config.systemd.user.services.demo-app-image-pull;
   rootlessMigrateUnit = config.systemd.user.services.podman-rootless-idmap-migrate-tester;
   runtimePreflightUnit = config.systemd.user.services.podman-runtime-preflight-tester;
-  appHoldPath = "/var/lib/abird-host-agent/holds/${builtins.hashString "sha256" "service:demo-app"}.json";
-  appActivationPath = "/var/lib/abird-host-agent/activation-authorizations/${builtins.hashString "sha256" "service:demo-app"}.json";
-  nativeHoldPath = "/var/lib/abird-host-agent/holds/${builtins.hashString "sha256" "service:demo-native"}.json";
-  nativeActivationPath = "/var/lib/abird-host-agent/activation-authorizations/${builtins.hashString "sha256" "service:demo-native"}.json";
-  hostHoldPath = "/var/lib/abird-host-agent/holds/${builtins.hashString "sha256" "host:podman-compose-test"}.json";
+  appHoldPath = "/var/lib/az/agent/holds/${builtins.hashString "sha256" "service:demo-app"}.json";
+  appActivationPath = "/var/lib/az/agent/activation-authorizations/${builtins.hashString "sha256" "service:demo-app"}.json";
+  nativeHoldPath = "/var/lib/az/agent/holds/${builtins.hashString "sha256" "service:demo-native"}.json";
+  nativeActivationPath = "/var/lib/az/agent/activation-authorizations/${builtins.hashString "sha256" "service:demo-native"}.json";
+  hostHoldPath = "/var/lib/az/agent/holds/${builtins.hashString "sha256" "host:podman-compose-test"}.json";
   migrationGateCondition = ["|!${appHoldPath}" "|${appActivationPath}" "!${hostHoldPath}"];
   hasMigrationGateConditions = conditions:
     builtins.length conditions
@@ -732,7 +735,7 @@ in
   assert builtins.elem "network-online.target" appUnit.after;
   assert builtins.elem "podman-rootless-idmap-migrate-tester.service" appUnit.after;
   assert builtins.elem "podman-runtime-preflight-tester.service" appUnit.after;
-  assert builtins.elem "abird-host-agent-holds-ready.service" appUnit.after;
+  assert !(builtins.elem "az-agent-holds-ready.service" appUnit.after);
   assert !(builtins.elem "podman-managed-graph-migrate-tester.service" appUnit.after);
   assert !(builtins.elem "demo-app.service" appUnit.after);
   assert !(builtins.elem "demo-app.service" extendedUnit.after);
@@ -743,7 +746,6 @@ in
   assert !(builtins.elem "demo-extended.service" dbUnit.unitConfig.Requires);
   assert appUnit.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "podman-rootless-idmap-migrate-tester.service"
     "podman-runtime-preflight-tester.service"
     "demo-app-stage.service"
@@ -794,14 +796,12 @@ in
   assert !(builtins.hasAttr "demo-app-bootstrap" config.systemd.user.services);
   assert appReconcileUnit.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-app.service"
   ];
   assert hasMigrationGateConditions appReconcileUnit.unitConfig.ConditionPathExists;
   assert lib.hasSuffix " reconcile" appReconcileUnit.serviceConfig.ExecStart;
   assert appVerifyUnit.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-app.service"
     "demo-app-reconcile.service"
   ];
@@ -813,15 +813,13 @@ in
   assert appReadyTarget.unitConfig.PartOf == ["demo-app.service"];
   assert appReadyTarget.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-app-verify.service"
   ];
   assert appReadyTarget.unitConfig.After
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-app-verify.service"
   ];
-  assert testerManagedTarget.wantedBy == ["default.target"];
+  assert testerManagedTarget.wantedBy == [];
   assert builtins.elem "demo-app-ready.target" testerManagedTarget.wants;
   assert !(builtins.hasAttr "Requires" testerManagedTarget.unitConfig);
   assert !(builtins.hasAttr "DefaultDependencies" testerManagedTarget.unitConfig);
@@ -868,7 +866,6 @@ in
   assert runtimePreflightUnit.unitConfig.ConditionUser == "tester";
   assert runtimePreflightUnit.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "podman-rootless-idmap-migrate-tester.service"
   ];
   assert builtins.elem "podman-rootless-idmap-migrate-tester.service" runtimePreflightUnit.after;
@@ -1019,12 +1016,10 @@ in
   assert restartPolicyMetadata.recreateStamp == restartPolicyMetadata.recreateClassStamp;
   assert restartPolicyVerifyUnit.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-restart-policy.service"
   ];
   assert restartPolicyReadyTarget.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-restart-policy-verify.service"
   ];
   assert recreatePolicy.reconcilePolicy == "recreate";
@@ -1034,12 +1029,10 @@ in
   assert recreatePolicyMetadata.recreateStamp != recreatePolicyMetadata.recreateClassStamp;
   assert recreatePolicyVerifyUnit.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-recreate-policy.service"
   ];
   assert recreatePolicyReadyTarget.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-recreate-policy-verify.service"
   ];
   assert native.backend == "quadlet";
@@ -1074,10 +1067,9 @@ in
   assert lib.hasInfix "/bin/podman-quadlet-helper stage cleanup " nativeStageUnit.serviceConfig.ExecStopPost;
   assert nativeStageUnit.unitConfig.PartOf == ["demo-native.service"];
   assert nativeVerifyUnit.unitConfig.Requisite == ["demo-native.service"];
-  assert nativeVerifyUnit.unitConfig.Requires == "abird-host-agent-holds-ready.service";
+  assert !(nativeVerifyUnit.unitConfig ? Requires);
   assert nativeReadyTarget.unitConfig.Requires
   == [
-    "abird-host-agent-holds-ready.service"
     "demo-native-verify.service"
     "demo-native.service"
   ];
@@ -1100,7 +1092,7 @@ in
   assert !(controlRegistry.demo-native ? verifyCommand);
   assert builtins.length invalidNativePreStopAssertions == 1;
   assert lib.hasInfix "Quadlet preStop hooks must be best-effort" (builtins.head invalidNativePreStopAssertions).message; let
-    projectTools = import ../../ab/runtime/podman/compose-image-plan.nix {pkgs = pkgs;};
+    projectTools = ab.runtime.testing.podman.imagePlan {pkgs = pkgs;};
     sourceInlineTextFixture = pkgs.writeText "source-inline-text.compose.yml" sourceInlineText;
   in
     pkgs.runCommand "podman-compose-module-test" {nativeBuildInputs = [pkgs.jq projectTools.project];} ''
@@ -1230,8 +1222,7 @@ in
       ! grep -Fq '100%%%%' "$native_quadlet"
       grep -F 'Restart=always' "$native_quadlet"
       grep -F 'PartOf=demo-native.service' "$native_quadlet"
-      grep -F 'Requires=abird-host-agent-holds-ready.service' "$native_quadlet"
-      grep -F 'After=abird-host-agent-holds-ready.service' "$native_quadlet"
+      ! grep -Fq 'az-agent-holds-ready.service' "$native_quadlet"
       grep -F 'ConditionPathExists=|!${nativeHoldPath}' "$native_quadlet"
       grep -F 'ConditionPathExists=|${nativeActivationPath}' "$native_quadlet"
       grep -F 'ConditionPathExists=!${hostHoldPath}' "$native_quadlet"
@@ -1254,8 +1245,7 @@ in
       grep -F 'Requires=demo-native-network-network.service' "$generated"
       grep -F 'After=demo-native-network-network.service' "$generated"
       grep -F 'Restart=always' "$generated"
-      grep -F 'Requires=abird-host-agent-holds-ready.service' "$generated"
-      grep -F 'After=abird-host-agent-holds-ready.service' "$generated"
+      ! grep -Fq 'az-agent-holds-ready.service' "$generated"
       grep -F 'ConditionPathExists=|!${nativeHoldPath}' "$generated"
       grep -F 'ConditionPathExists=|${nativeActivationPath}' "$generated"
       grep -F 'ConditionPathExists=!${hostHoldPath}' "$generated"
@@ -1264,7 +1254,7 @@ in
       grep -F '${pkgs.podman}/bin/podman run' "$generated"
       grep -F -- '--pull never' "$generated"
       ! grep -Fq -- '--label io.abird.podman-compose.' "$generated"
-      grep -F 'mv -fT -- "$tmp" "$dst"' ${../../ab/runtime/podman/quadlet-helper.sh}
+      grep -F 'mv -fT -- "$tmp" "$dst"' ${host.ab.runtime.podman.scripts.quadletHelper}
       test -e ${systemdUserGraphCheck}
       test -e ${quadletGeneratorCheck}
       touch "$out"

@@ -1,7 +1,8 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   lib = pkgs.lib;
-  abRegistry = import ../../../ab;
-  ab = abRegistry.forPkgs {inherit pkgs;};
   evalConfig = import (pkgs.path + "/nixos/lib/eval-config.nix") {
     system = pkgs.stdenv.hostPlatform.system;
     inherit pkgs;
@@ -28,7 +29,7 @@
         };
         config = {
           networking.hostName = "incus-lxc-profile-test";
-          services.abird-host-agent.enable = true;
+          services.abird.az-agent.enable = true;
           users.allowNoPasswordLogin = true;
         };
       }
@@ -48,7 +49,7 @@ in
   assert activationUnit.stopIfChanged == false;
   assert builtins.elem "register-nix-paths.service" activationUnit.after;
   assert ! builtins.elem "register-nix-paths.service" activationUnit.before;
-  assert config.services.abird-host-agent.enable;
+  assert config.services.abird.az-agent.enable;
   assert lib.hasInfix "nix-env -p /nix/var/nix/profiles/system --set \"$system_config\"" activationUnit.script;
   assert lib.hasInfix "ln -sfn \"$system_config\" /run/current-system" activationUnit.script;
   assert lib.hasInfix "ln -sfn \"$system_config\" /run/booted-system" activationUnit.script;

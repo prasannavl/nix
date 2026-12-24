@@ -2,8 +2,8 @@
 
 ## Landed Interfaces
 
-Native `abird-host-manager fleet` and Bash Nixbot are both present. Bash remains
-the active Nixbot entrypoint. The Nix-native projection fold, typed projection
+The AZ input supplies `az fleet`, `az-agent` and Bash Nixbot. Bash remains the
+active Nixbot entrypoint. The Nix-native projection fold, typed projection
 snapshot, publication transaction, generation-admission registry, and succinct
 pre-switch output contract are part of the shared host-control implementation.
 Pvl currently authors no service placement or move fragments, so both built-in
@@ -22,7 +22,7 @@ stack. `hosts/nixbot.nix` remains Pvl-owned deployment inventory and may stay a
 plain attribute set; the shared root also supports a function receiving the
 canonical stack set.
 
-Generic `ab/repo` and `ab/stack` helpers accept caller-owned repository
+Generic `ab.repo` and `ab.stack` helpers accept caller-owned repository
 configuration and inventory. Concrete stacks, hosts, fabric prefixes, service
 placement, and physical enforcement stay repository-owned. Pvl's physical fabric
 projection must remain independent of Abird imports. Share pure helpers and
@@ -76,11 +76,10 @@ future engine cutover. Nix subprocesses must evaluate the intended checkout
 without inherited Git selectors redirecting them to another repository.
 
 Builder leases stay controller-owned and generation-independent, locking the
-stable `/nix/var/nix` inode through the inline protocol. The reusable GC
-coordinator in `ab/system/nix/gc-coordination.nix` respects those leases;
-builder capacity and scheduling defaults are PVL policy. Authenticated
-`ssh-ng://` builder-store result import remains separate from signed-cache
-deployment distribution.
+stable `/nix/var/nix` inode through the inline protocol. The Pvl coordinator in
+`lib/profiles/policy/gc-coordination.nix` uses AZ’s guarded GC; builder capacity
+and scheduling defaults are PVL policy. Authenticated `ssh-ng://` builder-store
+result import remains separate from signed-cache deployment distribution.
 
 ## Shared Seam Changes
 

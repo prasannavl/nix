@@ -1,7 +1,11 @@
-{inputs}: let
-  ab = import ../../ab;
+{
+  inputs,
+  toolchains,
+  packages,
+}: let
+  ab = inputs.az.lib;
 in
-  (ab.core.toolchainOverlays {inherit inputs;})
+  toolchains
   ++ [
     # (import ./unstable-sys.nix {inherit inputs; })
     (import ./unstable.nix {inherit inputs;})
@@ -13,7 +17,7 @@ in
     inputs.vscode-ext.overlays.default
     (import ./rust-policy.nix)
     (import ./pvl.nix {inherit inputs;})
-    (import ./pkgs.nix {inherit inputs;})
+    packages
     (import ./agent-tools.nix)
     (import ./voice.nix {inherit inputs;})
     (

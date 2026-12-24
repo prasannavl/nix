@@ -1,8 +1,13 @@
-{pkgs}: let
+{
+  pkgs,
+  az,
+  repositoryConfig,
+}: let
   lib = pkgs.lib;
   module = import ../../../../hosts/pvl-x2/incus.nix {
     inherit lib;
-    ab.runtime = (import ../../../../ab).runtime.mk {inherit pkgs;};
+    ab = az.lib.forPkgs {inherit pkgs;};
+    inputs.az = az;
     config = {};
     inputs.self.nixosImages.incus-lxc-base = "/fixture/image";
   };
@@ -11,8 +16,8 @@
   rules = module.networking.nftables.tables.incusManagedFabricPolicy.content;
   contains = text: lib.hasInfix text rules;
   rulesFile = pkgs.writeText "pvl-fabric-rules.nft" rules;
-  caches = (import ../../../../config).nix;
-  local = (import ../../../../ab).repo.cache.forHost {
+  caches = repositoryConfig.nix;
+  local = az.lib.repo.cache.forHost {
     policy = caches;
     host = "pvl-x2";
   };

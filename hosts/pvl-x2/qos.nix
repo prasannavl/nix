@@ -1,4 +1,5 @@
 {
+  ab,
   config,
   lib,
   ...
@@ -9,7 +10,7 @@
       (network: (network.type or null) == "bridge")
       config.virtualisation.incus.preseed.networks);
 in {
-  imports = [../../ab/services/host-network-qos];
+  imports = [ab.services.hostNetworkQos.module];
 
   services.host-network-qos = {
     enable = true;

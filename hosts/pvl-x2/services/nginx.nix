@@ -1,9 +1,10 @@
 {
+  ab,
   config,
   lib,
   ...
 }: let
-  nginxLib = import ../../../ab/services/nginx {inherit lib;};
+  nginxLib = ab.services.nginx;
   proxyVhosts = config.services.podman-compose-nginx-projection.pvl.proxyVhosts;
   nginxRoutes = config.services.podman-compose-nginx-projection.pvl.routes;
   backendServices = nginxLib.dependencyServices (proxyVhosts // nginxRoutes);

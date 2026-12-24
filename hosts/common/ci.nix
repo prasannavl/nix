@@ -1,12 +1,13 @@
 {
   accounts,
+  inputs,
   lib,
   stack,
   ...
 }: let
   userdata = accounts.users.nixbot;
   repoRoot = ./../..;
-  secretsLib = (import ../../ab).stack.secrets;
+  secretsLib = inputs.az.lib.stack.secrets;
   globals = secretsLib.mkGlobals {
     path = ../../data/secrets/globals;
   };

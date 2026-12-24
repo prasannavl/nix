@@ -1,4 +1,5 @@
 {
+  ab,
   lib,
   pkgs,
   ...
@@ -6,10 +7,10 @@
   imports = [
     ./all.nix
     ../../lib/incus.nix
-    ../../ab/services/ai/module.nix
-    ../../ab/system/storage/swap-auto.nix
+    ab.services.ai.module
+    ab.system.modules.swapAuto
     ../../lib/profiles/all.nix
-    ../../ab/runtime/podman/host.nix
+    ab.runtime.podman.hostModule
   ];
 
   services.ai.stack.name = "pvl";

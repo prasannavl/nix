@@ -1,5 +1,8 @@
-{pkgs}: let
-  stack = (import ../../../ab).stack;
+{
+  pkgs,
+  ab,
+}: let
+  stack = ab.stack;
   registryFor = stack.registry.fromCatalog {
     roles.proxy = {
       host = "front";

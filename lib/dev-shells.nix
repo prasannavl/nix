@@ -1,11 +1,12 @@
 {
+  ab,
   pkgs,
   agenix,
   worktree,
   childPackages ? null,
 }: let
   inherit (pkgs) lib;
-  engine = (import ../ab).core.flake.devShells {inherit lib;};
+  engine = ab.core.flake.devShells {inherit lib;};
   rootPackages = [
     pkgs.alejandra
     pkgs.bun

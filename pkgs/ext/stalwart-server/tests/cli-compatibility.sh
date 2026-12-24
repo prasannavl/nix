@@ -34,7 +34,7 @@ helper() {
 	: >"$scratch/recovery.log"
 	# Wall-clock cap beyond the helper's normal readiness and cleanup budgets.
 	# shellcheck disable=SC2016
-	timeout --verbose --kill-after=10s 180s bash -c 'source "$0"; main "$@"' "$root/ab/services/stalwart/helper.sh" "$@"
+	timeout --verbose --kill-after=10s 180s bash -c 'source "$0"; main "$@"' "$helper_script" "$@"
 }
 
 write_plan() {
@@ -226,7 +226,7 @@ test_archive() {
 }
 
 main() (
-	local script root common_dir scratch_root scratch command cli_expr cli archive digest actual scenario_started=false
+	local script root common_dir scratch_root scratch command cli_expr cli helper_script archive digest actual scenario_started=false
 	local release upstream_image
 	if [[ $# == 1 && ("$1" == -h || "$1" == --help) ]]; then
 		usage
@@ -274,9 +274,10 @@ main() (
 	trap 'cleanup "$?" "$scratch_root" "$scratch" "$scenario_started"' EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
+	helper_script="$(nix --offline eval --raw --impure --expr 'toString (import ./lib/inputs.nix).az.lib.services.stalwart.scripts.helper')"
 	cli_expr='
 		let
-		  repo = import ./ab/repo/self-flake.nix { repoRoot = ./.; };
+		  repo = (import ./lib/inputs.nix).az.lib.repo.flake.self { repoRoot = ./.; };
 		  pkgs = import repo.inputs.nixpkgs {
 		    system = builtins.currentSystem;
 		    overlays = [ repo.overlays.default ];

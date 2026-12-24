@@ -1,14 +1,18 @@
-{pkgs}: let
+{
+  pkgs,
+  ab,
+}: let
   lib = pkgs.lib;
   expected = pkgs.callPackage ../. {};
   # Capture constructor arguments; never execute the service helper.
-  stalwart = import ../../../../ab/services/stalwart {
-    pkgs =
-      pkgs
-      // {
-        writeShellApplication = args: args;
-      };
-  };
+  stalwart =
+    (ab.services.mk {
+      pkgs =
+        pkgs
+        // {
+          writeShellApplication = args: args;
+        };
+    }).stalwart;
   apply = stalwart.mkApplyScript {
     cliPackage = expected;
     configHostPath = "/fixture/config.json";

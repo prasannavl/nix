@@ -1,7 +1,11 @@
-{lib, ...}: {
+{
+  ab,
+  lib,
+  ...
+}: {
   imports = [
     ../common/pvl.nix
-    ../../ab/system/hardware/devices/asus-fa401wv.nix
+    ab.system.hardware.devices.asusFa401wv
     ./sys.nix
     ./nix-ld.nix
     ./packages.nix

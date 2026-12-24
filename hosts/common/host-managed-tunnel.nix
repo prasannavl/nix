@@ -39,7 +39,7 @@ in
   lib.mkIf active (
     {
       services = lib.recursiveUpdate provider.services {
-        abird-host-agent.services = hostAgentServices;
+        abird.az-agent.services = hostAgentServices;
       };
     }
     // lib.optionalAttrs (credential != null) {

@@ -1,4 +1,5 @@
 {
+  ab,
   config,
   lib,
   options,
@@ -11,8 +12,8 @@ in {
   imports = [
     ../common/pvl.nix
     ../common/ci.nix
-    ../../ab/system/hardware/devices/gmtek-evo-x2.nix
-    ../../ab/system/nix/gc-coordination.nix
+    ab.system.hardware.devices.gmtekEvoX2
+    ../../lib/profiles/policy/gc-coordination.nix
     ./cloudflare.nix
     ./sys.nix
     ./packages.nix
