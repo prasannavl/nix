@@ -1,32 +1,214 @@
 # Pvl deployment
 
+## Routine operator deploy
+
+Use the native operator path from a clean checkout with private AZ access.
+Select the normal host names. Supply a private, verified host-key overlay for
+the inventory routes. An explicit overlay replaces the sibling override,
+including any local X2 address. Check the intended route before deploying.
+
+```bash
+args=(--config=hosts/nixbot.nix
+  --config-override="${XDG_CONFIG_HOME:-$HOME/.config}/abird/az/pvl-known-hosts.nix"
+  --hosts=all --strategy=nix --build-host=local --route=default
+  --build-jobs=1 --build-plan-jobs=1 --deploy-jobs=1 --verify-jobs=1)
+nix run .#az -- fleet plan "${args[@]}"
+# Only after reviewing the host selection and maintenance window:
+nix run .#az -- fleet deploy "${args[@]}"
+```
+
+Plan checks ownership, not exact generation admission. A dry deploy still
+builds. Do not use the Bash caller for bound activation at this pin. The X2
+Nixbot account cannot read the private AZ source. Publishing Pvl does not grant
+that access. Keep CI paused; do not publish AZ or forward operator credentials
+to the controller.
+
 ## First AZ transition
 
-- Pvl pins AZ in `flake.lock`. Qualify the source on a clean client and the
-  controller independently of substitution. The private pin is not permission to
-  distribute AZ or to expose credentials to a PR.
-- Do not publish this candidate to trigger deployment. The predecessor's
-  workflow can run the entire inventory on push. Exclude CI, scheduled runs,
-  boot sync and other writers before maintenance. Select one host explicitly.
-- All seven deployed systems have the complete schema-3 predecessor. AZ
-  registers `serviceMoves` and keeps `/var/lib/abird-host-agent` and its backup
-  root explicitly bound. Do not synthesize a fresh state directory.
-- Check both dispatcher names, bindings, old unit families, running, booted and
-  persistent generations, `/sbin/init`, independent console access, storage
-  ownership and rollback. A legacy dispatcher is not the current AZ dispatcher.
-  Active retired units veto the switch. Do not override a rejection, use
-  bootstrap as a fallback or clear holds, jobs or lock files.
-- A generation marked `UNCOMMITTED-CONTROLLER-GENERATION` is for local tests
-  only. Rebuild from a signed commit and verify the installed revision.
-- A cold transition requires separate maintenance approval, original software
-  and state retained together, a rehearsed reverse boot, exclusion through
-  reboot and verification of health before reopening submissions. A change of
-  profile alone does not select an Incus LXC boot.
-- `pvl-vlab` runs nested `pvl-vk`; parent downtime affects it. `pvl-vlab-1`
-  manages `pvl-vk-1` in X2's delegated project. Inspect the guest stop unit, not
-  just the server location: Vlab-1’s `ExecStop` calls `stop-instance` for VK-1.
-  Do not treat approval for a parent as approval to stop its guests. Keep X2 and
-  the Abird underlay out of the rollout.
+One signed release, one maintenance window, one cold boot per pilot. No
+intermediate rename, controller upgrade, workflow import or state relocation.
+Existing schema-3 placement permits direct registration of `serviceMoves`; it
+does **not** permit a live switch from the legacy dispatcher.
+
+From the Pvl checkout, with the signed pair already built:
+
+```sh
+python3 scripts/ops/az-pilots.py 9edc147bb --interface enp2s0
+```
+
+Omit `--interface` if X2's SSH route needs no override. The read-only check uses
+Git, Nix, the X2 Incus console and authenticated GitHub CLI. It compares both
+running closures to the signed candidate, not a dirty working tree. Delta means
+outside the current closure, not necessarily missing on disk. It checks state
+volume attachment and live VK ownership and lifecycle tags. It stops on
+unexpected state or open CI intake. A pass is not an activation permit. Reuse at
+each boundary; never have a launcher select the parent.
+
+1. **Prepare once, before downtime.** Pause the production workflow with
+   approval and verify the queue is empty. Exclude other deployments, scheduled
+   work, boot sync and X2 parent reconciliation. Recheck the installed
+   deployment account, mounts, private stores and pending effects. Verify
+   independent console and pinned SSH. Pre-stage missing paths only; compare all
+   registered hashes, references and sizes. Keep both systems rooted. Rehearse
+   paired recovery as below.
+2. **One pair at a time.** First `pvl-vlab` and nested `pvl-vk`. Then
+   `pvl-vlab-1` and X2 project `pvl`'s `pvl-vk-1` (the parent's stop unit stops
+   it remotely). Exclude ingress and automatic starts across reboot. Drain
+   workers under their original owner. Stop only idle retired triggers. Verify
+   no competing locks, queued jobs or sessions. Stop cleanly and retain matched
+   root and state snapshots. Use the approved offline boot procedure: verify the
+   stopped guest's `/sbin/init` selection before boot. A profile change alone is
+   insufficient. Never override live rejection.
+3. **Accept before advancing.** Compare booted, current, profile and init
+   against the same signed system; check both watchers, fresh readiness, agent
+   state, SSH, networking, guest identity and service health. Verify the tunnel
+   on Vlab. Restore the original guest protections and access. If uncertain,
+   keep writers excluded. Review any new effects before a cold reversal with
+   matching software and state. No profile-only rollback.
+
+Keep the old all-host workflow out of service while generations are mixed.
+Qualify source access separately from substitution before landing or resuming
+CI. Never expose private AZ credentials to an untrusted job. The Vlab procedure
+does not deploy the VK systems, X2 or the Abird underlay.
+
+### Pilot recovery on X2
+
+- In project `default`, each pilot and its same-named custom volume in pool
+  `default` have a stopped `pre-az-9edc147bb` snapshot. Retain both. These are
+  local recovery points, not independent backups. Vlab's volume includes the
+  nested VK. The delegated VK-1 is separate; never attach delegation credentials
+  to a rehearsal.
+- Recovery requires approval and review of writes since the snapshots. Hold the
+  X2 deployment lock, verify the pilot UUID and sole state attachment, exclude
+  starts and stop the pair cleanly. Restore root and volume together. Read back
+  the stopped `/sbin/init` symlink with `incus query --raw` on
+  `/1.0/instances/NAME/files?path=/sbin/init`. Check the exact predecessor
+  before releasing start protection for the controlled boot.
+- Snapshots include start/delete protection, a staging GC link and temporary SSH
+  conditions in `/etc/systemd/system.control/{sshd,sshd-unix-local}.socket.d/`
+  (`90-pvl-az-9edc147bb.conf`). Use the X2 console. Verify the original agent
+  and guest before removing only those conditions, reloading systemd and
+  starting both sockets. Restore the original protections and verify pinned SSH.
+  Release the staging link only after verifying the required software roots.
+
+### VK guest window
+
+- Hold both X2's and the owning Vlab's deployment locks. Verify the controller
+  unit is idle, exclude starts and SSH, then stop only the selected VK. Apply
+  the same selector, state and recovery checks as above. Accept VK before VK-1.
+- **VK:** on Vlab's nested Incus, project and pool `default`, retain the
+  `pre-az-9edc147bb` snapshots of the `pvl-vk` instance and custom volume. The
+  older Vlab state snapshot predates the VK cutover; restoring it also rewinds
+  VK.
+- **VK-1:** X2 project `pvl` prohibits snapshots. In pool `pvl` retain the
+  stopped `pvl-vk-1-pre-az-9edc147bb` instance and its same-named custom volume
+  together. This recovery copy has no profiles, NIC or controller claim;
+  autostart and guest API are off, start/delete protection on. Do not start it
+  or attach the live volume. For approved recovery, restore both to a fresh
+  isolated pair and verify the old selector, state and ownership before planning
+  a single-writer handoff. Do not relax project policy.
+- Verify guest UUID and controller tags, Home Manager, user services and pinned
+  SSH. Wait for the declared IPv6 lease on VK-1 as well as IPv4; systemd can
+  reach `running` before DHCPv6 completes.
+
+### A1 workstation
+
+**Access.** Use the signed Pvl AZ CLI and `hosts/nixbot.nix`. Set
+`AZ_CONFIG_OVERRIDE` to a private Nix overlay containing only
+`hosts.pvl-a1.knownHosts` with the previously verified public SSH host entry.
+The inventory otherwise uses first-contact trust. Confirm `host show` resolves
+`nixbot@pvl-a1` with strict checking. From the Pvl checkout:
+
+```sh
+set -eu
+: "${AZ_CONFIG_OVERRIDE:?set the verified host-key overlay first}"
+export AZ_CONFIG_OVERRIDE
+az --config "$PWD/hosts/nixbot.nix" --json host show pvl-a1 |
+  jq -e '.user=="nixbot" and .address=="pvl-a1" and .operator_user==null
+    and .operator_identity_file==null and .host_key_check==null
+    and .known_hosts_file!=null' >/dev/null
+az --config "$PWD/hosts/nixbot.nix" host exec pvl-a1 -- bash -ec '
+  test "$(hostname -s)" = pvl-a1
+  test "$(id -un)" = nixbot
+  sudo -n true
+  readlink -e /run/booted-system /run/current-system /nix/var/nix/profiles/system
+'
+```
+
+AZ resolves the declared deployment identity. Bare SSH and desktop sudo do not
+test it. No key extraction, forwarding, bootstrap or controller deployment.
+
+**Completed: 1218 → 1219 → 1220, signed `9c158edc1`.** 1218's legacy dispatcher
+could not read the AZ-only registry. The bridge was for that exact predecessor.
+Do not replay it on 1220, deploy `46f76cf71` directly or bypass a refusal.
+
+1. **Prepare.** Verify the full signed Pvl revision and AZ pin `e625dbb49`. At
+   that revision, `hosts/pvl-a1/handoff.nix` pinned 1218 and the exact bridge
+   for retirement. Recheck both closures after GC, SSH, sudo, lock identities,
+   placement, resources and idle private state. Stage and verify both systems
+   before retiring any trigger.
+2. **Fence through verification.** Exclude CI, deployments, submissions, new
+   logins and user-manager starts. Check both deployment and switch locks. Keep
+   the Nixbot session open. Confirm all logind managers and their buses are up
+   before retiring the gate: Nixbot starts inactive managers. Confirm the old
+   waiters completed and no work is pending. Stop only the idle legacy jobs and
+   desired-state paths, then the holds service. Never synthesize readiness. If
+   still on 1218 after a refusal, restore and verify its gate and watchers
+   before reopening.
+3. **Deploy twice, verify each.** Use a clean disposable clone of the signed
+   release. Isolate runtime and cleanup from the real checkout; never supply
+   `NIXBOT_REPO_WORKTREE_ROOT`. Use the pinned overlay, full release SHA,
+   `--host=pvl-a1 --require-hosts=pvl-a1 --build-host=local --route=default` and
+   `--strategy=nix --goal=switch --no-rollback`. First use `678ab4ad0`'s Bash
+   Nixbot with `--nix-config=pvl-a1-bridge` and no repo-script re-exec. Then use
+   the signed native `az fleet plan` and `az fleet deploy` for `pvl-a1`. Check
+   the exact system path, not just the shared revision. On uncertain results
+   stop and reconcile.
+4. **Accept.** Check current system, persistent profile and loader default.
+   Booted stays on 1218 until a normal reboot. Verify both AZ paths, readiness,
+   locks, status v3, ten resources, zero jobs, holds and deferrals. Check UID
+   1000's `az-agent-missed-starts-1000.path`, Open WebUI, three automatic ROCm
+   services, desktop, SSH and system health against baseline. Confirm the legacy
+   view and health alias are gone after retirement. Remove the option from the
+   following release.
+
+**AZ Bash caller at `e625dbb49`.** The transient activation unit inherits
+systemd's limited PATH. Missing `stat` can surface as "authority binding
+changed" despite matching files. Reconcile markers, locks, running system,
+profile and bindings before any new attempt. The signed native supervisor sets
+`PATH=/run/current-system/sw/bin` and repeats admission under lock. Never
+override a mismatch or modify the global manager environment.
+
+### X2 and L5 live handoff
+
+**Complete on `18b41bd24`.** X2 1016 → 1017 → 1018, then L5 250 → 251 → 252. No
+reboot. No legacy files or commands in either final system. An empty
+NixOS-managed `/etc/abird-host-agent` directory is not a registry. Do not replay
+the bridge.
+
+For the initial transition only, use the [A1 procedure](#a1-workstation) with
+the signed release and the selected host's verified SSH key. Never reuse A1's
+selector. Confirm the Nixbot plan contains **only** that physical host. At
+`18b41bd24`, `hosts/agent-handoff.nix` pinned the running path for each bridge;
+the normal hostname selected retirement. Rebuild and verify both paths at the
+signed SHA. Stop on any drift.
+
+- **X2 first (1016).** `pvl-x2-bridge` → `pvl-x2`. Allow for interruption of the
+  tunnel and managed applications. Verify all ready targets, Harmonia and the
+  Nixbot mirror. Repository refresh follows public master, not the local
+  release. Keep CI paused; no AZ controller registration. Check Incus lifecycle
+  triggers before switching. Compare guest identities, PIDs and health after
+  each switch, including nested VK and delegated VK-1. Image refresh is not
+  permission to restart or recreate guests.
+- **L5 last (250).** `pvl-l5-bridge` → `pvl-l5`. Keep the Nixbot self-target
+  lock and pinned SSH route. Verify independent access before switching. The
+  temporary restart exceptions keep Pi Web and DSH Web sessions alive across
+  PATH changes. Verify both executables and PIDs, the desktop and Open WebUI.
+  Use absolute tool paths: existing processes retain the previous PATH.
+
+The bridge outputs and L5 restart exceptions were removed after acceptance.
+Allow for Pi Web and DSH Web restarts on the next L5 switch. Keep the installed
+agent roots.
 
 ## Retained state
 
