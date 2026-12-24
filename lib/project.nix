@@ -1,11 +1,18 @@
 let
   root = ../.;
   treefmtConfig = ../treefmt.toml;
+  pinnedAz = (import ./inputs.nix).az;
+  projectFor = az:
+    az.lib.core.project {
+      projectRoot = root;
+      treefmtConfig = treefmtConfig;
+    };
   standalone = az: final: _prev: {
     nixbot = az.packages.${final.stdenv.hostPlatform.system}.nixbot or (throw "Unsupported Nixbot system");
   };
 in {
   inherit standalone;
+  inherit (projectFor pinnedAz) packageFor;
   repository = az: {
     inherit root treefmtConfig;
     manifest = import ../pkgs/manifest.nix;
@@ -27,13 +34,9 @@ in {
     };
   };
   mkFlakeOutputs = package: inputs: let
-    az = inputs.az or (import ./inputs.nix).az;
-    project = az.lib.core.project {
-      projectRoot = root;
-      inherit treefmtConfig;
-    };
+    az = inputs.az or pinnedAz;
   in
-    project.mkFlakeOutputs package (
+    (projectFor az).mkFlakeOutputs package (
       if inputs.pkgsForSystem or null != null
       then inputs
       else inputs // {overlays = [(standalone az)] ++ inputs.overlays or [];}

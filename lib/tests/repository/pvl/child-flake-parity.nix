@@ -115,6 +115,11 @@
   repoPackagesFor = packagePkgs:
     (projectRegistry.repo.packagesFor packagePkgs).packages;
   parentPackages = repoPackagesFor pkgs;
+  powerModule = parentPackages.auto-power-profile.nixosModule {
+    config = {};
+    lib = pkgs.lib;
+    pkgs = pkgs;
+  };
   defaultPackages = repoPackagesFor defaultPkgs;
   plainPkgs = inputs.nixpkgs.legacyPackages.${system}.extend (binder.standalone az);
   plainPackages = repoPackagesFor plainPkgs;
@@ -378,6 +383,8 @@ in
     inherit pkgs;
     packageFile = helloFile;
   }).drvPath;
+  assert powerModule.options.services.auto-power-profile.package.default.drvPath
+  == parentPackages.auto-power-profile.drvPath;
   assert parentPackages.cloudflare-apps.drvPath == directCloudflare.drvPath;
   assert parentPackages.cloudflare-apps.deploy.drvPath == directCloudflare.deploy.drvPath;
   assert !(fallbackHello.packages.${system}.default ? cargoArtifacts);
