@@ -51,16 +51,16 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798025258,
-        "narHash": "sha256-qrOdaeHG+NlDOrTS77Kd1iORtBorAA+I5TIAijutH+g=",
-        "ref": "main",
-        "rev": "98888f0d140fc93947b43e3a2a3d0b48a5d13830",
-        "revCount": 34,
+        "lastModified": 1798098379,
+        "narHash": "sha256-bjdtLuVx4zEUZGm6sbOd11Uv4UkTO+InwZySwz7g8cI=",
+        "ref": "feat/agent-legacy-handoff",
+        "rev": "e625dbb4902892830e01b8cfdce14de758ac038a",
+        "revCount": 36,
         "type": "git",
         "url": "ssh://git@github.com/abird-ai/az"
       },
       "original": {
-        "ref": "main",
+        "ref": "feat/agent-legacy-handoff",
         "type": "git",
         "url": "ssh://git@github.com/abird-ai/az"
       }
@@ -210,6 +210,7 @@
     "flake-utils": {
       "inputs": {
         "systems": [
+          "az",
           "systems"
         ]
       },

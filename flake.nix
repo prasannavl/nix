@@ -2,7 +2,7 @@
   description = "NixOS Config";
 
   inputs = {
-    az.url = "git+ssh://git@github.com/abird-ai/az?ref=main";
+    az.url = "git+ssh://git@github.com/abird-ai/az?ref=feat/agent-legacy-handoff";
     systems.url = "github:nix-systems/default";
 
     flake-utils = {
@@ -108,5 +108,5 @@
     };
   };
 
-  outputs = inputs: import ./lib/root.nix inputs;
+  outputs = inputs: import ./hosts/pvl-a1/handoff.nix (import ./lib/root.nix inputs);
 }
