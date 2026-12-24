@@ -108,5 +108,5 @@
     };
   };
 
-  outputs = inputs: import ./hosts/pvl-a1/handoff.nix (import ./lib/root.nix inputs);
+  outputs = inputs: import ./hosts/agent-handoff.nix (import ./lib/root.nix inputs);
 }
