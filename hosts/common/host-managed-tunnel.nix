@@ -31,7 +31,10 @@
     else plan.moduleForCredentials config.age.secrets.${credential.ageSecretName}.path;
   hostAgentServices = builtins.listToAttrs (map (entry: {
       inherit (entry) name;
-      value.units = entry.units;
+      value = {
+        units = entry.units;
+        bindingAliases = entry.aliases or [];
+      };
     })
     plan.managedUnits);
   active = managed.enabled tunnel && (credential == null || credentials != null);
