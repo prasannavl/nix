@@ -3,7 +3,11 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  automatic = config.services.automatic-timezoned.enable;
+  systemctl = "${config.systemd.package}/bin/systemctl";
+  refresh = "${systemctl} --no-block start automatic-timezoned-refresh.timer";
+in {
   # We automatically set this below.
   # But we set it anyway due to:
   # https://github.com/nixos/nixpkgs/issues/499098
@@ -46,30 +50,43 @@
   # to force one. Inert without automatic-timezoned. See
   # .agents/docs/notes/hosts/timezone-follows-wan-2026-11.md
   # getExe: dispatcher hook needs a file; writeShellApplication is a dir.
-  networking.networkmanager.dispatcherScripts = lib.optional config.services.automatic-timezoned.enable {
+  networking.networkmanager.dispatcherScripts = lib.optional automatic {
     type = "basic";
     source = lib.getExe (pkgs.writeShellApplication {
       name = "automatic-timezoned-refresh";
-      runtimeInputs = [config.systemd.package];
       text = ''
         # args: iface, action, ...
         [ "''${2-}" = connectivity-change ] || exit 0
-        exec systemctl --no-block try-restart automatic-timezoned.service
+        exec ${refresh}
       '';
     });
   };
 
-  powerManagement.resumeCommands = lib.optionalString config.services.automatic-timezoned.enable ''
-    ${config.systemd.package}/bin/systemctl --no-block try-restart automatic-timezoned.service
+  powerManagement.resumeCommands = lib.optionalString automatic ''
+    ${refresh}
   '';
 
-  # daemon exits on any SetTimezone error and its unit sets no Restart=, so one
-  # transient failure leaves it dead; try-restart only revives active units.
-  # 30s spacing stays under systemd start limits, so it retries indefinitely.
-  systemd.services.automatic-timezoned = lib.mkIf config.services.automatic-timezoned.enable {
-    serviceConfig = {
-      Restart = "on-failure";
-      RestartSec = "30s";
+  systemd = lib.mkIf automatic {
+    # Coalesce resume and connectivity bursts without pushing the deadline
+    # back. Unload after firing so the next event can rearm the timer.
+    timers.automatic-timezoned-refresh.timerConfig = {
+      OnActiveSec = "15s";
+      AccuracySec = "1s";
+      RemainAfterElapse = false;
+    };
+
+    services = {
+      automatic-timezoned-refresh.serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${systemctl} --no-block try-restart automatic-timezoned.service";
+      };
+
+      # A SetTimezone error exits the daemon. Space retries beyond the start
+      # limit; try-restart alone cannot revive a failed service.
+      automatic-timezoned.serviceConfig = {
+        Restart = "on-failure";
+        RestartSec = "30s";
+      };
     };
   };
 }

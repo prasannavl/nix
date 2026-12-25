@@ -19,9 +19,9 @@ geoclue (2.7.2) produces locations lazily:
   on a locate-URL reachability flip (`gclue-location-source.c`,
   `gclue-web-source.c`); otherwise a new client is just seeded with the cached
   location;
-- the WiFi source is unusable on these hosts: NetworkManager runs on iwd
-  (`lib/network-wifi.nix`) while geoclue only talks `wpa_supplicant`, so it
-  degrades to a GeoIP-only query against beacondb (`gclue-locator.c`), ~25 km
+- the WiFi source is unusable on these hosts: NetworkManager runs on iwd (AZ
+  `lib/system/network/wifi.nix`) while geoclue only talks `wpa_supplicant`, so
+  it degrades to a GeoIP-only query against beacondb (`gclue-locator.c`), ~25 km
   accuracy, and no BSS-driven refreshes ever happen.
 
 Net effect: one location per client start. If no client holds the source, a
@@ -63,14 +63,19 @@ at all, so nothing re-triggers the chain.
 
 Restarting `automatic-timezoned` rebuilds client + locator, forcing one fresh
 query and one `SetTimezone` - the same path that makes a reboot fix the clock.
-Wired in `lib/locale.nix`, gated on `services.automatic-timezoned.enable`, so
-every host with automatic timezones gets it (`pvl-a1`, `pvl-l5` today) and
-static-timezone hosts stay inert:
+Wired in `lib/profiles/policy/locale.nix`, gated on
+`services.automatic-timezoned.enable`, so every host with automatic timezones
+gets it (`pvl-a1`, `pvl-l5` today) and static-timezone hosts stay inert:
 
 - NetworkManager `connectivity-change` dispatcher event (no device filter,
   unlike `up`, which also fires for `tailscale0`/`incusbr0`);
-- `powerManagement.resumeCommands`, since the NetworkManager restart in
-  `lib/network-wifi.nix` does not guarantee a dispatcher event.
+- `powerManagement.resumeCommands`, since the NetworkManager restart in AZ’s
+  `lib/system/network/wifi.nix` does not guarantee a dispatcher event.
+
+Both hooks start the same 15-second one-shot timer. Repeated starts while the
+timer is active share its deadline. This lets the network settle and avoids
+exhausting the daemon’s start limit on a burst of connectivity changes. The
+timer unloads after firing; the next event can arm it again.
 
 The unit also gets `Restart=on-failure` with a 30s delay: the daemon's loop is
 `set_timezone(...)?`, so any error exits the process, and `try-restart` only
