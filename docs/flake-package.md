@@ -9,11 +9,12 @@ publication metadata, not to repeat package dependencies.
 
 Use a bound `ab.build` builder for the language: `rust`, `trunk`, `go`,
 `python`, `web`, `staticWeb`, `shell`, or `aggregate`. For locked JavaScript
-packages, use [`bun` or `bun.webStatic`](../ab/core/packaging/bun/README.md), or
-`node.npm` for `buildNpmPackage`. Do not import Nixpkgs, an overlay, or a
-package-helper file from the leaf. For a working Bun example in this repository,
-see the [detached package fixture](../lib/tests/repository/bun/default.nix); it
-builds a static output and installs a runnable command from the same sources.
+packages, use `bun` or `bun.webStatic` (AZ’s
+`lib/core/packaging/bun/README.md`), or `node.npm` for `buildNpmPackage`. Do not
+import Nixpkgs, an overlay, or a package-helper file from the leaf. For a
+working Bun example in this repository, see the
+[detached package fixture](../lib/tests/repository/bun/default.nix); it builds a
+static output and installs a runnable command from the same sources.
 
 For example, [`hello-rust`](../pkgs/examples/hello-rust/default.nix) uses its
 repo-root Cargo workspace and exports a NixOS service module:
@@ -33,18 +34,18 @@ ab.build.rust {
 `Cargo.lock` govern the workspace build; `deps` names other member directories
 needed in the source. Passing a built sibling via `internalDeps` also supplies
 its `passthru.projectDir`. When workspace artifact layering is enabled, build
-artifacts can be reused without adding them to the runtime closure. See the
-[Rust packaging guide](../ab/core/packaging/rust/README.md) for that policy. For
+artifacts can be reused without adding them to the runtime closure. See the Rust
+packaging guide in AZ’s `lib/core/packaging/rust/README.md` for that policy. For
 an existing native derivation, see
 [`hello-go`](../pkgs/examples/hello-go/default.nix): it wraps
 `pkgs.buildGoModule` with `ab.build.go`, then uses `ab.package.wire` to attach
 its module. Neither constructor needs deployment `stack`.
 
 Declare sibling dependencies once, as constructor arguments. For example,
-[`nixbot`](../pkgs/tools/nixbot/default.nix) declares
-`buildController ? ../abird-host-manager` and passes `inherit buildController;`
-to `ab.package.withDeps`. Its callback adds the resolved build controller to the
-shell application's `runtimeInputs`.
+[`cloudflare-apps`](../pkgs/cloudflare-apps/default.nix) declares
+`llmugHello ? ./llmug-hello` and passes `inherit nixbot llmugHello;` to
+`ab.package.withDeps`. The callback receives the resolved sibling and the Nixbot
+package supplied by AZ.
 
 `withDeps` resolves a Nix path in the same package scope. An explicitly supplied
 derivation or other non-path value passes through unchanged. Do not look up a
@@ -117,4 +118,4 @@ Root tooling owns repository-wide formatting and lint policy. Child builds
 supply language-specific checks and apps: Rust uses Rustfmt, Clippy and Cargo;
 Go uses gofmt, go vet and go test; Python uses Ruff; web projects use Biome. For
 specialized tasks see the public `ab.tasks`, `ab.package` and `ab.flake`
-operations in [`ab/core/default.nix`](../ab/core/default.nix).
+operations in AZ’s `lib/core/default.nix`.

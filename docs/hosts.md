@@ -1,15 +1,15 @@
 # Hosts
 
-This repo manages NixOS hosts under `hosts/` and deploys them through `nixbot`.
+This repo manages NixOS hosts under `hosts/` and deploys them through AZ.
 
 ## What Matters
 
 - Each host lives in `hosts/<host-name>/`.
 - `hosts/default.nix` registers hosts into `nixosConfigurations`.
 - `hosts/nixbot.nix` defines deploy targets and ordering.
-- Reusable runtime, service and system modules live under `ab/`.
+- Reusable runtime, service and system modules come from the locked AZ input.
 - Repository profiles and policy live in `lib/profiles/`.
-- Device-specific hardware modules live in `ab/system/hardware/devices/`.
+- Device-specific hardware modules live in AZ’s `lib/system/hardware/devices/`.
 
 The repo does not encode provider-specific host models. Physical machines, cloud
 VMs, and Incus guests use the same host layout and deploy flow.
@@ -71,11 +71,10 @@ centrally instead of repeated in each host directory.
 Physical machine or VM:
 
 ```nix
-{...}: {
+{ab, ...}: {
   imports = [
-    ../../ab/system/hardware/devices/asus-fa401wv.nix
-    ../../ab/system/storage/swap-auto.nix
-    ../../lib/profiles/all.nix
+    ../common/pvl.nix
+    ab.system.hardware.devices.asusFa401wv
     ./sys.nix
     ./packages.nix
     ./firewall.nix
@@ -204,24 +203,26 @@ concerns the host actually has.
 
 ### 9. Deploy
 
-Deploy the host through `nixbot`. For Incus guests, deploy the parent host first
-so the guest is created, then deploy the guest itself.
+Use the
+[AZ deployment playbook](../.agents/docs/playbooks/nixbot-deploy.md#routine-operator-deploy).
+For Incus guests, deploy the parent host first so the guest is created, then
+deploy the guest itself.
 
 ## Shared Modules
 
-Host modules use repository bindings under `lib/` and reusable components under
-`ab/`:
+Host modules use repository bindings under `lib/` and reusable components from
+AZ:
 
-| Module                            | Purpose                                                      |
-| --------------------------------- | ------------------------------------------------------------ |
-| `lib/podman.nix`                  | Bind Podman policy and projections                           |
-| `ab/runtime/podman/`              | Podman lifecycle module and backends                         |
-| `lib/incus.nix`                   | Bind repository image defaults to the Incus lifecycle module |
-| `ab/runtime/incus/`               | Declarative guest lifecycle and substrate profiles           |
-| `lib/profiles/incus-*.nix`        | Repository guest machine profiles                            |
-| `ab/system/storage/swap-auto.nix` | Automatic swap configuration                                 |
-| `pkgs/tools/nixbot/`              | Deploy agent package and service module                      |
-| `ab/system/hardware/devices/`     | Hardware-specific modules and quirks                         |
+| Module                                | Purpose                                                      |
+| ------------------------------------- | ------------------------------------------------------------ |
+| `ab.runtime.podman.hostModule`        | Import the AZ Podman host module                             |
+| AZ `lib/runtime/podman/`              | Podman lifecycle module and backends                         |
+| `lib/incus.nix`                       | Bind repository image defaults to the Incus lifecycle module |
+| AZ `lib/runtime/incus/`               | Declarative guest lifecycle and substrate profiles           |
+| `lib/profiles/incus-*.nix`            | Repository guest machine profiles                            |
+| AZ `lib/system/storage/swap-auto.nix` | Automatic swap configuration                                 |
+| AZ `pkgs/nixbot/`                     | Controller package and service module                        |
+| AZ `lib/system/hardware/devices/`     | Hardware-specific modules and quirks                         |
 
 ## Host Types
 
@@ -248,9 +249,9 @@ repo does not special-case any cloud provider.
 
 All physical hosts join the same Tailscale network automatically.
 `lib/profiles/core.nix` imports `lib/profiles/policy/network.nix`, which binds
-`ab.system.modules.networkManaged` (`ab/system/network/managed.nix`). The module
-enables `services.tailscale`, so hosts built on `core.nix` need no per-host
-enablement.
+`ab.system.modules.networkManaged` (AZ `lib/system/network/managed.nix`). The
+module enables `services.tailscale`, so hosts built on `core.nix` need no
+per-host enablement.
 
 Incus guests join automatically too, but through a different mechanism. The
 Incus machine profiles check for a Tailscale auth key at
@@ -342,8 +343,8 @@ To add Cloudflare Tunnel support to a new host:
 
 ## NixOS Images
 
-`lib/images.nix` builds the Incus LXC and VM base images with `mkBase` from
-`ab/runtime/incus/images.nix`, the repository's `mkNixosSystem`, and a machine
+`lib/images.nix` builds the Incus LXC and VM base images with `mkBase` from AZ
+`lib/runtime/incus/images.nix`, the repository's `mkNixosSystem`, and a machine
 profile for each guest kind. The images are not deploy targets in
 `hosts/default.nix`.
 
@@ -385,9 +386,9 @@ for workflow groups and `--hosts` for lists, globs, `all`, or exclusions.
 - `hosts/nixbot.nix`
 - `hosts/<host-name>/default.nix`
 - `lib/profiles/`
-- `ab/system/hardware/devices/`
+- AZ `lib/system/hardware/devices/`
 - `lib/profiles/policy/network.nix` (base network policy)
-- `ab/services/tailscale/default.nix` (optional guest Tailscale helper)
+- AZ `lib/services/tailscale/default.nix` (optional guest Tailscale helper)
 - `lib/profiles/incus-*.nix` (Tailscale auto-wiring for Incus guests)
 - `hosts/<host-name>/cloudflare.nix` (per-host tunnel config)
 - `lib/root.nix` (`mkNixosSystem` and shared modules)

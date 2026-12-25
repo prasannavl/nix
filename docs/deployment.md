@@ -1,6 +1,9 @@
 # Deployment
 
-This document describes the deploy path used by `nixbot`.
+This document describes the controller path used by `nixbot`. For routine
+operator deployments use the
+[native AZ procedure](../.agents/docs/playbooks/nixbot-deploy.md#routine-operator-deploy).
+Do not fall back to another launcher on admission failure.
 
 For the operator trust boundary around CI host-trigger access and arbitrary
 `--sha` execution, see
@@ -17,9 +20,10 @@ For the operator trust boundary around CI host-trigger access and arbitrary
 
 ## Source Of Truth
 
-- deploy package: `pkgs/tools/nixbot`
+- deploy packages: locked AZ input via `lib/project.nix`
+- controller re-exec entry point: `pkgs/tools/nixbot/nixbot.sh`
 - deploy target mapping: `hosts/nixbot.nix`
-- package service module: `pkgs/tools/nixbot/nixos-module.nix`
+- package service module: `pkgs/nixbot/nixos-module.nix` in AZ
 - host policy modules: `hosts/common/all.nix`, `hosts/common/ci.nix`
 - repo secrets: `data/secrets/*.age`
 
@@ -339,7 +343,7 @@ shell access for `nixos-rebuild --target-host`.
   `config.registries.nix`.
 - Controller host ingress identity is the SSH key whose public half is listed
   under the relevant `services.nixbot.repos.<name>.sshKeys` entry and forced
-  into the packaged `nixbot` binary by `pkgs/tools/nixbot/nixos-module.nix`.
+  into the packaged `nixbot` binary by AZ’s `pkgs/nixbot/nixos-module.nix`.
 - The private half of that ingress key is stored as
   `data/secrets/globals/ci/nixbot-ci-ssh.key.age`.
   - recipients: admins only
@@ -499,9 +503,9 @@ sibling override for one run.
 - `config.hostDefaults.bootstrapKey` may point at the key material to install as
   `/var/lib/nixbot/.ssh/id_ed25519`; if unset, nixbot uses the deploy key.
 - `config.hostDefaults.knownHosts = null` means temporary host-key pinning: the
-  active Bash `nixbot` scans with `ssh-keyscan`, while the Rust
-  `abird-host-manager` trusts on first use (`accept-new`) in a private
-  known-hosts file.
+  Bash `nixbot` scans with `ssh-keyscan`, while native `az fleet` trusts on
+  first use (`accept-new`) in a private known-hosts file. Use verified host keys
+  for maintenance.
 - `hosts.<name>.ageIdentityKey` can define the host-specific runtime age key
   secret to inject.
 

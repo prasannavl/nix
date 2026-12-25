@@ -36,19 +36,10 @@ intermediate rename, controller upgrade, workflow import or state relocation.
 Existing schema-3 placement permits direct registration of `serviceMoves`; it
 does **not** permit a live switch from the legacy dispatcher.
 
-From the Pvl checkout, with the signed pair already built:
-
-```sh
-python3 scripts/ops/az-pilots.py 9edc147bb --interface enp2s0
-```
-
-Omit `--interface` if X2's SSH route needs no override. The read-only check uses
-Git, Nix, the X2 Incus console and authenticated GitHub CLI. It compares both
-running closures to the signed candidate, not a dirty working tree. Delta means
-outside the current closure, not necessarily missing on disk. It checks state
-volume attachment and live VK ownership and lifecycle tags. It stops on
-unexpected state or open CI intake. A pass is not an activation permit. Reuse at
-each boundary; never have a launcher select the parent.
+The two pilots completed on `9edc147bb`. The one-use legacy comparison
+(`scripts/ops/az-pilots.py` at `2c76b89c2`) is retired. It assumed the original
+state layout and is not a test for a subsequent state cutover. The following
+records the cold handoff and recovery constraints; do not replay the bridge.
 
 1. **Prepare once, before downtime.** Pause the production workflow with
    approval and verify the queue is empty. Exclude other deployments, scheduled
@@ -241,6 +232,45 @@ agent roots.
   of the root and `/var/lib` with no external networking, production volumes or
   delegated credentials attached. Keep competing boot and deploy routes excluded
   until the live health checks pass.
+
+### Changing the installed agent root
+
+Use a separate signed maintenance release, not a routine `fleet deploy`. On
+2026-12-25 all seven installed trees had eight directories and three empty
+locks, with no backup payloads. The canonical projection preserved every
+resource ID and had no desired operations. This is not a writer fence.
+
+1. Remove `retainedAgent` from the selected modules in `hosts/default.nix` only
+   for the cold transition. Compare manifests, including the change to
+   `/var/lib/az/agent/backups`. Keep both exact system closures and selectors.
+   Rehearse restore, forward and reverse admission against isolated state first.
+2. Pause intake and exclude deploys, logins, boot and parent reconciliation.
+   Drain both watchers and all submissions; check for open handles and waiters,
+   not just locks. Stop if anything differs from the qualified empty layout. Use
+   the paired guest recovery procedure above. Physical hosts require independent
+   console, disk unlock and boot selection; L5 cannot be its own sole recovery
+   path.
+3. With the system offline, verify the actual mount (`/var/lib` on guests, `/`
+   on physical hosts), root ownership and absent destination, including links.
+   Move the intact tree on that filesystem under root-controlled `/var/lib/az`,
+   preserving directory and lock identities. Never merge, copy across
+   filesystems, symlink, or leave two defaults. Select the matching init.
+4. Verify profile, booted and running generations, mounts, backup binding,
+   original locks, fresh readiness, status v3, both watchers, user services,
+   networking and application health before releasing writers. If verification
+   fails, keep the fence, review new effects, and reverse state and selector
+   together offline. Keep rollback media until the next ordinary switch passes.
+
+### Controller and workstation recovery
+
+- On 2026-12-25 X2’s managed refresh fast-forwarded the clean mirror to
+  `2ab6f5291`. Private AZ still refused the controller reader. Leave CI paused;
+  a mirror refresh is not a source-access test or a deployment.
+- The enabled but failed A1 timezone daemon and L5 Serve oneshot were started on
+  their existing generations. The timezone update succeeded; the proxy
+  configuration was unchanged and HTTPS from A1 reached the authentication
+  boundary. Verify the timer after a connectivity burst and Serve after a cold
+  boot on the next release. No failed-state resets.
 
 ## Goal
 

@@ -59,9 +59,9 @@ registration in `pkgs/manifest.nix` follows placement. See
   package-local workspace and local wrapper flake
 - `pkgs/examples/hello-web-static/`: static web asset package for host or
   service reuse with a local wrapper flake and dev shell
-- `pkgs/tools/abird-host-manager/`: Rust host, migration, and pre-cutover fleet
-  control plane
-- `pkgs/tools/nixbot/`: deploy package and local wrapper flake
+- `pkgs/tools/nixbot/nixbot.sh`: controller re-exec entry point. The locked AZ
+  input provides `az-cli`, `az-agent` and `nixbot` through
+  [the repository package bindings](../lib/project.nix).
 - `pkgs/cloudflare-apps/`: aggregate package namespace for the
   `tf/cloudflare-apps` phase
 - `pkgs/cloudflare-apps/<app>/`: repo-managed Cloudflare app source trees
@@ -81,6 +81,7 @@ registration in `pkgs/manifest.nix` follows placement. See
 - `nix build .#example-hello-rust-isolated`
 - `nix run .#example-hello-rust-isolated`
 - `nix build .#example-hello-web-static`
+- `nix run .#az -- fleet --help`
 - `nix run .#nixbot -- --help`
 - `nix build .#cloudflare-apps`
 - `nix run .#cloudflare-apps-deploy -- --dry`
@@ -89,7 +90,9 @@ For root-exported packages, package-owned checks are available through the root
 package attr:
 
 - `nix build .#nats-http-bridge.checks.test`
-- `nix build .#abird-host-manager.checks.test`
+
+Check the external AZ tool bindings with
+`nix build --no-link .#checks.x86_64-linux.pvl-az-tools`.
 
 When addressing a child flake directly by path, checks are system-qualified:
 

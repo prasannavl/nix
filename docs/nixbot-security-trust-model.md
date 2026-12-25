@@ -51,4 +51,5 @@ Operational consequences:
 ## Related Docs
 
 - [`docs/deployment.md`](./deployment.md)
-- `pkgs/tools/nixbot/`
+- [Controller re-exec entry point](../pkgs/tools/nixbot/nixbot.sh) and the
+  locked AZ input’s `pkgs/nixbot/`

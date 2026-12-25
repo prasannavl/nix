@@ -1011,7 +1011,7 @@ That means:
   after daemon reload to pull new dependencies without draining the full user
   fleet
 - no target-wanted helper may stop or start its own managed target; durable
-  `abird-host-agent` resource holds are the only explicit drain/resume owner
+  `az-agent` resource holds are the only explicit drain/resume owner
 - each service resource registers its lifecycle root and generated reconcile,
   verify, ready-target, and runtime-preflight gates with the host agent, while
   the aggregate host resource drains all lifecycle roots without duplicate stop
