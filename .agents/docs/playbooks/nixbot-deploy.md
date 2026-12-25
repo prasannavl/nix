@@ -209,6 +209,12 @@ agent roots.
 
 ## Retained state
 
+- **2026-12-25, excluding L5:** A1, X2, both Vlabs and both VKs passed AZ
+  readiness and status checks on `8976be404` after removal of the empty
+  `/etc/abird-host-agent` directories and A1's empty `/run/abird-host-agent`.
+  Each live `/var/lib/abird-host-agent` still contains three empty locks and no
+  payloads. The [pilot](#pilot-recovery-on-x2) and [VK](#vk-guest-window)
+  recovery pairs cover whole guests, not just the agent.
 - `hosts/default.nix` binds only installed machines to their existing agent
   directory. New machines take AZ’s defaults. Never create a parallel
   `/var/lib/az/agent` or change the backup root as part of a software switch.
