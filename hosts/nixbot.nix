@@ -48,6 +48,7 @@ in {
   };
 
   config = {
+    projectionBranch = "master";
     controller = "pvl-x2";
     transferBroker = "pvl-x2";
     builders = ["pvl-x2"];
