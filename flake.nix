@@ -2,7 +2,7 @@
   description = "NixOS Config";
 
   inputs = {
-    az.url = "git+ssh://git@github.com/abird-ai/az?ref=feat/agent-legacy-handoff";
+    az.url = "git+ssh://git@github.com/abird-ai/az?ref=main";
     systems.url = "github:nix-systems/default";
 
     flake-utils = {

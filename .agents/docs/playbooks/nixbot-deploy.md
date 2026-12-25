@@ -5,7 +5,13 @@
 Use the native operator path from a clean checkout with private AZ access.
 Select the normal host names. Supply a private, verified host-key overlay for
 the inventory routes. An explicit overlay replaces the sibling override,
-including any local X2 address. Check the intended route before deploying.
+including any local X2 address. For direct operators, `--route=auto` uses local
+`config.route` or the inventory default. The explicit `--route=default` below
+selects inventory defaults even with a named route preference.
+
+The post-handoff pin tracks AZ `main`. A post-switch bootloader refresh still
+runs admission and requires the target, running system and persistent profile to
+match. Do not use `boot` to defer a projection change.
 
 ```bash
 args=(--config=hosts/nixbot.nix
