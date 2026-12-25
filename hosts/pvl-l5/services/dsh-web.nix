@@ -9,6 +9,7 @@
   user = "pvl";
   userHome = config.users.users.${user}.home;
   port = 3080;
+  tailscale = lib.getExe' config.services.tailscale.package "tailscale";
   publicUrl = "https://${config.networking.hostName}.tailcaaad.ts.net:${toString port}/";
   trustedHosts = [
     config.networking.hostName
@@ -52,7 +53,11 @@ in {
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${lib.getExe' config.services.tailscale.package "tailscale"} serve --bg --yes --https=${toString port} http://127.0.0.1:${toString port}";
+      # tailscaled can be active in NoState. Don't hold up an offline boot.
+      ExecStartPre = "${tailscale} wait --timeout=10s";
+      ExecStart = "${tailscale} serve --bg --yes --https=${toString port} http://127.0.0.1:${toString port}";
+      Restart = "on-failure";
+      RestartSec = "30s";
     };
   };
 }
