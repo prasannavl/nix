@@ -5,6 +5,8 @@
   standardOutputs,
   packagesFor,
   host,
+  fleet,
+  inventory,
   repositoryConfig,
   crane,
   ...
@@ -12,7 +14,7 @@
   ab = az.lib;
   args = {inherit ab pkgs;};
   integration = import ./tests {inherit az pkgs host;};
-  policy = import ./tests/repository/pvl {inherit az pkgs outputs host repositoryConfig crane;};
+  policy = import ./tests/repository/pvl {inherit az pkgs outputs host fleet inventory repositoryConfig crane;};
   system = pkgs.stdenv.hostPlatform.system;
   upstream = az.packages.${system} or {};
 in

@@ -1,6 +1,7 @@
 inputs @ {az, ...}: let
   ab = az.lib;
   config = import ../config {inherit ab;};
+  inventory = import ../hosts/nixbot.nix;
   profile = name: module: {inherit name module;};
 in
   ab.mkFlake {
@@ -23,14 +24,14 @@ in
     checks = args:
       import ./repo-checks.nix (args
         // {
-          inherit az;
+          inherit az inventory;
           inherit (inputs) crane;
+          fleet = inputs.self.az;
           repositoryConfig = config;
         });
     extendedChecks = args: import ./extended-checks.nix (args // {inherit ab;});
     fleet = {
-      inherit config;
-      inventory = import ../hosts/nixbot.nix;
+      inherit config inventory;
       hosts = import ../hosts;
       images = import ./images.nix {
         inherit ab;

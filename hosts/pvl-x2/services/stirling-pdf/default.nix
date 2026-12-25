@@ -9,6 +9,7 @@
 in {
   config = {
     services.podman-compose.pvl.instances.stirling-pdf = rec {
+      bindingAliases = ["pdf"];
       exposedPorts.http = {
         port = registry.portFor "stirling-pdf" "http";
         openFirewall = true;

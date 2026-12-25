@@ -86,6 +86,7 @@ in {
     # shared libraries, RUNPATH $ORIGIN) is mounted over /app; the container's
     # ROCm userspace is an exact match for the build.
     llama-prism-rocm = rec {
+      bindingAliases = ["prism-rocm"];
       exposedPorts.main.port = 12001;
 
       source = ''

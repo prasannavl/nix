@@ -29,6 +29,15 @@ Nixbot account cannot read the private AZ source. Publishing Pvl does not grant
 that access. Keep CI paused; do not publish AZ or forward operator credentials
 to the controller.
 
+`hosts/nixbot.nix` selects `master` for projection publication. This does not
+enable a controller, authorize a push or change the revision selected for an
+ordinary fleet deploy.
+
+With an explicit host, `az service` accepts `prism-rocm` on A1, L5 and X2,
+`prism-nvidia` on A1 and L5, and `pdf` on X2. Managed tunnels expose the
+planner's aliases, including `tunnel-<id>`. These selectors resolve to the
+existing resources; they do not create units or rename agent state.
+
 ## First AZ transition
 
 One signed release, one maintenance window, one cold boot per pilot. No
