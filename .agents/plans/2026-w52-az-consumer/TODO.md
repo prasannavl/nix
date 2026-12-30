@@ -74,7 +74,15 @@ Base: `678ab4ad0`
 
 - Pin signed AZ `747531d` on `060ebd6`, merged at `262f746`. Keep all seven
   paths unchanged in this revision. The signed backport passed agent,
-  generation, controller and VM checks, including refusal and reversal.
+  generation, controller and VM checks, including refusal and reversal. Neither
+  this revision nor its A1 successor `984ca5a46` was deployed.
+
+### `bb4805edc` — single-CLI relocation
+
+- Pin signed AZ `19142fc`, merged at `53bc8e7`. Keep all seven installed paths.
+  `az agent relocate` replaces the standalone helper. VM checks covered direct
+  switch refusal, lock contention, recovery before activation, and forward and
+  reverse switches preserving state identities.
 
 ## Uncommitted
 
@@ -87,10 +95,10 @@ Base: `678ab4ad0`
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 - [!] Live
   [state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root):
-  A1 first. Install `ea358278b` at the old path before using the helper with the
-  A1-only configuration. Preview showed a Pi Web restart; use an approved window
-  outside that service. Keep the other six `retainedAgent` bindings. Verify lock
-  identities, readiness, services and boot selection after each move. Not a CI
+  Deploy `bb4805edc` on A1 at the old path first. Verify the switch before
+  running `az agent relocate` with the A1-only successor. Pi Web restarts;
+  operate independently of it. Check lock identities, readiness, services and
+  boot selection after each switch. Retain the other six bindings. Not a CI
   prerequisite.
 
 ## Tests and verification

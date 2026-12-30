@@ -335,10 +335,10 @@ Use `az agent relocate` for an idle, same-filesystem move. A normal
 `fleet deploy` or boot into the other generation is not a migration. See the
 pinned AZ `pkgs/az-cli/docs/state-cutover.md`.
 
-**A1:** Start with the signed revision pinning AZ `19142fc` at the existing
-path. The earlier pair using `747531d` was not deployed. Preview the switch. A
-changed system `PATH` can restart Pi Web even when its package is unchanged.
-Deploy from outside that service during an approved window.
+**A1:** Start with signed `bb4805edc` (AZ `19142fc`) at the existing path. The
+earlier pair using `747531d` was not deployed. Preview the switch. A changed
+system `PATH` can restart Pi Web even when its package is unchanged. Deploy from
+outside that service during an approved window.
 
 1. Deploy the signed AZ update **with the existing binding** on the selected
    host. Check agent readiness, a settled deployment, matching current system

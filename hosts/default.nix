@@ -11,7 +11,7 @@
 in {
   pvl-a1 = mkPvlHost {
     hostName = "pvl-a1";
-    modules = [./pvl-a1 retainedAgent];
+    modules = [./pvl-a1];
   };
 
   pvl-x2 = mkPvlHost {
