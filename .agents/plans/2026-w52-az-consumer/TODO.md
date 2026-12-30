@@ -99,8 +99,15 @@ Base: `678ab4ad0`
 - Remove the last retained binding and its helper. All seven hosts now use
   `/var/lib/az/agent` and its `backups/`. No AZ pin change.
 
+### `d2521a6ec` — AZ main
+
+- Pin `007735102` after the relocation merge. No other inputs or host policy
+  changed. Upstream runs agent relocation fixtures outside the Nix sandbox.
+
 ## Uncommitted
 
+- [ ] Validate a full fleet deployment with AZ `007735102`. Keep optional L5 out
+      of `--require-hosts` for `deploy` and `run`; verify its result separately.
 - [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
   `master` for the full deployed SHA. No existing run or eligible PR for
   `232d0f794`. The local checks below are not a hosted pass.
@@ -110,6 +117,13 @@ Base: `678ab4ad0`
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 
 ## Tests and verification
+
+### AZ `007735102` — local pin validation
+
+- [x] AZ CLI, tool parity, service bindings, NixOS core, child flake parity,
+      repository config and configuration family checks passed. CLI listed all
+      seven hosts. All toplevels evaluated with `/var/lib/az/agent`; transition
+      contracts matched `211f49034`. No host builds or activation.
 
 ### 2026-12-30 — L5 relocation
 

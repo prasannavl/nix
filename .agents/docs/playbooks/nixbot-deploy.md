@@ -11,24 +11,27 @@ Use the inventory defaults. AZ discovers age identities to decrypt the declared
 deploy key. With `knownHosts = null`, native fleet SSH accepts a new host key on
 first contact and rejects changes within that run. No extra file is needed.
 
-The lock selects the reviewed backport, not the tip of AZ `main`. A post-switch
+Use the AZ revision in `flake.lock`, not a floating `main`. A post-switch
 bootloader refresh still runs admission and requires the target, running system
 and persistent profile to match. Do not use `boot` to defer a projection change.
 
 ```bash
 : "${host:?select one exact inventory host}"
-args=(--config=hosts/nixbot.nix
-  --host="$host" --require-hosts="$host" --strategy=nix --build-host=local
+args=(--config=hosts/nixbot.nix --host="$host" --strategy=nix --build-host=local
   --build-jobs=1 --build-plan-jobs=1 --deploy-jobs=1 --verify-jobs=1)
-nix run --no-write-lock-file .#az -- fleet plan "${args[@]}"
+nix run --no-write-lock-file .#az -- fleet plan "${args[@]}" --require-hosts="$host"
 # Only with explicit approval for that host, revision and maintenance window:
+# if [[ $host != pvl-l5 ]]; then args+=(--require-hosts="$host"); fi
 # nix run --no-write-lock-file .#az -- fleet deploy "${args[@]}"
 ```
 
 `--host` names the direct target. AZ can add parents and other dependencies.
 `--require-hosts` checks inclusion after exclusions and skips, not exclusivity
-or reachability. Review the full plan before prepare or deploy. Stop if it
-includes any host outside the approved scope.
+or reachability. For `deploy` and `run`, only strict hosts may appear in
+`--require-hosts`. Select optional L5 with `--host` or a fleet selection and
+verify its result separately; exit zero does not prove L5 switched. Review the
+full plan before prepare or deploy. Stop if it includes any host outside the
+approved scope.
 
 Plan checks ownership, not exact generation admission. A dry deploy still
 builds. To stage without switching, use `fleet prepare` with the same arguments
