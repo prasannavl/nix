@@ -51,11 +51,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798624010,
-        "narHash": "sha256-2Zkyq2wBI2JMLAtKqSTpQ1rRhZ8rSD3xbt1229LzPxM=",
+        "lastModified": 1798664644,
+        "narHash": "sha256-iR/v9duqSLwTbwOfiA0FBpBrLQnF1UsZpmg/dn+qrKk=",
         "owner": "abird-ai",
         "repo": "az",
-        "rev": "19142fc00823b320a8b0ecf7fbb02c859b5a0a14",
+        "rev": "007735102806d3304bc1543ad4c0c7b49b704e30",
         "type": "github"
       },
       "original": {
