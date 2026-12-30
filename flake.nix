@@ -2,7 +2,7 @@
   description = "NixOS Config";
 
   inputs = {
-    az.url = "git+ssh://git@github.com/abird-ai/az?ref=main";
+    az.url = "github:abird-ai/az";
     systems.url = "github:nix-systems/default";
 
     flake-utils = {

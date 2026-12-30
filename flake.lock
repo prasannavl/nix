@@ -51,18 +51,17 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798165239,
-        "narHash": "sha256-zHVqeIRiuTnnf/nb+d5RhCvIePCLTp3hYZDC4SYcU3c=",
-        "ref": "main",
-        "rev": "a68c8b709afb24818869f853359eed3d4da28872",
-        "revCount": 37,
-        "type": "git",
-        "url": "ssh://git@github.com/abird-ai/az"
+        "lastModified": 1798602089,
+        "narHash": "sha256-KS9GfZbXdiU48tp3q1Dpfbx/Xd6HVMbq4Q1OV2l4/rQ=",
+        "owner": "abird-ai",
+        "repo": "az",
+        "rev": "588a0f85ed566d5bac4b5381f18b92150c19fe0e",
+        "type": "github"
       },
       "original": {
-        "ref": "main",
-        "type": "git",
-        "url": "ssh://git@github.com/abird-ai/az"
+        "owner": "abird-ai",
+        "repo": "az",
+        "type": "github"
       }
     },
     "bun2nix": {
