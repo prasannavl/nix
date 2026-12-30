@@ -292,7 +292,7 @@ Keep runtime paths short enough for SSH control sockets. Follow the
    deployment. Do not force a profile rollback.
 
 **Canonical storage is separate.** Only a
-[cold maintenance release](#changing-the-installed-agent-root) can drop L5's
+[maintenance release](#changing-the-installed-agent-root) can drop L5's
 `retainedAgent` binding. Leave the other six hosts and the user's standalone
 workflow store alone. The ordinary update does not authorize a state move,
 directory removal or reboot.
@@ -331,42 +331,32 @@ directory removal or reboot.
 
 ### Changing the installed agent root
 
-Use a separate signed maintenance release, not a routine `fleet deploy`.
-`232d0f794` plus the AZ default changes the agent authority on **every** host.
-The controller authority, placement, 49 resource declarations and empty desired
-sets stay the same. Only `backup_root` changes in the resource manifests at a
-fixed revision. Both directions fail the running generation’s authority check;
-`prepare` or a bootloader refresh is not a staging route across this boundary.
+Use `az-agent-relocate` for an idle, same-filesystem move. A normal
+`fleet deploy` or boot into the other generation is not a migration. See the
+pinned AZ `pkgs/az-cli/docs/state-cutover.md`.
 
-1. Remove `retainedAgent` from the selected modules in `hosts/default.nix` only
-   for the cold transition. Compare manifests, including the change to
-   `/var/lib/az/agent/backups`. Build and retain both exact signed closures,
-   profile targets and boot selectors independently. Rehearse restore, forward
-   and reverse checks against isolated state first. Start with Vlab and nested
-   VK, then Vlab-1 and delegated VK-1. Keep X2 available to recover guests; do
-   the physical machines individually from another controller.
-2. Pause intake and exclude deploys, logins, boot and parent reconciliation.
-   Drain both watchers and all submissions; check for open handles and waiters,
-   not just locks. Require exactly the root, `holds`, `declaration-releases`,
-   `activation-authorizations`, `desired-resource-state-receipts`,
-   `desired-resource-state-deferrals`, `jobs` and `backups` directories. Only
-   three empty, single-link regular files: `state.lock`, `jobs/jobs.lock` and
-   `jobs/execution.lock`. Record device, inode, ownership and mode for all 11.
-   Stop on any other content or mount. Take fresh paired guest recovery points.
-   Physical hosts require independent console, disk unlock and boot selection;
-   L5 cannot be its own sole recovery path.
-3. With the system offline, verify the actual mount (`/var/lib` on guests, `/`
-   on physical hosts), root ownership and absent destination, including links.
-   Require a real root-owned `/var/lib/az` without group or other write access.
-   Rename the intact tree on that filesystem with no replacement or copy
-   fallback. Compare all 11 identities and require the old name absent. Never
-   merge, symlink or leave two defaults. Select the matching profile and exact
-   init together before boot.
-4. Verify profile, booted and running generations, mounts, backup binding,
-   original locks, fresh readiness, status v3, both watchers, user services,
-   networking and application health before releasing writers. If verification
-   fails, keep the fence, review new effects, and reverse state and selector
-   together offline. Keep rollback media until the next ordinary switch passes.
+1. Deploy the signed AZ update **with the existing binding** on the selected
+   host. Check agent readiness, a settled deployment, matching current system
+   and profile, and the installed helper. Retain this system for reversal.
+2. In a second signed revision, remove `retainedAgent` for that host only in
+   `hosts/default.nix`. Build its exact toplevel without activating it. Review
+   service changes, resources, controller binding and the new backup root
+   `/var/lib/az/agent/backups`. Keep submissions, competing deploys, direct
+   writers, reboots and any parent reconciliation paused.
+3. Require an absent destination, empty desired sets, no jobs or holds, and just
+   the eight directories and three empty mutexes (`state.lock`,
+   `jobs/jobs.lock`, `jobs/execution.lock`). Compare their identities before and
+   after. Never delete records to qualify a host.
+4. On the host run `sudo /run/current-system/sw/bin/az-agent-relocate "$next"`
+   with the reviewed store path. The helper stops triggers, refuses active
+   workers, renames the directory, switches and updates the boot selection.
+   Verify the new profile, running system, boot default, backup root, readiness,
+   status, watchers and service continuity. The booted system stays unchanged.
+5. If admission fails, check the restored state and watchers. For partial
+   activation inspect both paths, current system, profile and boot selection
+   before any recovery. Reverse an idle completed move with the same helper and
+   the previous system. Never roll back just the profile or reboot into a
+   mismatched binding. The prior fleet receipt belongs to the first switch.
 
 ### Controller and workstation recovery
 
