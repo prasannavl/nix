@@ -1,0 +1,45 @@
+name: nix/deps
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full Pvl commit to qualify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deps:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Require an exact commit
+        env:
+          REV: ${{ inputs.sha }}
+        run: '[[ "$REV" =~ ^[0-9a-f]{40}$ ]]'
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Check runner dependencies without controller access
+        shell: bash
+        env:
+          REV: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$REV"
+          nix run --no-update-lock-file --no-write-lock-file .#lint -- deps
+          nix run --no-update-lock-file --no-write-lock-file .#nixbot -- deps
+          git diff --exit-code HEAD -- flake.lock
