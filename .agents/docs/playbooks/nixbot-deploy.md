@@ -2,32 +2,48 @@
 
 ## Routine operator deploy
 
-Use the native operator path from a clean checkout with private AZ access.
-Select the normal host names. Supply a private, verified host-key overlay for
-the inventory routes. An explicit overlay replaces the sibling override,
-including any local X2 address. For direct operators, `--route=auto` uses local
-`config.route` or the inventory default. The explicit `--route=default` below
-selects inventory defaults even with a named route preference.
+Use native `az fleet` from a clean checkout of the reviewed Pvl revision. The
+public `github:abird-ai/az` input does not change the controller’s Git or host
+SSH routes. All seven handoffs are complete. Select normal host names, never
+bridge outputs.
 
-The post-handoff pin tracks AZ `main`. A post-switch bootloader refresh still
-runs admission and requires the target, running system and persistent profile to
-match. Do not use `boot` to defer a projection change.
+Supply a private, verified host-key overlay for the inventory routes. An
+explicit overlay replaces the sibling override, including any local X2 address.
+For direct operators, `--route=auto` uses local `config.route` or the inventory
+default. The explicit `--route=default` below selects inventory defaults even
+with a named route preference.
+
+The lock selects the reviewed backport, not the tip of AZ `main`. A post-switch
+bootloader refresh still runs admission and requires the target, running system
+and persistent profile to match. Do not use `boot` to defer a projection change.
 
 ```bash
+: "${host:?select one exact inventory host}"
 args=(--config=hosts/nixbot.nix
   --config-override="${XDG_CONFIG_HOME:-$HOME/.config}/abird/az/pvl-known-hosts.nix"
-  --hosts=all --strategy=nix --build-host=local --route=default
+  --host="$host" --require-hosts="$host" --strategy=nix --build-host=local --route=default
   --build-jobs=1 --build-plan-jobs=1 --deploy-jobs=1 --verify-jobs=1)
-nix run .#az -- fleet plan "${args[@]}"
-# Only after reviewing the host selection and maintenance window:
-nix run .#az -- fleet deploy "${args[@]}"
+nix run --no-write-lock-file .#az -- fleet plan "${args[@]}"
+# Only with explicit approval for that host, revision and maintenance window:
+# nix run --no-write-lock-file .#az -- fleet deploy "${args[@]}"
 ```
 
+`--host` names the direct target. AZ can add parents and other dependencies.
+`--require-hosts` checks inclusion after exclusions and skips, not exclusivity
+or reachability. Review the full plan before prepare or deploy. Stop if it
+includes any host outside the approved scope.
+
 Plan checks ownership, not exact generation admission. A dry deploy still
-builds. Do not use the Bash caller for bound activation at this pin. The X2
-Nixbot account cannot read the private AZ source. Publishing Pvl does not grant
-that access. Keep CI paused; do not publish AZ or forward operator credentials
-to the controller.
+builds. To stage without switching, use `fleet prepare` with the same arguments
+and reviewed SHA. Require `acquired` for the selected host, not just exit zero:
+an optional target can be unavailable. Prepare releases its GC lease on exit.
+For a delayed switch, retain the exact target with a separate, verified GC root
+on the host, not a system profile. Recheck admission at deploy time.
+
+Never change launchers to bypass a refusal. Keep the installed X2 Bash caller
+out of bound activation until it has been updated and qualified. L5 is optional
+in inventory. Require independent access, explicit selection and a window for
+possible Pi Web and DSH Web restarts.
 
 `hosts/nixbot.nix` selects `master` for projection publication. This does not
 enable a controller, authorize a push or change the revision selected for an
@@ -37,6 +53,32 @@ With an explicit host, `az service` accepts `prism-rocm` on A1, L5 and X2,
 `prism-nvidia` on A1 and L5, and `pdf` on X2. Managed tunnels expose the
 planner's aliases, including `tunnel-<id>`. These selectors resolve to the
 existing resources; they do not create units or rename agent state.
+
+## Production CI
+
+Keep `nixbot.yaml` disabled. The workflow is manual on `master`, requires a host
+selection and defaults to dry. There is no push trigger. Check the workflow
+state and **all** non-completed runs before any approved window.
+
+1. **Runner source.** The runner evaluates `.#lint` and `.#nixbot` before SSH
+   ingress. Qualify both `deps` commands at the reviewed Pvl revision on a clean
+   hosted runner, including PR workflows. Never use the controller ingress key
+   to fetch sources.
+2. **Controller source.** As `nixbot` on X2, verify the exact Pvl checkout and
+   AZ revision and NAR hash without forwarding or relying on a warm cache.
+   Repeat for a new AZ pin. A mirror refresh or binary substitution alone does
+   not test source access.
+3. **Installed launcher.** CI normally uses X2's installed Bash Nixbot. The
+   selected checkout supplies the configuration; CI does not request
+   `--use-repo-script`. A consumer repin alone cannot fix the running caller. AZ
+   `588a0f8` sets the system PATH in both transient deploy and rollback units so
+   admission can find `stat`. After an approved X2 switch, compare the live
+   forced-command caller with the pinned package. Verify a matching binding and
+   a real refusal in isolation. Do not change the manager's global PATH.
+4. **Approval.** Validate restricted ingress, exact SHA and host selection with
+   isolated state first. Get explicit approval to enable, then separately to
+   dispatch a scoped dry run. Review the result before requesting a live run. A
+   dry run does not exercise activation or authorize a switch.
 
 ## First AZ transition
 
@@ -72,10 +114,8 @@ records the cold handoff and recovery constraints; do not replay the bridge.
    keep writers excluded. Review any new effects before a cold reversal with
    matching software and state. No profile-only rollback.
 
-Keep the old all-host workflow out of service while generations are mixed.
-Qualify source access separately from substitution before landing or resuming
-CI. Never expose private AZ credentials to an untrusted job. The Vlab procedure
-does not deploy the VK systems, X2 or the Abird underlay.
+Do not restore the old all-host push trigger. The Vlab procedure does not deploy
+the VK systems, X2 or the Abird underlay.
 
 ### Pilot recovery on X2
 
@@ -212,9 +252,56 @@ signed SHA. Stop on any drift.
   PATH changes. Verify both executables and PIDs, the desktop and Open WebUI.
   Use absolute tool paths: existing processes retain the previous PATH.
 
-The bridge outputs and L5 restart exceptions were removed after acceptance.
-Allow for Pi Web and DSH Web restarts on the next L5 switch. Keep the installed
-agent roots.
+The bridge outputs and L5 restart exceptions were removed from source after
+acceptance. L5 generation 252 still has the exceptions, not the bridge view.
+
+## L5 after generation 252
+
+**Ordinary update complete.** L5 switched 252 → 253 on `b284e3774`. Running
+system, profile and loader default matched 253. The subsequent reboot confirmed
+253. Both web services restarted normally. Generation 253 uses AZ main without
+252's bridge recognition or restart exceptions. Do not replay 251, stop AZ units
+or delete recovery generations to remove compatibility.
+
+**A1 operator constraints at AZ `a68c8b7`:** Use a short private runtime path
+for SSH control sockets and an explicit private overlay with the verified L5
+host key. The CLI tries to chmod `/dev/shm/nixbot-host-local.lock.d` even when
+already root-owned and mode 0755. Do not replace it or change permissions. If
+using `--skip-global-lock`, the parent must first verify that exact directory
+and hold its exclusive flock continuously until the CLI exits. Otherwise stop.
+
+1. **Prepare from A1.** Use a clean checkout of the reviewed signed Pvl commit
+   and its locked CLI. Check the running and persistent paths against the last
+   accepted system. Keep it available for recovery. Verify independent access,
+   AC power, sleep exclusion and a window for both web sessions to disconnect.
+   Keep CI paused and exclude other writers through acceptance.
+2. **Recheck the target.** Verify the L5 host key on the selected route and
+   actual `nixbot` login, sudo and loader default. Check configured status v3,
+   the ten expected resources, jobs, holds, grants, deferrals, lock identities,
+   activation records and current readiness under exclusion. Stop on drift or
+   pending work. Keep `/var/lib/abird-host-agent` and its backups on `/`.
+3. **Plan one host.** Set `host=pvl-l5` in the
+   [operator procedure](#routine-operator-deploy). Require exactly L5 despite
+   optional inventory policy. Verify the full SHA, system path, transferred
+   closure and unchanged authority. Proceed with the native switch only on
+   explicit approval. Do not substitute Bash or bypass admission.
+4. **Accept.** Verify the completed activation receipt, current system, profile
+   and loader entry against the candidate. Booted stays unchanged until a
+   separate reboot. Check both watchers, the holds gate, fresh producer and user
+   missed-starts path, unchanged locks, status and resources. Verify SSH,
+   desktop, Pi Web, DSH Web, Serve HTTPS and Open WebUI. Check failed units
+   against the baseline below. Treat an empty `/etc/abird-host-agent` as
+   optional housekeeping, not a reason to repeat the transition.
+5. **On failure.** Keep writers excluded. Check the supervisor, receipt, current
+   system, profile, loader and new effects before any retry or separately
+   approved recovery. A rejection before switch does not call for another
+   deployment. Do not force a profile rollback.
+
+**Canonical storage is separate.** Only a
+[cold maintenance release](#changing-the-installed-agent-root) can drop L5's
+`retainedAgent` binding. Leave the other six hosts and the user's standalone
+workflow store alone. The ordinary update does not authorize a state move,
+directory removal or reboot.
 
 ## Retained state
 
@@ -278,19 +365,23 @@ resource ID and had no desired operations. This is not a writer fence.
 
 ### Controller and workstation recovery
 
-- On 2026-12-25 X2’s managed refresh fast-forwarded the clean mirror to
-  `2ab6f5291`. Private AZ still refused the controller reader. Leave CI paused;
-  a mirror refresh is not a source-access test or a deployment.
-- The enabled but failed A1 timezone daemon and L5 Serve oneshot were started on
-  their existing generations. The timezone update succeeded; the proxy
-  configuration was unchanged and HTTPS from A1 reached the authentication
-  boundary. Verify the timer after a connectivity burst and Serve after a cold
-  boot on the next release. No failed-state resets.
+- Check the managed mirror, installed caller and running configuration
+  independently. The old private-source refusal is resolved; see
+  [production CI](#production-ci) for the remaining gates.
+- On L5 generation 252, `dsh-web-serve` can fail at boot with Tailscale in
+  `NoState` even when the persistent proxy survives. `b9b3de1d0` adds a wait and
+  retry. The oneshot and HTTPS passed on the live switch to 253 and the
+  subsequent reboot. L5 has TPM2 enrolled for automatic LUKS unlock; the
+  passphrase is a fallback, not a routine boot requirement. An empty
+  `/etc/abird-host-agent` is not live state; inspect it separately from
+  `/var/lib/abird-host-agent`.
+- Verify A1's timezone timer after a connectivity burst. Do not reset failed
+  states to claim health.
 
-## Goal
+## Controller reference
 
-Reconstruct a secure deployment system where CI enters CI host using a
-forced-command key, while regular `nixbot` SSH key behavior remains normal.
+CI uses a forced-command key. Regular `nixbot` SSH keys retain normal access.
+This describes the controller contract, not approval to run it.
 
 ## High-Level Model
 
@@ -323,7 +414,7 @@ If bootstrap fails, fallback uses configured bootstrap user/key path.
 
 ## Source Of Truth Files
 
-- `nixbot`
+- `flake.nix` and `flake.lock` (AZ source)
 - `hosts/nixbot.nix`
 - `inputs.az.nixosModules.nixbot` and the locked `nixbot` package
 - `hosts/common/all.nix`
@@ -367,8 +458,9 @@ Defaults may also include:
 
 - `--group=<name>` selects a workflow scope and base host set for group hooks,
   Terraform projects, and integrated checks.
-- `--host=<name>` selects one exact host. It is mutually exclusive with
-  `--hosts` and does not accept `all`, groups, globs, lists, or exclusions.
+- `--host=<name>` selects one direct target before dependency expansion. It is
+  mutually exclusive with `--hosts` and does not accept `all`, groups, globs,
+  lists, or exclusions.
 - `--hosts` filters the selected group scope, or the full inventory without a
   group. Use it for lists, globs, `all`, and exclusions.
 - This repository declares no `defaultGroup` or `defaultHosts`, so omitting all
@@ -378,9 +470,9 @@ Defaults may also include:
 
 - Bootstrap-check success does not guarantee generic shell access.
 - If bootstrap key preparation restores normal `nixbot@host` access, deploy must
-  promote back to the primary route before `nixos-rebuild`.
+  promote back to the primary route before activation.
 - Only a genuine bootstrap-check success without normal shell access should keep
-  `nixos-rebuild` on the bootstrap user route.
+  activation on the bootstrap user route.
 - Script caches bootstrap readiness within one run.
 - Script keeps per-host prepared deploy state in `PREP_*`, but host phases
   should materialize that state through the helper readers instead of accessing
@@ -395,7 +487,7 @@ Defaults may also include:
 - CI host nixbot SSH client should attempt both identities (`id_ed25519`, then
   `id_ed25519_legacy`) during overlap windows.
 - Host age identity injection installs machine key material to
-  `/var/lib/nixbot/.age/identity` before `nixos-rebuild` activation.
+  `/var/lib/nixbot/.age/identity` before activation.
 
 ## Effective Deploy Sequence
 
@@ -406,7 +498,8 @@ Defaults may also include:
    (`/var/lib/nixbot/.ssh/id_ed25519`).
 4. Inject host machine age identity from `hosts.<node>.ageIdentityKey` to
    `/var/lib/nixbot/.age/identity`.
-5. Run `nixos-rebuild` on target.
+5. Run admission and the target system's `switch-to-configuration` under the
+   activation supervisor.
 6. agenix decrypts with
    `age.identityPaths = [ "/var/lib/nixbot/.age/identity" ]`.
 
@@ -431,18 +524,24 @@ Defaults may also include:
 
 ## Validation Commands
 
-- Forced-command help:
-  - `ssh -i <ci-host-key> nixbot@<ci-host> -- --host <host> --help`
-- Bootstrap check:
-  - `ssh -i <ci-host-key> nixbot@<ci-host> -- check-bootstrap --host <host> --sha <commit> --config /var/lib/nixbot/nix/hosts/nixbot.nix`
-- Local orchestrator:
-  - `NIXBOT_CI_SSH_KEY_PATH=<...> nixbot deploy --host=<host> --force`
+Use an approved isolated controller and test inventory, never a real checkout or
+user state as launcher scratch. `--dry` is not an isolation boundary.
+
+Pin the test controller's host key in `known_hosts`. Check forced-command help
+first, then bootstrap access for the test host at the reviewed commit. Do not
+use a forced deployment as a connectivity test.
+
+```bash
+controller=(ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+  -i "$ci_host_key" -- "nixbot@$ci_host")
+"${controller[@]}" help
+"${controller[@]}" check-bootstrap --host "$host" --sha "$commit"
+```
 
 ## Known Failure Signatures
 
 - `Deploy config not found: hosts/nixbot.nix`
-  - stale script path or missing explicit `--sha`/`--config` for forced-command
-    call.
+  - Check `--sha` and the inventory path in the selected checkout.
 - `jq: command not found`
   - missing `jq` on CI host.
 - `unknown option -- -`

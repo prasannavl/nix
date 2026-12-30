@@ -2,8 +2,8 @@
 
 ## Active
 
-- [!] P1 2026-w52-az-consumer — @pvl — Vlab pilots need cold handoff —
-  [TODO](2026-w52-az-consumer/TODO.md)
+- [~] P1 2026-w52-az-consumer — @pvl — 7/7 handed off; CI paused pending hosted
+  checks and X2 launcher rollout — [TODO](2026-w52-az-consumer/TODO.md)
 
 - [~] P2 2026-w44-z-to-nix — @pvl — 227/227 reviewed; 01–10 integrated, review
   worktrees retired; carry-back and tail audits recorded through `46c3b6298` —

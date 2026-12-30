@@ -259,7 +259,9 @@ nixbot deploy wave for child hosts:
         expected IPv4 present
         SSH port reachable (if waitForSsh)
   deploy:
-    SSH to child -> nixos-rebuild switch
+    SSH to child -> submit transient unit with systemd-run --no-block
+      check admission -> <system>/bin/switch-to-configuration switch
+    on SSH loss: reconcile that attempt's result with the running generation
 ```
 
 ## Source Of Truth Files

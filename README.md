@@ -17,10 +17,9 @@ This is the nix driven monorepo, organized as small modules and composed via
 - `hosts/<host>/default.nix`: host-specific system definition and module
   imports.
 - `users/pvl/default.nix`: Base user + Home Manager module builder for `pvl`.
-- `inputs.az.lib`: shared framework. The same lock supplies `az-cli`, `az-agent`
-  and Bash `nixbot`. This candidate requires read access to `abird-ai/az`; a
-  binary cache is not source access. Never give a private credential to an
-  untrusted job.
+- `inputs.az.lib`: shared framework. The public `github:abird-ai/az` input
+  supplies the library, `az-cli`, `az-agent` and Bash `nixbot` at one locked
+  revision. Fetching it does not require SSH credentials.
 - `lib/`: repository composition and policy. `lib/root.nix` assembles the root
   outputs; child flakes use `lib/project.nix` to build packages with `pkgs` and
   `ab`.
@@ -116,13 +115,14 @@ are first-class citizens regardless of their backing infrastructure.
 
 Workflow: `.github/workflows/nixbot.yaml`.
 
-- During migration: manual only, dry by default. No run on push.
-- Manual (`workflow_dispatch`): set `hosts` and optionally deploy. Host
-  selectors accept exact names, `all`, globs, and `!` exclusions such as
-  `all,!pvl-a1`.
+- Production is paused pending
+  [CI qualification](.agents/docs/playbooks/nixbot-deploy.md#production-ci).
+  Manual dispatch on `master` only, dry by default. No run on push.
+- `hosts` is required. Select exact names, `all`, globs, or `-` exclusions such
+  as `all,-pvl-a1`.
 
-The workflow is intentionally thin: it only SSHes into the configured CI host
-via the packaged `nixbot` entrypoint with `--ci-trigger`.
+The runner resolves the locked inputs and runs lint before calling the
+configured CI host via the packaged `nixbot` entrypoint with `--ci-trigger`.
 
 Security note: deploy does **not** SCP/upload a script to CI host at runtime.
 The CI host forced-command key is restricted directly to the packaged `nixbot`
@@ -154,10 +154,10 @@ Primary files for deployment are:
 - `pkgs/tools/nixbot/nixbot.sh` (existing controller re-execution path)
 - `hosts/common/all.nix` and `hosts/common/ci.nix` (host-side policy)
 
-Bash Nixbot remains the installed fleet launcher. `az fleet` is not a fallback
-when generation admission rejects a switch. The first transition from
-`abird-host-agent` needs independent maintenance and tested reversal; see the
-[deployment playbook](.agents/docs/playbooks/nixbot-deploy.md).
+All seven hosts run AZ agents. Use the
+[native operator procedure](.agents/docs/playbooks/nixbot-deploy.md#routine-operator-deploy)
+for reviewed switches. Bash Nixbot remains installed on the controller but is
+not qualified for bound activation. Never switch launchers to bypass a refusal.
 
 ### GitHub API Authentication
 

@@ -2,17 +2,16 @@
 
 ## Scope
 
-Canonical durable state for `pkgs/tools/nixbot/nixbot.sh`: entrypoint and
-packaging, SSH and bootstrap behavior, identity and secret injection, worktree
-and locking rules, Terraform dispatch, and operator trust boundaries.
+Bash controller behavior and trust boundaries. For current operator deployment
+and CI restrictions, follow the
+[deployment playbook](../../playbooks/nixbot-deploy.md).
 
 ## Entrypoint and packaging
 
-- `pkgs/tools/nixbot/nixbot.sh` is the canonical script source.
-- `scripts/nixbot.sh` is only a thin compatibility wrapper that `exec`s into the
-  package-owned entrypoint.
-- Child-flake and package wiring should execute the packaged script with the
-  full runtime toolchain already present and set `NIXBOT_IN_NIX_SHELL=1`.
+- The locked AZ input owns `pkgs/nixbot/nixbot.sh` and its packaging.
+- `scripts/nixbot.sh` delegates to `pkgs/tools/nixbot/nixbot.sh`, the Pvl
+  compatibility entrypoint for controller re-execution. It runs the selected
+  checkout's `.#nixbot` without local or remote builds.
 - `run` is the explicit full-workflow entrypoint. Other top-level actions stay
   first-class modes: deploy, build, local dev-build, Terraform phases,
   dependency checks, and bootstrap checks.
@@ -40,11 +39,11 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
 
 ## Core architecture
 
-- `nixbot` is the only supported orchestration entrypoint for local, CI, and CI
-  host-triggered runs.
-- `pkgs/tools/nixbot/nixos-module.nix` owns the NixOS service integration:
-  primary `nixbot` user, trusted-user wiring, sudo policy, age identity paths,
-  state directories, optional CLI exposure, outbound SSH client config, and
+- Use native `az fleet` for operator switches. The CI forced command still
+  invokes installed Bash Nixbot, not the operator CLI.
+- AZ `pkgs/nixbot/nixos-module.nix` owns the NixOS service integration: primary
+  `nixbot` user, trusted-user wiring, sudo policy, age identity paths, state
+  directories, optional CLI exposure, outbound SSH client config, and
   repo-specific forced-command ingress.
 - Host common modules own policy:
   - `hosts/common/all.nix` enables `services.nixbot` by default and sets normal
@@ -104,8 +103,7 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
   primary `nixbot@host` path when it becomes available.
 - If a local-build deploy would still target a non-`nixbot`, non-`root`
   bootstrap user, retry primary-route promotion during parent-settle preparation
-  and still fail before `nixos-rebuild` instead of letting remote closure import
-  fail later.
+  and fail before remote closure import if the primary route stays unavailable.
 - Host age identity injection is a standard pre-activation step. The runtime
   path must be readable by `nixbot`, not only by root.
 - Prepare host age identity material once per host and reuse the resolved file
@@ -226,9 +224,11 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
   directories older than one day; `all` removes those roots entirely.
   `--clean --ci-trigger` forwards the same hostless cleanup request to the CI
   host and does not accept `--dirty-staged`.
-- Target-host lock cleanup is owned by `host-manager clean:deploy`,
-  `host-manager clean:nixbot`, and `host-manager clean:podman`. Nixbot owns only
-  operator-machine cleanup.
+- `az host clean --hosts HOST --scope nixbot --dry-run` previews target
+  selection and agent arguments, not files. The `nixbot` scope covers Nixbot
+  locks only. The `podman` scope covers Podman lifecycle locks and unused
+  anonymous volumes (names of 64 hex digits). The default `deploy` scope
+  combines both. The agent skips held locks by default.
 - Interrupt cleanup terminates registered background jobs, SSH control masters,
   and same-process-group nixbot wrapper processes. The wrapper cleanup is
   guarded so it only runs when nixbot has a distinct process group from its
@@ -449,10 +449,16 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
   pre-switch primary-ready cache entry or ControlMaster can be stale after
   parent and guest activation. Bootstrap fallback is for repair/deploy
   preparation, not steady-state health verdicts.
-- Remote `nixos-rebuild` deploys that lose SSH with exit `255` after a
-  network-disrupting switch verify the target system path before being treated
-  as failed. This mirrors the self-target deploy guard without masking ordinary
-  non-transport activation failures.
+- After ambiguous SSH loss during a switch, Bash Nixbot polls the original
+  attempt over the primary route. Success requires `/run/current-system` to
+  match the exact candidate and a terminal result with `Result=success` and
+  `ExecMainStatus=0`. Nixbot reads
+  `/var/lib/nixbot/activation-results/<unit>.result` or, if the marker is
+  absent, the loaded unit. A missing unit alone proves nothing. Only SSH setup
+  failures classified as pre-admission get bounded submission retries.
+- `az fleet status` reads the latest versioned native receipt, not Bash result
+  markers. If the outcome is uncertain, stop and reconcile the exact attempt,
+  unit state, running system and persistent profile. Do not replay the switch.
 - Remote build-host store operations must use the same bounded transport retry
   policy. `nix build --store ssh-ng://...` can wrap an SSH timeout as a generic
   Nix failure instead of returning SSH's exit code 255, so retry classification
@@ -503,10 +509,10 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
   resolve to exactly one NixOS system store path, even if surrounding warning
   text was captured from a previous command.
 - Activation admission uses the named `normal` and `rollback` modes. A usable
-  current-generation `abird-host-agent-generation-preflight` dispatcher owns
-  admission when present; rejection is final. A broken registered interface must
-  not fall back to legacy admission. A first normal deployment may introduce an
-  incoming interface whose own pre-switch checks provide admission.
+  current-generation `az-agent-generation-preflight` dispatcher owns admission
+  when present; rejection is final. A broken registered interface must not fall
+  back to legacy admission. A first normal deployment may introduce an incoming
+  interface whose own pre-switch checks provide admission.
 - Legacy rollback uses only the current generation's placement and projection
   validators. Missing validators with retained contract or agent evidence fail
   closed. Ordinary-host rollback is allowed only when current, incoming, and
@@ -529,10 +535,9 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
 
 ## Interrupt Handling
 
-- `SIGHUP` is an incidental caller disconnect. Local cleanup should run; this
-  cancels local deploy work that has not reached the switch submission yet, and
-  any activation that `nixos-rebuild` has already submitted through
-  `systemd-run` should be left to complete.
+- `SIGHUP` stops local jobs and triggers cleanup. It does not cancel a
+  target-side transient unit already submitted with `systemd-run --no-block`.
+  The supervisor can finish and record the result without its SSH observer.
 - Ctrl-C and `SIGTERM` are explicit cancellation requests. If no remote deploy
   activation is active yet, nixbot should clean up local jobs and exit
   immediately.
@@ -551,12 +556,12 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
 - The first Ctrl-C or `SIGTERM` while remote deploy activation is active should
   stop scheduling new deploy work, wait for already-started deploy jobs to
   finish, then exit.
-- Three consecutive Ctrl-C or `SIGTERM` signals within 3 seconds should make a
-  best-effort attempt to stop `nixos-rebuild`'s fixed
-  `nixos-rebuild-switch-to-configuration.service` only on hosts currently inside
-  the `nixos-rebuild` deploy command or its transport-loss verification window,
-  wait for cancellation, then send `SIGKILL` after the remote cancellation grace
-  period.
+- By default, three Ctrl-C or `SIGTERM` signals at most three seconds apart
+  request best-effort cancellation. For registered hosts, Bash Nixbot requests a
+  nonblocking stop of `nixbot-switch-to-configuration-<run>-<host-hash>.service`
+  and escalates to `SIGKILL` if still active after the grace period. This
+  targets the base unit, not `-retryN` attempts or rollback units. Reconcile the
+  actual attempt; cancellation does not prove it stopped.
 - Serial and parallel deploys should both run host deploy work through the same
   supervised background-job path so cancellation behavior does not depend on
   `--deploy-jobs`.
@@ -644,10 +649,9 @@ and locking rules, Terraform dispatch, and operator trust boundaries.
 
 ## Source of truth files
 
+- Locked AZ `pkgs/nixbot/` (Bash implementation, package and NixOS module)
+- `lib/project.nix`
 - `pkgs/tools/nixbot/nixbot.sh`
-- `pkgs/tools/nixbot/default.nix`
-- `pkgs/tools/nixbot/flake.nix`
-- `pkgs/tools/nixbot/nixos-module.nix`
 - `scripts/nixbot.sh`
 - `hosts/nixbot.nix`
 - `hosts/common/all.nix`

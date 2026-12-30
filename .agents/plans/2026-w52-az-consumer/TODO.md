@@ -29,34 +29,155 @@ Base: `678ab4ad0`
   keeps Pi Web and DSH Web running across both PATH changes. No inventory, lock,
   CI or state-root changes.
 
+### `2c76b89c2` through `8976be404` — retire the transition machinery
+
+- All seven handoffs complete. Removed bridge outputs, L5 restart exceptions and
+  the one-use pilot check. `2ab6f5291` returned the lock to AZ `main` at
+  `a68c8b7`. `e5754a222` coalesces timezone events; `b9b3de1d0` waits for
+  Tailscale before serving DSH. L5 took these changes in generation 253.
+
+### `b6ac281fd` through `b284e3774` — published Pvl master
+
+- Documented retained state, bound projection publication to `master` and
+  restored tunnel, Prism and PDF selectors. No new AZ revision. Publication did
+  not deploy these changes or enable CI.
+
+### `e442d7ee8` — public AZ pin
+
+- Use `github:abird-ai/az` at signed `588a0f8`, the transient activation PATH
+  fix on top of `a68c8b7`. GitHub verified the backport and its merge into AZ
+  `main` at `0904405`. No other lock entries changed.
+
+### `221eb4585` and `d98a373fd` — operator and developer guidance
+
+- Point GCP takeover at native plan review, not a Bash deploy. Correct service,
+  ingress, Incus, composition and packaging guides for the extracted AZ APIs.
+
 ## Uncommitted
 
-- [x] One read-only check for both pilots: `scripts/ops/az-pilots.py`. Reuse the
-      signed candidate without rebuilding for operator-only edits.
-- [x] Approved window: disabled production Nixbot, checked the full queue, held
-      the X2 deployment lock during each cutover and excluded SSH through
-      reboot. Accepted Vlab and nested VK before taking Vlab-1 and delegated
-      VK-1 down. See the
-      [deployment playbook](../../docs/playbooks/nixbot-deploy.md).
-- [x] Second window: cold-migrated VK, verified Vlab and VK, then cold-migrated
-      VK-1 and verified delegation. All four guests now run `9edc147bb`.
-- [x] A1 live on signed `9c158edc1`: 1218 → 1219 (bridge) → 1220 (AZ only).
-      Running system, profile and boot default agree. No reboot. See the
-      [A1 procedure](../../docs/playbooks/nixbot-deploy.md#a1-workstation).
-- [x] Replace A1's one-use outputs with host-specific X2 and L5 pairs in
-      `hosts/agent-handoff.nix`. No lock, inventory or agent root changes.
-- [x] Signed, built and deployed X2, then L5. Fast-forwarded local `master` from
-      `678ab4ad0` to `18b41bd24`. See the
-      [operator deploy](../../docs/playbooks/nixbot-deploy.md#routine-operator-deploy).
-- [x] Retire both pairs and L5's temporary restart exceptions after acceptance.
-      Restore the normal flake outputs. Keep the installed agent state roots.
-- [ ] Keep Bash out of bound activation until its PATH is fixed.
-- [!] Pvl source publication approved separately from CI. AZ remains private.
-  The operator can read AZ; X2's Nixbot reader gets "Repository not found". Keep
-  Nixbot disabled until the controller can read the pin from a clean checkout
-  without forwarded credentials.
+- [ ] Qualify `.#lint` and `.#nixbot` dependencies on a clean hosted runner.
+      Verify the exact published Pvl checkout as `nixbot` on X2. Repeat the cold
+      AZ source check for any new pin.
+- [!] Keep production Nixbot disabled. The patched caller is built, not
+  installed. Obtain separate approval for an X2 switch, then verify the live
+  package and restricted ingress. Enabling and dispatching require separate
+  approval. See
+  [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
+
+Keep all seven `retainedAgent` bindings, locks, backups, activation records and
+paired guest recovery points. A
+[state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root)
+requires separate offline maintenance; it is not cleanup or a CI prerequisite.
 
 ## Tests and verification
+
+### 2026-12-30 — A1 revalidation
+
+- [x] Remote Pvl `master` = `b284e3774`; GitHub verified this commit and the
+      locked AZ `a68c8b7`. Public AZ `main` = `c306e28`, not adopted. Production
+      `nixbot.yaml` manually disabled, no incomplete runs across all pages. PR
+      lint, build and Terraform workflows remain enabled.
+- [x] Exact `b284e3774`: `nix eval` with IFD disabled forced all 50 x86_64-linux
+      check derivations and seven enabled agent bindings. `nix build --no-link`
+      passed `pvl-az-bindings`, `pvl-az-tools`, `pvl-child-flake-parity` and
+      `pvl-nixos-core`. No full flake check or fleet build.
+- [x] Public Git HTTPS on A1 matched the locked AZ revision and NAR hash.
+      `--override-input az` at that revision preserved all three tool
+      derivations without writing the lock. Not a hosted or X2 cold acquisition
+      test.
+- [x] Local, strict SSH and Incus inspection: A1 1221, X2 1019, Vlab 187, Vlab-1
+      186, VK 184 and VK-1 183 run `8976be404` with different booted paths. L5
+      booted 252, `18b41bd24` (AZ `e625dbb49`, still advertised on
+      `feat/agent-legacy-handoff`). All seven current/profile paths agree,
+      manifests match running revisions, both AZ paths and the holds unit are
+      active. No fresh private queue, lock or admission check.
+- [x] Snapshot pairs present for both Vlabs and nested VK. VK-1 recovery copy
+      stopped, start-protected, no active NIC, matching custom volume. No
+      restore test.
+- [x] X2 mirror HEAD and tracking ref both `2ab6f5291`, behind public master.
+      Installed Nixbot executable matches both `8976be404` and `b284e3774`.
+      Neither AZ `a68c8b7` nor `c306e28` sets the transient activation PATH. X2
+      SSH source access per handoff; desktop sudo required a password, so the
+      service-account check was not repeated. No refresh or dispatch.
+- [x] Six system managers running. L5 degraded: `dsh-web-serve` failed with
+      `NoState` at boot. Pi Web and DSH Web running, Tailscale online with the
+      3080 proxy configured. `/etc/abird-host-agent` empty; left intact.
+
+### 2026-12-30 — L5 preparation on A1
+
+- [x] Strict SSH confirmed 250 legacy, 251 dual view, 252 AZ only. Booted,
+      current and profile matched 252. Current and ready share an inode and
+      match the installed producer. No polling waiter, active UID 1000
+      missed-starts path. Both web services running with restart exceptions.
+- [x] `nix build --no-link` at the signed commits reproduced 252 (`18b41bd24`)
+      and built ordinary `pvl-l5` at `b284e3774` (AZ `a68c8b7`). Nixbot plan and
+      system derivations agree. Same kernel, initrd, arguments, configured
+      agent, authority, placement and desired state. Only revision changed in
+      the resource manifest and only adapter program in the admission domain.
+      New dispatcher has no bridge exception. Both web units change PATH and
+      resume normal restart policy. Serve gains a wait and retry.
+- [x] Before acquisition, all 4,424 common paths matched registered NAR hashes,
+      sizes and references. L5 lacked 31 candidate paths (13.6 MiB NAR).
+- [x] Networkless A1 tmpfs, empty fixture: native admission and the incoming
+      generation checks passed forward, reverse to 252 and candidate boot with
+      matching profile. Zero deferrals. Not live admission, activation, boot or
+      rollback.
+- [x] Separate in-memory L5 projection to `/var/lib/az/agent` preserved all ten
+      IDs, placement and zero desired operations but changed the backup root and
+      authority. Not a live-switch candidate. No canonical system built.
+
+### 2026-12-30 — L5 acquisition and approved switch
+
+- [x] Clean signed `b284e3774` on A1, temporary verified host-key overlay,
+      default route. Verified `nixbot` and noninteractive sudo. Native plan:
+      only `pvl-l5`, compatible. A1's root-owned lock directory rejected chmod;
+      the parent held the same exclusive flock throughout the retry. Native
+      `az fleet prepare` completed Build and Acquire: `pvl-l5 acquired`.
+- [x] L5: all 4,455 registered NAR hashes, sizes and references matched A1.
+      `nix-store --verify-path` passed for all 31 additions. A temporary
+      indirect GC root retained the candidate outside profiles until acceptance.
+- [x] Booted, current, profile and loader default still 252. Same inactive
+      successful receipt, 16 logs and 16 results. AZ ready, ten resources, no
+      jobs, holds or deferrals. Same three empty lock inodes, no second root.
+      Both web PIDs unchanged; only `dsh-web-serve` failed as before. No switch,
+      reboot or CI dispatch during prepare.
+- [x] L5 only, on AC with sleep inhibited and independent SSH. Native
+      `az fleet deploy --goal=switch --no-rollback` passed activation and
+      health. New successful receipt, writer inactive, 17 logs and 17 results.
+      Running system, profile and loader default match the staged 253. Booted
+      252 retained. No reboot or state move.
+- [x] Same authority, ten resources and three lock inodes. Ready producer, both
+      watchers, holds gate and user missed-starts path active. Status v3, no
+      jobs, holds or deferrals. System and user managers running, no failed
+      units. Greeter and SSH active. Pi Web and DSH Web restarted with stable
+      PIDs. Pi Web and Open WebUI health HTTP 200; Serve oneshot succeeded, DSH
+      returned the expected 401 locally and over verified tailnet HTTPS.
+      Production CI remained disabled with an empty queue.
+- [x] Subsequent reboot: booted, init, current, profile and loader default all
+      253. AZ ready, same three locks, ten resources, no jobs, holds or
+      deferrals. No failed system or user units. Serve started on the first
+      attempt; HTTPS, Pi Web and Open WebUI health matched acceptance.
+- [x] Removed only the approved L5 staging link. Generations 252 and 253 still
+      registered; booted, current and profile still matched 253.
+
+### 2026-12-30 — CI preparation
+
+- [x] Initial `a68c8b7` trial: anonymous Git HTTPS source checks on A1 and as
+      `nixbot` on X2. Isolated `nix fmt`, diff lint including all seven host
+      evaluations, 50 check derivations evaluated and GCP firewall check built.
+- [x] AZ: reproduced missing `stat` in both transient launchers. With an
+      explicit unit PATH, matching bindings passed and mismatches blocked deploy
+      and rollback. All 367 helper tests passed on both the backport and main
+      trees. Pinned runtime check passed. No live activation.
+- [x] GitHub pin `588a0f8`: anonymous `nix flake prefetch` as `nixbot` on X2 in
+      an empty store without substituters matched the locked revision and NAR
+      hash. On A1 the flake and file loaders agreed; `.#lint` and `.#nixbot`
+      both passed `deps`. `nix build --no-link` passed AZ tools, bindings, child
+      parity, NixOS core and the configured X2 Nixbot package. No controller
+      installation, mirror refresh or hosted run. Production `nixbot.yaml`
+      manually disabled; no pending runs.
+
+### Original handoff
 
 - [x] Before cutover: all seven on `678ab4ad0`, schema-3 placement, no staging
       entries. Neither pilot had job data or holds. Both VKs running. A1 already

@@ -1,7 +1,9 @@
 # Deployment
 
-This document describes the controller path used by `nixbot`. For routine
-operator deployments use the
+This document describes the controller path used by `nixbot`. Production is
+paused pending
+[CI qualification](../.agents/docs/playbooks/nixbot-deploy.md#production-ci).
+For routine operator deployments use the
 [native AZ procedure](../.agents/docs/playbooks/nixbot-deploy.md#routine-operator-deploy).
 Do not fall back to another launcher on admission failure.
 
@@ -13,10 +15,12 @@ For the operator trust boundary around CI host-trigger access and arbitrary
 
 1. CI or an operator reaches the CI host as `nixbot@<ci-host>`.
 2. CI host runs the packaged `nixbot` binary from the Nix store.
-3. `nixbot` updates the CI host source mirror, creates a detached worktree for
-   the requested commit, and runs from there.
+3. `nixbot` updates the CI host source mirror and creates a detached worktree
+   for the requested commit. The installed package remains the caller unless
+   repo-script re-execution is explicitly selected.
 4. CI host SSHes to target hosts as `nixbot`.
-5. `nixos-rebuild --target-host` performs the switch.
+5. The target activation supervisor checks admission before running the selected
+   system's `switch-to-configuration`.
 
 ## Source Of Truth
 
@@ -203,12 +207,17 @@ During deploy, script behavior is:
    (`check-bootstrap`) via CI host key.
 4. If bootstrap check still fails, inject bootstrap key using the operator
    identity.
-5. Continue deployment (currently via `nixos-rebuild --target-host`).
+5. Use the prepared SSH route to submit a transient systemd unit on the target.
+   The unit checks admission and runs the selected system's
+   `bin/switch-to-configuration`.
 6. `--bootstrap` skips step 2 probing and forces bootstrap target selection for
    deploy/snapshot/rollback operations.
 
-Important: successful forced-command bootstrap check does not imply general
-shell access for `nixos-rebuild --target-host`.
+A successful forced-command bootstrap check does not grant shell access to
+submit the unit. Once submitted, the unit can outlive its SSH observer. If the
+connection drops, reconcile that attempt's result in
+`/var/lib/nixbot/activation-results/` with the unit state, running system and
+persistent profile. Do not replay an uncertain switch.
 
 ### What "bootstrap check" means
 
@@ -228,7 +237,7 @@ shell access for `nixos-rebuild --target-host`.
   - install the shared `nixbot` deploy private key to
     `/var/lib/nixbot/.ssh/id_ed25519`
   - install the machine age identity to `/var/lib/nixbot/.age/identity`
-  - run `nixos-rebuild --target-host` using the operator account's sudo path
+  - submit the same supervised activation using the operator account's sudo path
 - After the host has been switched successfully, later runs are expected to use
   normal `nixbot@host` access instead of bootstrap.
 
@@ -381,9 +390,9 @@ shell access for `nixos-rebuild --target-host`.
   - `nixbot tf` auto-loads them into the OpenTofu environment when shell
     variables are absent
 - Incus-guest Tailscale auth:
-  - `lib/profiles/incus-lxc.nix` and `lib/profiles/incus-vm.nix` bind the
-    optional `ab/services/tailscale/default.nix` helper into
-    `ab/system/profiles/incus-guest.nix`
+  - `lib/profiles/incus-lxc.nix` and `lib/profiles/incus-vm.nix` pass AZ’s
+    `ab.services.tailscale.mkOptionalAuthKeyClient` result to
+    `ab.system.profiles.incusGuest`
   - source file: `data/secrets/globals/tailscale/<incus-guest>.key.age`
   - recipients: admins + `<incus-guest>`
   - the selected Incus machine profile exposes it as
@@ -538,10 +547,13 @@ sibling override for one run.
 2. Add new public keys into `users/userdata.nix` while keeping old keys:
    - append deploy/login keys to `nixbot.sshKeys`
    - append ingress keys to `nixbot.ciSshKeys`
-3. Re-encrypt managed age files so both old and new nixbot public keys remain
-   recipients:
-   - `data/secrets/globals/nixbot/nixbot.key.age`
-   - `data/secrets/globals/ci/nixbot-ci-ssh.key.age`
+3. Re-encrypt managed age files according to their recipient policies:
+   - Keep both deploy keys as recipients of
+     `data/secrets/globals/nixbot/nixbot.key.age` alongside admins and the CI
+     host's machine identity.
+   - Encrypt `data/secrets/globals/ci/nixbot-ci-ssh.key.age` to admins only.
+     Ingress overlap comes from authorizing both public keys in
+     `nixbot.ciSshKeys`, not from adding age recipients.
 4. Deploy CI host first, then the rest of hosts.
 5. Update CI secret `NIXBOT_CI_SSH_KEY` to the new CI host private key.
 6. If you run `nixbot` from outside CI host, also rotate

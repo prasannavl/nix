@@ -5,15 +5,16 @@ Author: @pvl · Co-authors: AI assistant · Owner: @pvl
 Use one reviewed AZ revision for the library, CLI, agent and Bash Nixbot. Pvl
 owns its lock, machines, packages, inventory, policy, credentials and deployment
 decisions. Don't import Z, rebase the historical rename branch or refresh
-unrelated inputs. Qualify private source access separately from cache access; do
-not publish the dependency or grant untrusted jobs access.
+unrelated inputs. AZ is public. Qualify the locked source separately from binary
+substitution; never forward operator credentials to CI.
 
 ## Current state
 
-All seven installed hosts run AZ agents. The temporary bridge outputs have been
-retired. See
+All seven installed hosts run AZ agents. The bridges are retired. Preserve the
+installed state roots and recovery pairs. L5 switched to generation 253 and
+subsequently booted it successfully. See the [live checklist](TODO.md),
 [operator deployment](../../docs/playbooks/nixbot-deploy.md#routine-operator-deploy)
-for the direct route and the controller's private source requirement.
+and [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 
 ## Original pilot boundary
 

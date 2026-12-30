@@ -369,8 +369,11 @@ need `sys.nix` from `nixos-generate-config`.
 
 ### Can I deploy a single host?
 
-Yes. `nixbot deploy --host <host-name>` targets one exact host. Use `--group`
-for workflow groups and `--hosts` for lists, globs, `all`, or exclusions.
+Use `--host=<host-name> --require-hosts=<host-name>` with the
+[native AZ procedure](../.agents/docs/playbooks/nixbot-deploy.md#routine-operator-deploy).
+AZ can add parents and other dependencies. `--require-hosts` checks inclusion,
+not exclusivity. For a single-host window, proceed only if the expanded plan
+contains just that host.
 
 ## Further Reading
 
