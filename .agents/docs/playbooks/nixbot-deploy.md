@@ -335,6 +335,11 @@ Use `az-agent-relocate` for an idle, same-filesystem move. A normal
 `fleet deploy` or boot into the other generation is not a migration. See the
 pinned AZ `pkgs/az-cli/docs/state-cutover.md`.
 
+**A1:** `ea358278b` installs the helper at the old path. Use that exact signed
+revision first, not the later A1 configuration. Preview each switch. A changed
+system `PATH` can restart Pi Web even when its package is unchanged. Deploy from
+outside that service during an approved window.
+
 1. Deploy the signed AZ update **with the existing binding** on the selected
    host. Check agent readiness, a settled deployment, matching current system
    and profile, and the installed helper. Retain this system for reversal.

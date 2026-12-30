@@ -70,6 +70,12 @@ Base: `678ab4ad0`
 - Add manual, read-only `nix-deps.yaml` for an exact Pvl commit. No production
   environment or controller access.
 
+### `ea358278b` — online agent relocation
+
+- Pin signed AZ `747531d` on `060ebd6`, merged at `262f746`. Keep all seven
+  paths unchanged in this revision. The signed backport passed agent,
+  generation, controller and VM checks, including refusal and reversal.
+
 ## Uncommitted
 
 - [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
@@ -81,9 +87,11 @@ Base: `678ab4ad0`
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 - [!] Live
   [state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root):
-  separate signed release, maintenance windows, independent console access and
-  fresh recovery pairs required. Keep all seven `retainedAgent` bindings, locks,
-  backups and activation records until cutover. Not a CI prerequisite.
+  A1 first. Install `ea358278b` at the old path before using the helper with the
+  A1-only configuration. Preview showed a Pi Web restart; use an approved window
+  outside that service. Keep the other six `retainedAgent` bindings. Verify lock
+  identities, readiness, services and boot selection after each move. Not a CI
+  prerequisite.
 
 ## Tests and verification
 
