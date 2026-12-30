@@ -521,7 +521,7 @@ EOF
 	git -C "${flake_dir}" \
 		-c user.name="gcp-vms" \
 		-c user.email="gcp-vms@localhost" \
-	commit -qm "lock generic nixos flake"
+		commit -qm "lock generic nixos flake"
 }
 
 # -----------------------------------------------------------------------------
@@ -761,12 +761,12 @@ nixify_repo_host() {
 	fi
 
 	gcp_log "Repo takeover verified for ${FLAKE_HOST}"
-	printf 'Nixified instance: %s\nInstalled host: %s\nBootstrap target: %s\nSteady-state SSH: %s\nNext deploy command: ./scripts/nixbot.sh deploy --hosts %s\n' \
+	printf 'Nixified instance: %s\nInstalled host: %s\nBootstrap target: %s\nSteady-state SSH: %s\n' \
 		"${INSTANCE_NAME}" \
 		"${FLAKE_HOST}" \
 		"${bootstrap_ssh_target}" \
-		"${deploy_ssh_target}" \
-		"${FLAKE_HOST}"
+		"${deploy_ssh_target}"
+	printf 'Next: review the AZ fleet plan for %s (see .agents/docs/playbooks/nixbot-deploy.md).\n' "${FLAKE_HOST}"
 }
 
 # -----------------------------------------------------------------------------
