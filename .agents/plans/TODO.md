@@ -2,8 +2,8 @@
 
 ## Active
 
-- [~] P1 2026-w52-az-consumer — @pvl — 7/7 deployed; 6/7 state moves complete;
-  L5, hosted check and live CI ingress pending —
+- [~] P1 2026-w52-az-consumer — @pvl — 7/7 deployed and state moves complete;
+  hosted check and live CI ingress pending —
   [TODO](2026-w52-az-consumer/TODO.md)
 
 - [~] P2 2026-w44-z-to-nix — @pvl — 227/227 reviewed; 01–10 integrated, review

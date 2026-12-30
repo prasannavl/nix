@@ -272,8 +272,8 @@ Keep runtime paths short enough for SSH control sockets. Follow the
 2. **Recheck the target.** Verify the L5 `nixbot` login, sudo and loader
    default. Check configured status v3, the ten expected resources, jobs, holds,
    grants, deferrals, lock identities, activation records and current readiness
-   under exclusion. Stop on drift or pending work. Keep
-   `/var/lib/abird-host-agent` and its backups on `/`.
+   under exclusion. Stop on drift or pending work. Keep `/var/lib/az/agent` and
+   its `backups/` on `/`.
 3. **Plan one host.** Set `host=pvl-l5` in the
    [operator procedure](#routine-operator-deploy). Require exactly L5 despite
    optional inventory policy. Verify the full SHA, system path, transferred
@@ -291,13 +291,12 @@ Keep runtime paths short enough for SSH control sockets. Follow the
    approved recovery. A rejection before switch does not call for another
    deployment. Do not force a profile rollback.
 
-**L5 first switch complete.** Generation 255 (`789fd7a65`) runs at the retained
-path. Do not repeat the fleet switch. Keep 255 for reversal. For the remaining
-[state move](#changing-the-installed-agent-root), use a new signed release and
-`az agent relocate` from an independent session on AC with sleep inhibited.
-Expect one more Pi Web and DSH Web restart. Verify availability again before
-closing the window. Leave the other six hosts and standalone workflow store
-alone.
+**L5 relocation complete.** 254 → 255 (`789fd7a65`, old path) → 256
+(`c3b394897`, `/var/lib/az/agent`). Running system, profile and loader default
+matched 256; booted stayed 253. Both web services restarted and passed checks.
+The fleet receipt belongs to 255. Keep 255 for
+[idle reversal via `az agent relocate`](#changing-the-installed-agent-root). Do
+not replay the fleet switch or boot into the old binding.
 
 ## Retained state
 
@@ -307,11 +306,10 @@ alone.
   Each `/var/lib/abird-host-agent` then contained three empty locks and no
   payloads. The [pilot](#pilot-recovery-on-x2) and [VK](#vk-guest-window)
   recovery pairs cover whole guests, not just the agent.
-- L5 generation 255 retains the old path. A declared default is not proof of a
-  completed move. Never create a parallel `/var/lib/az/agent` or change the
-  backup root as part of a software switch. Recheck the actual mount, ownership,
-  holds, jobs, locks, grants, receipts, backups and private build stores under
-  exclusion. Preserve the lock inodes.
+- All seven hosts use `/var/lib/az/agent`. Never create a parallel agent root or
+  change the backup root as part of a software switch. Recheck the actual mount,
+  ownership, holds, jobs, locks, grants, receipts, backups and private build
+  stores under exclusion. Preserve the lock inodes.
 - Use the configured system agent, not the unbound package. Verify status v3,
   exact revision, resource IDs, deferrals and holds. Keep Nixbot’s
   `/var/lib/nixbot/activation-results` separate and intact.
@@ -344,8 +342,7 @@ The fleet receipt is for 1223. Local relocation selected 1224 and
 **X2 and four guests complete:** `ad82eb8c1` at the old path, then `789fd7a65`
 via `az agent relocate`. X2 1022, Vlab 190, nested VK 187, Vlab-1 189 and
 delegated VK-1 186. Guest UUIDs and PIDs unchanged. Verify X2's loader default
-and each guest's `/sbin/init`, not just the profile. Only L5 retains the old
-path.
+and each guest's `/sbin/init`, not just the profile.
 
 After local relocation, `az fleet plan` can report `recovery=Blocked` for the
 **previous** fleet attempt. Check that it completed successfully, its writer is
@@ -362,10 +359,10 @@ considering another action.
    host. Check agent readiness, a settled deployment, matching current system
    and profile, and `/etc/az/agent/state-directory`. Retain this system for
    reversal.
-2. In a second signed revision, remove `retainedAgent` only for the approved
-   hosts in `hosts/default.nix`. Build each exact toplevel without activating
-   it. Review service changes, resources, controller binding and the new backup
-   root `/var/lib/az/agent/backups`. Keep submissions, competing deploys, direct
+2. In a second signed revision, change the binding only for approved hosts.
+   Build each exact toplevel without activating it. Review service changes,
+   resources, controller binding and the new backup root
+   `/var/lib/az/agent/backups`. Keep submissions, competing deploys, direct
    writers, reboots and any parent reconciliation paused.
 3. Require an absent destination, empty desired sets, no jobs or holds, and just
    the eight directories and three empty mutexes (`state.lock`,

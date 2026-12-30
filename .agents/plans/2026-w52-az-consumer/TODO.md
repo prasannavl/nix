@@ -94,6 +94,11 @@ Base: `678ab4ad0`
 - Default X2, Vlab, VK, Vlab-1 and VK-1 to `/var/lib/az/agent`. Keep L5 on the
   retained path. No change to A1 or the AZ pin.
 
+### `c3b394897` — L5 canonical agent state
+
+- Remove the last retained binding and its helper. All seven hosts now use
+  `/var/lib/az/agent` and its `backups/`. No AZ pin change.
+
 ## Uncommitted
 
 - [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
@@ -103,14 +108,10 @@ Base: `678ab4ad0`
   The live GitHub → Tailscale → X2 route and credentialed builder still require
   separate approval to enable and then dispatch a one-host dry run. See
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
-- [~] L5
-  [first switch complete](../../docs/playbooks/nixbot-deploy.md#l5-after-generation-252).
-  Recheck generation 255 before the local move to the signed target. Verify
-  state, web services and boot selection. Do not repeat the bridge deployment.
 
 ## Tests and verification
 
-### 2026-12-30 — L5 preparation and first switch
+### 2026-12-30 — L5 relocation
 
 - [x] Read-only `az fleet plan` selected only L5. Generation 254 current,
       profile and loader default; booted 253. Agent idle, no canonical peer. Pi
@@ -125,6 +126,14 @@ Base: `678ab4ad0`
       All 11 state identities preserved at the old path. Both managers healthy,
       10 resources and no jobs, holds or deferrals. Pi Web and Open WebUI HTTP
       200; DSH expected 401 locally and over HTTPS. Sleep inhibitor released.
+- [x] Push lint, GitHub signature, exact `c3b394897` L5 and CLI builds,
+      `pvl-az-bindings` and `pvl-nixos-core` passed. Evaluated seven canonical
+      bindings. Matched all 4,459 closure entries on L5.
+- [x] `az agent relocate` on AC with sleep inhibited: 255 → 256. Current,
+      profile and loader default matched 256; booted stayed 253. All 11 state
+      identities preserved, old root absent. Ready, 10 resources, no jobs,
+      holds, deferrals or failed units. Web checks passed again with stable
+      post-switch PIDs. Fresh plan compatible; fleet receipt belongs to 255.
 
 ### 2026-12-30 — X2 and guest relocation
 
