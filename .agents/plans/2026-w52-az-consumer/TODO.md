@@ -53,6 +53,12 @@ Base: `678ab4ad0`
 - Point GCP takeover at native plan review, not a Bash deploy. Correct service,
   ingress, Incus, composition and packaging guides for the extracted AZ APIs.
 
+### `80c739d65` — native self-deploy lock
+
+- Pin AZ `060ebd6`, the signed lock fix on `588a0f8`, merged into AZ `main` at
+  `a9925f2`. Keep normal locking and inventory SSH defaults on A1. No other
+  inputs changed.
+
 ## Uncommitted
 
 - [ ] Qualify `.#lint` and `.#nixbot` dependencies on a clean hosted runner.
@@ -70,6 +76,16 @@ paired guest recovery points. A
 requires separate offline maintenance; it is not cleanup or a CI prerequisite.
 
 ## Tests and verification
+
+### Native self-deploy lock
+
+- [x] AZ: 134 CLI tests passed across five suites. The old package failed at
+      chmod on an isolated read-only root-owned lock. The pinned `060ebd6`
+      package acquired, respected contention and released without changing the
+      inode or permissions.
+- [x] Pvl: `nix build --no-link` passed `az-cli`, AZ tools and bindings, child
+      parity and NixOS core. All seven evaluated agent and controller ownership
+      declarations and state paths matched `5da6524e1`. No live deployment.
 
 ### 2026-12-30 — A1 revalidation
 

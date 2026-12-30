@@ -463,8 +463,7 @@ Use this order for a clean-room rebuild of the current model.
 7. Bootstrap the CI host first.
    - it is the CI host and the only host that can later decrypt the shared
      deploy key and Cloudflare/OpenTofu runtime secrets
-   - initial access still depends on the configured operator identity in
-     `hosts/nixbot.override.nix` or explicit CLI flags
+   - initial access still requires an authorized bootstrap operator identity
    - once deployed, it becomes the place where `nixbot` holds the shared deploy
      private key and initiates downstream SSH to the rest of the fleet
    - this is the step that creates the CI/operator -> CI host -> fleet trust
@@ -496,25 +495,17 @@ Use this order for a clean-room rebuild of the current model.
 
 ## Deploy Config Defaults (`hosts/nixbot.nix`)
 
-For local operator overrides, create a sibling local config by replacing the
-selected config file's final `.nix` suffix with `.override.nix`. For the default
-`hosts/nixbot.nix`, that file is `hosts/nixbot.override.nix`. Nixbot evaluates
-the selected config first, then recursively overlays the gitignored override
-file when it exists. The override file only needs the partial overrides, for
-example `hosts.<name>.target = "...";`. Pass `--no-override` to ignore the
-sibling override for one run.
+Use the checked-in inventory for routine deployments. No local config or
+host-key file is required.
 
 - `config.hostDefaults.user = "nixbot"`
 - `config.hostDefaults.key = "data/secrets/globals/nixbot/nixbot.key.age"`
-- `config.hostDefaults.operatorUser` / `config.hostDefaults.operatorKey` should
-  live in `hosts/nixbot.override.nix` when they are machine-local operator
-  choices.
+- `operatorUser` and `operatorKey` are for bootstrap access.
 - `config.hostDefaults.bootstrapKey` may point at the key material to install as
   `/var/lib/nixbot/.ssh/id_ed25519`; if unset, nixbot uses the deploy key.
-- `config.hostDefaults.knownHosts = null` means temporary host-key pinning: the
-  Bash `nixbot` scans with `ssh-keyscan`, while native `az fleet` trusts on
-  first use (`accept-new`) in a private known-hosts file. Use verified host keys
-  for maintenance.
+- `config.hostDefaults.knownHosts = null`: native `az fleet` uses `accept-new`
+  with a private per-run known-hosts file. Bash `nixbot` uses `ssh-keyscan`.
+  This is separate from discovering identities to decrypt the deploy key.
 - `hosts.<name>.ageIdentityKey` can define the host-specific runtime age key
   secret to inject.
 

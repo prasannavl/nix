@@ -7,11 +7,9 @@ public `github:abird-ai/az` input does not change the controller’s Git or host
 SSH routes. All seven handoffs are complete. Select normal host names, never
 bridge outputs.
 
-Supply a private, verified host-key overlay for the inventory routes. An
-explicit overlay replaces the sibling override, including any local X2 address.
-For direct operators, `--route=auto` uses local `config.route` or the inventory
-default. The explicit `--route=default` below selects inventory defaults even
-with a named route preference.
+Use the inventory defaults. AZ discovers age identities to decrypt the declared
+deploy key. With `knownHosts = null`, native fleet SSH accepts a new host key on
+first contact and rejects changes within that run. No extra file is needed.
 
 The lock selects the reviewed backport, not the tip of AZ `main`. A post-switch
 bootloader refresh still runs admission and requires the target, running system
@@ -20,8 +18,7 @@ and persistent profile to match. Do not use `boot` to defer a projection change.
 ```bash
 : "${host:?select one exact inventory host}"
 args=(--config=hosts/nixbot.nix
-  --config-override="${XDG_CONFIG_HOME:-$HOME/.config}/abird/az/pvl-known-hosts.nix"
-  --host="$host" --require-hosts="$host" --strategy=nix --build-host=local --route=default
+  --host="$host" --require-hosts="$host" --strategy=nix --build-host=local
   --build-jobs=1 --build-plan-jobs=1 --deploy-jobs=1 --verify-jobs=1)
 nix run --no-write-lock-file .#az -- fleet plan "${args[@]}"
 # Only with explicit approval for that host, revision and maintenance window:
@@ -39,6 +36,10 @@ and reviewed SHA. Require `acquired` for the selected host, not just exit zero:
 an optional target can be unavailable. Prepare releases its GC lease on exit.
 For a delayed switch, retain the exact target with a separate, verified GC root
 on the host, not a system profile. Recheck admission at deploy time.
+
+Keep the native host-local lock enabled, including when deploying A1 from A1.
+The controller and self-target must share the same lock. Do not change its
+permissions, replace it or use `--skip-global-lock` on a self-deploy.
 
 Never change launchers to bypass a refusal. Keep the installed X2 Bash caller
 out of bound activation until it has been updated and qualified. L5 is optional
@@ -159,21 +160,10 @@ the VK systems, X2 or the Abird underlay.
 
 ### A1 workstation
 
-**Access.** Use the signed Pvl AZ CLI and `hosts/nixbot.nix`. Set
-`AZ_CONFIG_OVERRIDE` to a private Nix overlay containing only
-`hosts.pvl-a1.knownHosts` with the previously verified public SSH host entry.
-The inventory otherwise uses first-contact trust. Confirm `host show` resolves
-`nixbot@pvl-a1` with strict checking. From the Pvl checkout:
+**Access.** Check the inventory's `nixbot@pvl-a1` route from the Pvl checkout:
 
 ```sh
-set -eu
-: "${AZ_CONFIG_OVERRIDE:?set the verified host-key overlay first}"
-export AZ_CONFIG_OVERRIDE
-az --config "$PWD/hosts/nixbot.nix" --json host show pvl-a1 |
-  jq -e '.user=="nixbot" and .address=="pvl-a1" and .operator_user==null
-    and .operator_identity_file==null and .host_key_check==null
-    and .known_hosts_file!=null' >/dev/null
-az --config "$PWD/hosts/nixbot.nix" host exec pvl-a1 -- bash -ec '
+nix run --no-write-lock-file .#az -- --config "$PWD/hosts/nixbot.nix" host exec pvl-a1 -- bash -ec '
   test "$(hostname -s)" = pvl-a1
   test "$(id -un)" = nixbot
   sudo -n true
@@ -203,7 +193,7 @@ Do not replay it on 1220, deploy `46f76cf71` directly or bypass a refusal.
    before reopening.
 3. **Deploy twice, verify each.** Use a clean disposable clone of the signed
    release. Isolate runtime and cleanup from the real checkout; never supply
-   `NIXBOT_REPO_WORKTREE_ROOT`. Use the pinned overlay, full release SHA,
+   `NIXBOT_REPO_WORKTREE_ROOT`. Use the full release SHA,
    `--host=pvl-a1 --require-hosts=pvl-a1 --build-host=local --route=default` and
    `--strategy=nix --goal=switch --no-rollback`. First use `678ab4ad0`'s Bash
    Nixbot with `--nix-config=pvl-a1-bridge` and no repo-script re-exec. Then use
@@ -263,23 +253,19 @@ system, profile and loader default matched 253. The subsequent reboot confirmed
 252's bridge recognition or restart exceptions. Do not replay 251, stop AZ units
 or delete recovery generations to remove compatibility.
 
-**A1 operator constraints at AZ `a68c8b7`:** Use a short private runtime path
-for SSH control sockets and an explicit private overlay with the verified L5
-host key. The CLI tries to chmod `/dev/shm/nixbot-host-local.lock.d` even when
-already root-owned and mode 0755. Do not replace it or change permissions. If
-using `--skip-global-lock`, the parent must first verify that exact directory
-and hold its exclusive flock continuously until the CLI exits. Otherwise stop.
+Keep runtime paths short enough for SSH control sockets. Follow the
+[routine locking procedure](#routine-operator-deploy) on A1.
 
 1. **Prepare from A1.** Use a clean checkout of the reviewed signed Pvl commit
    and its locked CLI. Check the running and persistent paths against the last
    accepted system. Keep it available for recovery. Verify independent access,
    AC power, sleep exclusion and a window for both web sessions to disconnect.
    Keep CI paused and exclude other writers through acceptance.
-2. **Recheck the target.** Verify the L5 host key on the selected route and
-   actual `nixbot` login, sudo and loader default. Check configured status v3,
-   the ten expected resources, jobs, holds, grants, deferrals, lock identities,
-   activation records and current readiness under exclusion. Stop on drift or
-   pending work. Keep `/var/lib/abird-host-agent` and its backups on `/`.
+2. **Recheck the target.** Verify the L5 `nixbot` login, sudo and loader
+   default. Check configured status v3, the ten expected resources, jobs, holds,
+   grants, deferrals, lock identities, activation records and current readiness
+   under exclusion. Stop on drift or pending work. Keep
+   `/var/lib/abird-host-agent` and its backups on `/`.
 3. **Plan one host.** Set `host=pvl-l5` in the
    [operator procedure](#routine-operator-deploy). Require exactly L5 despite
    optional inventory policy. Verify the full SHA, system path, transferred
