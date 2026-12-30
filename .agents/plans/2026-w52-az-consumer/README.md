@@ -10,9 +10,10 @@ substitution; never forward operator credentials to CI.
 
 ## Current state
 
-All seven installed hosts run AZ agents. The bridges are retired. Preserve the
-installed state roots and recovery pairs. L5 switched to generation 253 and
-subsequently booted it successfully. See the [live checklist](TODO.md),
+All seven installed hosts run AZ agents without bridges. Preserve the installed
+state roots and recovery pairs until a separate offline cutover. Production CI
+is independent of the state move. Qualify runner dependencies without the
+controller before testing restricted ingress. See the [live checklist](TODO.md),
 [operator deployment](../../docs/playbooks/nixbot-deploy.md#routine-operator-deploy)
 and [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 

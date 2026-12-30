@@ -59,23 +59,69 @@ Base: `678ab4ad0`
   `a9925f2`. Keep normal locking and inventory SSH defaults on A1. No other
   inputs changed.
 
+### `232d0f794` — published operator guidance and fleet rollout
+
+- Document native locking and default SSH. All seven running systems and
+  profiles match this revision. X2 has the patched caller. No bridge or
+  state-root change.
+
+### `58f51cf28` — isolated runner qualification
+
+- Add manual, read-only `nix-deps.yaml` for an exact Pvl commit. No production
+  environment or controller access.
+
 ## Uncommitted
 
-- [ ] Qualify `.#lint` and `.#nixbot` dependencies on a clean hosted runner.
-      Verify the exact published Pvl checkout as `nixbot` on X2. Repeat the cold
-      AZ source check for any new pin.
-- [!] Keep production Nixbot disabled. The patched caller is built, not
-  installed. Obtain separate approval for an X2 switch, then verify the live
-  package and restricted ingress. Enabling and dispatching require separate
-  approval. See
+- [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
+  `master` for the full deployed SHA. No existing run or eligible PR for
+  `232d0f794`. The local checks below are not a hosted pass.
+- [!] Production `nixbot.yaml` remains manually disabled, no incomplete runs.
+  The live GitHub → Tailscale → X2 route and credentialed builder still require
+  separate approval to enable and then dispatch a one-host dry run. See
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
-
-Keep all seven `retainedAgent` bindings, locks, backups, activation records and
-paired guest recovery points. A
-[state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root)
-requires separate offline maintenance; it is not cleanup or a CI prerequisite.
+- [!] Live
+  [state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root):
+  separate signed release, maintenance windows, independent console access and
+  fresh recovery pairs required. Keep all seven `retainedAgent` bindings, locks,
+  backups and activation records until cutover. Not a CI prerequisite.
 
 ## Tests and verification
+
+### 2026-12-30 — `232d0f794` / AZ `060ebd6`
+
+- [x] Current and profile match exact systems: A1 1222, L5 254, X2 1020, Vlab
+      188, Vlab-1 187, VK 185 and VK-1 184. Managers healthy, readiness,
+      watchers and holds gates active. Booted paths still older. All physical
+      kernels, initrds and parameters match. Guest checks via X2; the X2 server
+      certificate mismatch on A1’s direct Incus route remains unresolved.
+- [x] All seven live trees: eight root-owned directories and three empty
+      single-link locks, no canonical peer. Expected `/` or guest `/var/lib`
+      mount. Metadata only, not a writer fence. No-IFD evaluation at a fixed
+      revision: defaulting the agent changes its authority and backup root, not
+      controller, placement, 49 resource declarations or empty desired sets.
+- [x] Built both configured readers for physical hosts and guests. Networkless
+      tmpfs per host: actual state and authority checks accepted matching pairs
+      and refused mixed pairs. Forward and reverse rename preserved all 11
+      identities and empty status v3. Checked dangling peer, busy lock and
+      unexpected payload cases. Synthetic state, not a signed system build,
+      restore or boot.
+- [x] X2 `nixbot`: exact clean Pvl checkout over configured SSH and anonymous
+      HTTPS. Both X2 and A1 independently fetched locked GitHub AZ in empty
+      stores without substitutes and rehashed the source against `flake.lock`.
+      Full X2 mirror and tracking ref match master. Repeat on repin.
+- [x] A1 anonymous depth-two checkout with fresh home and cache, existing Nix
+      build store: `nix run .#lint -- deps`, `nix run .#nixbot -- deps` and
+      workflow `nix run .#lint` passed (diff mode, seven hosts). Tested the new
+      workflow shell steps, including rejection of invalid or mismatched SHAs.
+- [x] X2 has exactly one matching restricted entry. Loopback OpenSSH with test
+      keys, installed wrapper derivation, private full mirror and local builder:
+      rejected local-only `tofu`; `build --dry` selected only A1 and returned
+      its exact running system. Default remote builder stopped without a deploy
+      identity. Two-revision fixture `deploy --dry` built only the requested
+      non-tip host revision, printed the fixed PATH and left no activation
+      records or run worktrees. No production ingress or switch.
+- [x] Locked AZ `nix build --no-link`: `az-agent`, `az-agent-generation`,
+      `nixbot-helper`, `nixbot-runtime`, `nixbot-module`, `az-cli-publication`.
 
 ### Native self-deploy lock
 

@@ -41,9 +41,9 @@ Keep the native host-local lock enabled, including when deploying A1 from A1.
 The controller and self-target must share the same lock. Do not change its
 permissions, replace it or use `--skip-global-lock` on a self-deploy.
 
-Never change launchers to bypass a refusal. Keep the installed X2 Bash caller
-out of bound activation until it has been updated and qualified. L5 is optional
-in inventory. Require independent access, explicit selection and a window for
+Never change launchers to bypass a refusal. X2 has the patched Bash caller;
+production CI remains separate from native operator deploys. L5 is optional in
+inventory. Require independent access, explicit selection and a window for
 possible Pi Web and DSH Web restarts.
 
 `hosts/nixbot.nix` selects `master` for projection publication. This does not
@@ -61,25 +61,33 @@ Keep `nixbot.yaml` disabled. The workflow is manual on `master`, requires a host
 selection and defaults to dry. There is no push trigger. Check the workflow
 state and **all** non-completed runs before any approved window.
 
-1. **Runner source.** The runner evaluates `.#lint` and `.#nixbot` before SSH
-   ingress. Qualify both `deps` commands at the reviewed Pvl revision on a clean
-   hosted runner, including PR workflows. Never use the controller ingress key
-   to fetch sources.
-2. **Controller source.** As `nixbot` on X2, verify the exact Pvl checkout and
-   AZ revision and NAR hash without forwarding or relying on a warm cache.
-   Repeat for a new AZ pin. A mirror refresh or binary substitution alone does
-   not test source access.
+1. **Runner source.** After publication and approval, run `nix-deps.yaml` from
+   `master` with `sha` set to the reviewed full Pvl commit. Require a successful
+   `deps` job, not a skipped workflow. It checks the detached HEAD and runs both
+   `.#lint` and `.#nixbot` dependency commands without changing the lock. No
+   `prod` environment, Tailscale or controller key. This qualifies the shared
+   runner dependencies, not the PR triggers or production transport.
+2. **Controller source.** As `nixbot` on X2, verify a fresh checkout over the
+   configured Git SSH route without forwarding. Separately prefetch the locked
+   GitHub AZ revision with a clean home, empty store and no substitutes. Compare
+   the NAR hash with `flake.lock`. Repeat on repin. Keep the managed mirror
+   full: the runner’s depth-two checkout can lack history required by Nix in a
+   linked controller worktree.
 3. **Installed launcher.** CI normally uses X2's installed Bash Nixbot. The
    selected checkout supplies the configuration; CI does not request
    `--use-repo-script`. A consumer repin alone cannot fix the running caller. AZ
    `588a0f8` sets the system PATH in both transient deploy and rollback units so
-   admission can find `stat`. After an approved X2 switch, compare the live
-   forced-command caller with the pinned package. Verify a matching binding and
-   a real refusal in isolation. Do not change the manager's global PATH.
-4. **Approval.** Validate restricted ingress, exact SHA and host selection with
-   isolated state first. Get explicit approval to enable, then separately to
-   dispatch a scoped dry run. Review the result before requesting a live run. A
-   dry run does not exercise activation or authorize a switch.
+   admission can find `stat`. X2 generation 1020 has this fix via `060ebd6`.
+   After updates compare the installed key restrictions, forced command and
+   package with the pinned outputs. Verify a matching binding and a real refusal
+   in isolation. Do not change the manager’s global PATH.
+4. **Approval.** Validate the forced command, SHA and host selection with
+   isolated state first. Get explicit approval to enable `nixbot.yaml`, then
+   separately to dispatch a one-host dry run. Start with `build` and verify the
+   selected host, revision and system path. Even dry runs can need controller
+   credentials for the configured builder; `deploy --dry` also resolves host
+   identity material. A local builder test does not cover those routes. Review
+   the result before any further dispatch. Dry runs do not test activation.
 
 ## First AZ transition
 
@@ -323,26 +331,37 @@ directory removal or reboot.
 
 ### Changing the installed agent root
 
-Use a separate signed maintenance release, not a routine `fleet deploy`. On
-2026-12-25 all seven installed trees had eight directories and three empty
-locks, with no backup payloads. The canonical projection preserved every
-resource ID and had no desired operations. This is not a writer fence.
+Use a separate signed maintenance release, not a routine `fleet deploy`.
+`232d0f794` plus the AZ default changes the agent authority on **every** host.
+The controller authority, placement, 49 resource declarations and empty desired
+sets stay the same. Only `backup_root` changes in the resource manifests at a
+fixed revision. Both directions fail the running generation’s authority check;
+`prepare` or a bootloader refresh is not a staging route across this boundary.
 
 1. Remove `retainedAgent` from the selected modules in `hosts/default.nix` only
    for the cold transition. Compare manifests, including the change to
-   `/var/lib/az/agent/backups`. Keep both exact system closures and selectors.
-   Rehearse restore, forward and reverse admission against isolated state first.
+   `/var/lib/az/agent/backups`. Build and retain both exact signed closures,
+   profile targets and boot selectors independently. Rehearse restore, forward
+   and reverse checks against isolated state first. Start with Vlab and nested
+   VK, then Vlab-1 and delegated VK-1. Keep X2 available to recover guests; do
+   the physical machines individually from another controller.
 2. Pause intake and exclude deploys, logins, boot and parent reconciliation.
    Drain both watchers and all submissions; check for open handles and waiters,
-   not just locks. Stop if anything differs from the qualified empty layout. Use
-   the paired guest recovery procedure above. Physical hosts require independent
-   console, disk unlock and boot selection; L5 cannot be its own sole recovery
-   path.
+   not just locks. Require exactly the root, `holds`, `declaration-releases`,
+   `activation-authorizations`, `desired-resource-state-receipts`,
+   `desired-resource-state-deferrals`, `jobs` and `backups` directories. Only
+   three empty, single-link regular files: `state.lock`, `jobs/jobs.lock` and
+   `jobs/execution.lock`. Record device, inode, ownership and mode for all 11.
+   Stop on any other content or mount. Take fresh paired guest recovery points.
+   Physical hosts require independent console, disk unlock and boot selection;
+   L5 cannot be its own sole recovery path.
 3. With the system offline, verify the actual mount (`/var/lib` on guests, `/`
    on physical hosts), root ownership and absent destination, including links.
-   Move the intact tree on that filesystem under root-controlled `/var/lib/az`,
-   preserving directory and lock identities. Never merge, copy across
-   filesystems, symlink, or leave two defaults. Select the matching init.
+   Require a real root-owned `/var/lib/az` without group or other write access.
+   Rename the intact tree on that filesystem with no replacement or copy
+   fallback. Compare all 11 identities and require the old name absent. Never
+   merge, symlink or leave two defaults. Select the matching profile and exact
+   init together before boot.
 4. Verify profile, booted and running generations, mounts, backup binding,
    original locks, fresh readiness, status v3, both watchers, user services,
    networking and application health before releasing writers. If verification
