@@ -84,6 +84,11 @@ Base: `678ab4ad0`
   switch refusal, lock contention, recovery before activation, and forward and
   reverse switches preserving state identities.
 
+### `ad82eb8c1` — A1 canonical agent state
+
+- Default A1 to `/var/lib/az/agent` and its `backups/`. Keep X2, L5 and all four
+  guests on the existing binding.
+
 ## Uncommitted
 
 - [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
@@ -93,15 +98,37 @@ Base: `678ab4ad0`
   The live GitHub → Tailscale → X2 route and credentialed builder still require
   separate approval to enable and then dispatch a one-host dry run. See
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
-- [!] Live
-  [state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root):
-  Deploy `bb4805edc` on A1 at the old path first. Verify the switch before
-  running `az agent relocate` with the A1-only successor. Pi Web restarts;
-  operate independently of it. Check lock identities, readiness, services and
-  boot selection after each switch. Retain the other six bindings. Not a CI
-  prerequisite.
+- [~] X2 and four guests: prepare the five-host
+  [state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root).
+  Use `ad82eb8c1` at existing paths first. Publish the new binding and switch
+  only in an approved window. Verify each host before advancing.
+- [!] L5 excluded. Retain its installed agent path until a separate window.
 
 ## Tests and verification
+
+### 2026-12-30 — X2 and guest preflight
+
+- [x] `az fleet plan` at `ad82eb8c1` selected exactly X2 and the four guests.
+      Inventory SSH: matching profiles and boot selections, idle state on the
+      expected mounts, no canonical peers. Verified guest controllers, sole
+      volume attachments and retained recovery pairs. No restore or switch.
+- [x] Local builds matched all five running systems. Built `ad82eb8c1` and
+      unsigned target previews. Resource declarations, placement and Incus
+      lifecycle units unchanged. X2 and Vlab tunnel gates change. Recheck the
+      exact signed targets before use.
+
+### 2026-12-30 — A1 relocation / AZ `19142fc`
+
+- [x] GitHub verified both signed Pvl revisions. Push lint, exact A1 builds,
+      `pvl-az-bindings` and `pvl-nixos-core` passed. Seven bindings evaluated;
+      only A1 changed.
+- [x] Independent `az fleet deploy` to 1223 (`bb4805edc`), then local
+      `az agent relocate` to 1224 (`ad82eb8c1`). Verified both switches:
+      current, profile and boot default matched, booted stayed 1218. All 11
+      identities preserved, old root absent after relocation. Ready, 10
+      resources, no jobs, holds or deferrals. Pi Web HTTP 200 after both
+      restarts; desktop session unchanged, watchers and managed services active,
+      no failed units.
 
 ### 2026-12-30 — `232d0f794` / AZ `060ebd6`
 

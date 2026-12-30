@@ -302,14 +302,14 @@ directory removal or reboot.
 - **2026-12-25, excluding L5:** A1, X2, both Vlabs and both VKs passed AZ
   readiness and status checks on `8976be404` after removal of the empty
   `/etc/abird-host-agent` directories and A1's empty `/run/abird-host-agent`.
-  Each live `/var/lib/abird-host-agent` still contains three empty locks and no
+  Each `/var/lib/abird-host-agent` then contained three empty locks and no
   payloads. The [pilot](#pilot-recovery-on-x2) and [VK](#vk-guest-window)
   recovery pairs cover whole guests, not just the agent.
-- `hosts/default.nix` binds only installed machines to their existing agent
-  directory. New machines take AZ’s defaults. Never create a parallel
-  `/var/lib/az/agent` or change the backup root as part of a software switch.
-  Recheck the actual mount, ownership, holds, jobs, locks, grants, receipts,
-  backups and private build stores under exclusion. Preserve the lock inodes.
+- `hosts/default.nix` retains the old path on L5. A declared default is not
+  proof of a completed move. Never create a parallel `/var/lib/az/agent` or
+  change the backup root as part of a software switch. Recheck the actual mount,
+  ownership, holds, jobs, locks, grants, receipts, backups and private build
+  stores under exclusion. Preserve the lock inodes.
 - Use the configured system agent, not the unbound package. Verify status v3,
   exact revision, resource IDs, deferrals and holds. Keep Nixbot’s
   `/var/lib/nixbot/activation-results` separate and intact.
@@ -335,19 +335,30 @@ Use `az agent relocate` for an idle, same-filesystem move. A normal
 `fleet deploy` or boot into the other generation is not a migration. See the
 pinned AZ `pkgs/az-cli/docs/state-cutover.md`.
 
-**A1:** Start with signed `bb4805edc` (AZ `19142fc`) at the existing path. The
-earlier pair using `747531d` was not deployed. Preview the switch. A changed
-system `PATH` can restart Pi Web even when its package is unchanged. Deploy from
-outside that service during an approved window.
+**A1 complete:** 1222 → 1223 (`bb4805edc`, AZ `19142fc`) → 1224 (`ad82eb8c1`).
+The fleet receipt is for 1223. Local relocation selected 1224 and
+`/var/lib/az/agent`. Do not replay the bridge or boot the old binding.
+
+**X2 and four guests:** `ad82eb8c1` retains their installed paths. Use that
+signed release for the first switch on all five before any relocation. Exclude
+A1 and L5. Inspect Incus lifecycle triggers and preserve guest UUIDs and PIDs.
+Move one host at a time: X2, Vlab, nested VK, Vlab-1, delegated VK-1. Verify
+X2's loader default and each guest's `/sbin/init` against its new system, not
+just the profile. Do not restart guests or replay the old cold handoff.
+
+Preview each switch. A changed system `PATH` can restart Pi Web even when its
+package is unchanged. Run independently of Pi Web in an approved window. If the
+client disconnects, check the independent service journal and live state before
+considering another action.
 
 1. Deploy the signed AZ update **with the existing binding** on the selected
    host. Check agent readiness, a settled deployment, matching current system
    and profile, and `/etc/az/agent/state-directory`. Retain this system for
    reversal.
-2. In a second signed revision, remove `retainedAgent` for that host only in
-   `hosts/default.nix`. Build its exact toplevel without activating it. Review
-   service changes, resources, controller binding and the new backup root
-   `/var/lib/az/agent/backups`. Keep submissions, competing deploys, direct
+2. In a second signed revision, remove `retainedAgent` only for the approved
+   hosts in `hosts/default.nix`. Build each exact toplevel without activating
+   it. Review service changes, resources, controller binding and the new backup
+   root `/var/lib/az/agent/backups`. Keep submissions, competing deploys, direct
    writers, reboots and any parent reconciliation paused.
 3. Require an absent destination, empty desired sets, no jobs or holds, and just
    the eight directories and three empty mutexes (`state.lock`,
