@@ -291,11 +291,13 @@ Keep runtime paths short enough for SSH control sockets. Follow the
    approved recovery. A rejection before switch does not call for another
    deployment. Do not force a profile rollback.
 
-**Canonical storage is separate.** Only a
-[maintenance release](#changing-the-installed-agent-root) can drop L5's
-`retainedAgent` binding. Leave the other six hosts and the user's standalone
-workflow store alone. The ordinary update does not authorize a state move,
-directory removal or reboot.
+**L5 first switch complete.** Generation 255 (`789fd7a65`) runs at the retained
+path. Do not repeat the fleet switch. Keep 255 for reversal. For the remaining
+[state move](#changing-the-installed-agent-root), use a new signed release and
+`az agent relocate` from an independent session on AC with sleep inhibited.
+Expect one more Pi Web and DSH Web restart. Verify availability again before
+closing the window. Leave the other six hosts and standalone workflow store
+alone.
 
 ## Retained state
 
@@ -305,11 +307,11 @@ directory removal or reboot.
   Each `/var/lib/abird-host-agent` then contained three empty locks and no
   payloads. The [pilot](#pilot-recovery-on-x2) and [VK](#vk-guest-window)
   recovery pairs cover whole guests, not just the agent.
-- `hosts/default.nix` retains the old path on L5. A declared default is not
-  proof of a completed move. Never create a parallel `/var/lib/az/agent` or
-  change the backup root as part of a software switch. Recheck the actual mount,
-  ownership, holds, jobs, locks, grants, receipts, backups and private build
-  stores under exclusion. Preserve the lock inodes.
+- L5 generation 255 retains the old path. A declared default is not proof of a
+  completed move. Never create a parallel `/var/lib/az/agent` or change the
+  backup root as part of a software switch. Recheck the actual mount, ownership,
+  holds, jobs, locks, grants, receipts, backups and private build stores under
+  exclusion. Preserve the lock inodes.
 - Use the configured system agent, not the unbound package. Verify status v3,
   exact revision, resource IDs, deferrals and holds. Keep Nixbot’s
   `/var/lib/nixbot/activation-results` separate and intact.
@@ -339,12 +341,17 @@ pinned AZ `pkgs/az-cli/docs/state-cutover.md`.
 The fleet receipt is for 1223. Local relocation selected 1224 and
 `/var/lib/az/agent`. Do not replay the bridge or boot the old binding.
 
-**X2 and four guests:** `ad82eb8c1` retains their installed paths. Use that
-signed release for the first switch on all five before any relocation. Exclude
-A1 and L5. Inspect Incus lifecycle triggers and preserve guest UUIDs and PIDs.
-Move one host at a time: X2, Vlab, nested VK, Vlab-1, delegated VK-1. Verify
-X2's loader default and each guest's `/sbin/init` against its new system, not
-just the profile. Do not restart guests or replay the old cold handoff.
+**X2 and four guests complete:** `ad82eb8c1` at the old path, then `789fd7a65`
+via `az agent relocate`. X2 1022, Vlab 190, nested VK 187, Vlab-1 189 and
+delegated VK-1 186. Guest UUIDs and PIDs unchanged. Verify X2's loader default
+and each guest's `/sbin/init`, not just the profile. Only L5 retains the old
+path.
+
+After local relocation, `az fleet plan` can report `recovery=Blocked` for the
+**previous** fleet attempt. Check that it completed successfully, its writer is
+inactive and its requested path is the bridge. Verify the new system, profile,
+boot selection and agent independently. Do not resume the old attempt. A fresh
+plan still requires compatible ownership and exact admission.
 
 Preview each switch. A changed system `PATH` can restart Pi Web even when its
 package is unchanged. Run independently of Pi Web in an approved window. If the

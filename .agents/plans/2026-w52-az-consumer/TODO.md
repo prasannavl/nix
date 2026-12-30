@@ -89,6 +89,11 @@ Base: `678ab4ad0`
 - Default A1 to `/var/lib/az/agent` and its `backups/`. Keep X2, L5 and all four
   guests on the existing binding.
 
+### `789fd7a65` — X2 and guest canonical agent state
+
+- Default X2, Vlab, VK, Vlab-1 and VK-1 to `/var/lib/az/agent`. Keep L5 on the
+  retained path. No change to A1 or the AZ pin.
+
 ## Uncommitted
 
 - [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
@@ -98,15 +103,30 @@ Base: `678ab4ad0`
   The live GitHub → Tailscale → X2 route and credentialed builder still require
   separate approval to enable and then dispatch a one-host dry run. See
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
-- [~] X2 and four guests: prepare the five-host
-  [state move](../../docs/playbooks/nixbot-deploy.md#changing-the-installed-agent-root).
-  Use `ad82eb8c1` at existing paths first. Publish the new binding and switch
-  only in an approved window. Verify each host before advancing.
-- [!] L5 excluded. Retain its installed agent path until a separate window.
+- [~] L5
+  [first switch complete](../../docs/playbooks/nixbot-deploy.md#l5-after-generation-252).
+  Recheck generation 255 before the local move to the signed target. Verify
+  state, web services and boot selection. Do not repeat the bridge deployment.
 
 ## Tests and verification
 
-### 2026-12-30 — X2 and guest preflight
+### 2026-12-30 — L5 preparation and first switch
+
+- [x] Read-only `az fleet plan` selected only L5. Generation 254 current,
+      profile and loader default; booted 253. Agent idle, no canonical peer. Pi
+      Web HTTP 200. Both web service invocations, boot ID and all 11 state
+      identities unchanged across preparation.
+- [x] A1 local builds: exact 254, signed `789fd7a65` at the old path and
+      isolated unsigned canonical preview. Same boot artifacts, ten resources
+      and placement. Both web units change only `PATH` at each step.
+- [x] Matched 4,459 registered closure entries for the signed bridge and CLI.
+      L5-only `az fleet deploy` on AC with sleep inhibited: 254 → 255. Receipt,
+      current, profile and boot default matched `789fd7a65`. Booted still 253.
+      All 11 state identities preserved at the old path. Both managers healthy,
+      10 resources and no jobs, holds or deferrals. Pi Web and Open WebUI HTTP
+      200; DSH expected 401 locally and over HTTPS. Sleep inhibitor released.
+
+### 2026-12-30 — X2 and guest relocation
 
 - [x] `az fleet plan` at `ad82eb8c1` selected exactly X2 and the four guests.
       Inventory SSH: matching profiles and boot selections, idle state on the
@@ -114,8 +134,17 @@ Base: `678ab4ad0`
       volume attachments and retained recovery pairs. No restore or switch.
 - [x] Local builds matched all five running systems. Built `ad82eb8c1` and
       unsigned target previews. Resource declarations, placement and Incus
-      lifecycle units unchanged. X2 and Vlab tunnel gates change. Recheck the
-      exact signed targets before use.
+      lifecycle units unchanged. X2 and Vlab tunnel gates change.
+- [x] Push lint and GitHub signature verified. Built `789fd7a65`, checked the
+      signed systems and staged closure registrations. `az fleet deploy` to
+      `ad82eb8c1` on all five, then `az agent relocate` one at a time: X2 1020 →
+      1021 → 1022, Vlab 188 → 189 → 190, VK 185 → 186 → 187, Vlab-1 187 → 188 →
+      189, VK-1 184 → 185 → 186.
+- [x] Current, profile, X2 loader and guest init selectors matched. All 55 state
+      identities preserved; no old trees, jobs, holds or deferrals. No failed
+      units. All 21 X2 ready targets active, mirror at `789fd7a65`, both tunnels
+      registered. Guest UUIDs and PIDs unchanged. No reboot. Fresh plan
+      compatible; completed fleet receipts belong to the bridge.
 
 ### 2026-12-30 — A1 relocation / AZ `19142fc`
 

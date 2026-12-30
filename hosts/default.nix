@@ -6,8 +6,6 @@
 }: let
   mkPvlHost = args:
     mkNixosSystem (args // {stack = stacks.pvl;});
-  # Keep L5 at its installed path until it moves with az agent relocate.
-  retainedAgent.services.abird.az-agent.stateDirectory = "/var/lib/abird-host-agent";
 in {
   pvl-a1 = mkPvlHost {
     hostName = "pvl-a1";
@@ -21,7 +19,7 @@ in {
 
   pvl-l5 = mkPvlHost {
     hostName = "pvl-l5";
-    modules = [./pvl-l5 retainedAgent];
+    modules = [./pvl-l5];
   };
 
   pvl-vlab = mkPvlHost {
