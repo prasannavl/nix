@@ -40,23 +40,24 @@ repository acceptance is injected, not an import from a portable owner.
 The repository prefix belongs in a subdirectory, not merely a sibling filename.
 Do not create an identity directory when its contents can be generic.
 
-- Never import a real repository declaration from an extractable `ab/**` test.
-  For example, `ab/services/kanidm/tests/` is portable. Cross-component
-  integration stays under `lib/tests/`; real PVL package/topology assertions
-  live under `lib/tests/repository/pvl/`.
-- Keep language fixtures with the implementation (for example
-  `ab/core/packaging/rust/tests/`). See
+- Never import real repository declarations into portable component tests such
+  as AZ’s `lib/services/kanidm/tests/`. Pvl integration stays under
+  `lib/tests/`; real PVL package/topology assertions live under
+  `lib/tests/repository/pvl/`.
+- Keep language fixtures with the implementation (for example AZ’s
+  `lib/core/packaging/rust/tests/`). See
   [language packaging](language-packaging.md).
-- Exercise GC mechanics in `ab/system/nix/tests/`; assert the actual PVL builder
-  defaults in `lib/tests/pvl/nix-builder-gc-coordination.nix`. Do not equalize
-  production host policy to equalize tests.
+- Exercise GC mechanics in AZ’s `lib/system/nix/tests/guarded-gc.nix`; assert
+  the actual PVL builder defaults in
+  `lib/tests/pvl/nix-builder-gc-coordination.nix`. Do not equalize production
+  host policy to equalize tests.
 - Test upstream-following source recipes with their `lib/ext/<unit>/` owner;
-  test the shared update engine under `ab/repo/update/tests/`, actual policy in
+  test the shared update engine in AZ’s `lib/repo/update/tests/`, Pvl policy in
   `lib/tests/repository/pvl/update/`, and operational helpers with their
   `scripts/ops/` owner.
 - Shared Nixbot ordering and packaging tests use neutral fixtures/contracts.
-  Only the private migration-ledger assertion and its ledger belong under
-  `pkgs/tools/nixbot/tests/abird/`.
+  Only the private migration-ledger assertion and its ledger belong under AZ’s
+  `pkgs/nixbot/tests/abird/`.
 - Reusable Rust/Bash route data belongs inside the Rust package source boundary,
   with an explicit copy into the Bash sandbox. Generic tests never parse a
   private migration ledger as their fixture source.
@@ -65,7 +66,7 @@ Do not create an identity directory when its contents can be generic.
 
 - Shared registration stays byte-identical and never names repository identity
   paths. Nix identity checks enter through the repository-owned
-  `lib/repo-checks.nix`, injected by `flake.nix` into shared assembly. Default
+  `lib/repo-checks.nix`, passed by Pvl’s `lib/root.nix` to `ab.mkFlake`. Default
   injection is empty; identity sources must have disjoint check names.
 - Repository composition may register service, library and script identity
   checks directly or through owned aggregators. Keep each check reachable
@@ -110,24 +111,21 @@ acceptance, use `lib/tests/repository/<identity>/extended.nix` beside the
 routine `default.nix`. This file registers named derivations; the fixtures keep
 their ordinary feature names. Do not add an empty identity registry.
 
-A manifest with only generic suites passes `import ./lib/extended-checks.nix` as
-`repositoryExtendedChecksFor`. A manifest with local suites composes them
-explicitly, for example:
+Pvl’s [lib/root.nix](../../../lib/root.nix) binds `ab = az.lib` and passes this
+callback to `ab.mkFlake`:
 
 ```nix
-repositoryExtendedChecksFor = args:
-  import ./lib/extended-checks.nix (args // {
-    repositorySuites = import ./lib/tests/repository/abird/extended.nix args;
-  });
+extendedChecks = args: import ./extended-checks.nix (args // {inherit ab;});
 ```
 
-The local registry receives `{ pkgs, packageSet }`. Keep product-specific checks
-out of the shared registry and use distinct names. The shared registry builds
-`all` once; neither set may supply `all` or shadow a suite from the other set.
-Non-Linux sets are empty without evaluating Linux-only package dependencies. If
-a new shared name overlaps an existing product check, give the product check an
-identity-prefixed name and update its callers in the same change. A passing
-generic fixture is not a substitute for product acceptance.
+Pvl uses only the shared suites. To add local suites, pass their named
+derivations as `repositorySuites` (default `{}`) to `lib/extended-checks.nix`.
+The shared registry builds `all` once; neither set may supply `all` or shadow a
+suite from the other set. Non-Linux sets are empty without evaluating Linux-only
+package dependencies. If a new shared name overlaps an existing product check,
+give the product check an identity-prefixed name and update its callers in the
+same change. A passing generic fixture is not a substitute for product
+acceptance.
 
 ## Documentation and maintenance
 

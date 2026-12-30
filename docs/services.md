@@ -90,16 +90,16 @@ config = lib.mkIf cfg.enable {
 
 ## Shared service checks
 
-The [PostgreSQL allocation compiler](../ab/services/postgres/README.md) is
-available without selecting a database or changing a host's HBA rules. In this
-repository its routine check is `checks.x86_64-linux.lib-postgres-policy`. The
-separate PostgreSQL 18 rehearsal in the component guide uses disposable state;
-the routine check does not run it.
+AZ paths are relative to the `az` input pinned in [flake.lock](../flake.lock).
 
-For Vector, start with the [agent and hub guide](observability.md) and the
-[request-storage fixture](../ab/services/observability/tests/request-storage.nix).
-The host examples named in the shared component README belong to the Abird
-repository, not to a PVL deployment.
+AZ’s `lib/services/postgres/tests/fixture.nix` checks the PostgreSQL allocation
+compiler without selecting a database or changing a host's HBA rules. See
+`lib/services/postgres/README.md` in AZ for the separate PostgreSQL 18 rehearsal
+using disposable state.
+
+For Vector, start with the [agent and hub guide](observability.md) and AZ’s
+request-storage fixture at
+`lib/services/observability/tests/request-storage.nix`.
 
 ## Further Reading
 
@@ -189,4 +189,4 @@ With the native NixOS option exposed by the module:
 - `pkgs/examples/hello-rust/flake.nix`
 - `lib/project.nix`
 - `pkgs/manifest.nix`
-- `ab/repo/packages.nix`
+- AZ’s `lib/repo/packages.nix`

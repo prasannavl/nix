@@ -1,8 +1,8 @@
 # Language packaging ownership
 
-Package authors use the bound `ab` API curated by `ab/core/default.nix`, not the
-internal `pkg-helper.nix`. Portable implementations live under
-`ab/core/packaging/`:
+Package authors use the bound `ab` API curated by AZ’s `lib/core/default.nix`,
+not the internal `pkg-helper.nix`. These paths are relative to AZ’s
+`lib/core/packaging/`:
 
 | Owner                       | Responsibility                                                                            |
 | --------------------------- | ----------------------------------------------------------------------------------------- |
@@ -21,10 +21,11 @@ ordinary Nixpkgs builders unless the package needs a
 
 ## Web packages
 
-- [`ab.build.bun`](../../../ab/core/packaging/bun/README.md) builds locked Bun
-  packages. Use `ab.build.bun.webStatic` for a single deployable document root.
-  Each site's `default.nix` selects the sources, dependency hash, output
-  directory and project checks. Shared build phases live in `ab/`.
+- [`ab.build.bun`](https://github.com/abird-ai/az/blob/main/lib/core/packaging/bun/README.md)
+  builds locked Bun packages. Use `ab.build.bun.webStatic` for a single
+  deployable document root. Each site's `default.nix` selects the sources,
+  dependency hash, output directory and project checks. AZ owns the shared build
+  phases.
 - `ab.build.node.npm` is the bound Nixpkgs `buildNpmPackage` builder. A CLI can
   define its development shell, formatting and checks with
   `tooling = ab.web.devTools { src = ./.; };` and attach them using
@@ -33,11 +34,11 @@ ordinary Nixpkgs builders unless the package needs a
   build. `ab.package.wire` adds product-owned exports such as a built-asset
   preview, a deployment command or a NixOS module. Use `ab.build.staticWeb` for
   a site that serves live edits from the checkout.
-- [`ab.web.static.compose`](../../../ab/core/packaging/web/README.md) combines
-  selected files from finished outputs. `ab.web.tools.externalizeInlineScript`
-  can run in a package's install phase or a composed root's build hook. Use
-  `ab.web.tools.validateStaticRoot` to check local HTML references in the
-  finished tree; it does not run JavaScript.
+- [`ab.web.static.compose`](https://github.com/abird-ai/az/blob/main/lib/core/packaging/web/README.md)
+  combines selected files from finished outputs.
+  `ab.web.tools.externalizeInlineScript` can run in a package's install phase or
+  a composed root's build hook. Use `ab.web.tools.validateStaticRoot` to check
+  local HTML references in the finished tree; it does not run JavaScript.
 
 ## Composition
 

@@ -14,9 +14,9 @@ on a host.
 - duplicate exposed-port detection for declared host port/protocol pairs
 - deploy-time restart and recreate behavior
 
-`ab/runtime/podman/nixos.nix` owns the lifecycle module; `compose.nix`,
+AZ’s `lib/runtime/podman/nixos.nix` owns the lifecycle module; `compose.nix`,
 `quadlet.nix` and their shell helpers in the same directory implement the
-backends. `lib/podman.nix` adds the repository's firewall, nginx and tunnel
+backends. AZ’s `lib/flake/podman.nix` wires in the firewall, nginx and tunnel
 projections.
 
 ## Runtime Backends
@@ -175,13 +175,13 @@ Use one of these shapes:
 ### Updating image pins
 
 Put a shared service's default manifest in a Git-tracked regular file named
-`compose.yaml` under `ab/services/`. Declare each managed pin directly under its
-Compose service on a separate `image: registry/repository:tag` line. The updater
-checks these defaults even when every host has the service disabled or uses an
-override. Paths under `tests/`, `fixtures/` and `examples/` are excluded from
-shared discovery.
+`compose.yaml` under AZ’s `lib/services/`. Declare each managed pin directly
+under its Compose service on a separate `image: registry/repository:tag` line.
+AZ’s updater checks these defaults regardless of host usage, excluding `tests/`,
+`fixtures/` and `examples/`.
 
-Run `scripts/update.sh --only-images --report` to check versions,
+This repository’s updater reads evaluated host declarations and edits only local
+pins. Run `scripts/update.sh --only-images --report` to check versions,
 `scripts/update.sh --only-images --dry-run` to preview the source edits, or
 `scripts/update.sh --only-images` to apply them. A normal `scripts/update.sh`
 run includes image updates.
@@ -403,8 +403,8 @@ images or repo-tracked compose files.
 - host declarations: the host's imported service module, commonly
   `hosts/<host>/services.nix` or `hosts/<host>/services/default.nix`
 - host-local compose trees: `hosts/<host>/compose/<stack>/`
-- shared module and lifecycle helpers: `ab/runtime/podman/`
-- repository integration: `lib/podman.nix`
+- shared module and lifecycle helpers: AZ’s `lib/runtime/podman/`
+- projection wiring: AZ’s `lib/flake/podman.nix`
 
 ## Quick Links
 
@@ -1202,10 +1202,11 @@ services need a separate build step.
 
 ## Source Of Truth Files
 
-- `lib/podman.nix`
-- `ab/runtime/podman/nixos.nix`
-- `ab/runtime/podman/compose.nix` and `ab/runtime/podman/compose-helper.sh`
-- `ab/runtime/podman/quadlet.nix` and `ab/runtime/podman/quadlet-helper.sh`
-- `ab/runtime/podman/helper.sh`
+- AZ’s `lib/flake/podman.nix`
+- AZ’s `lib/runtime/podman/nixos.nix` and `lib/runtime/podman/helper.sh`
+- AZ’s `lib/runtime/podman/compose.nix` and
+  `lib/runtime/podman/compose-helper.sh`
+- AZ’s `lib/runtime/podman/quadlet.nix` and
+  `lib/runtime/podman/quadlet-helper.sh`
 - the host service module that declares `services.podman-compose.<stack>`
 - `hosts/nixbot.nix`

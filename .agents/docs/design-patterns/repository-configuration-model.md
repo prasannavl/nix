@@ -79,8 +79,8 @@ The static registry's `ab.repo.config` validates and normalizes that manifest:
 ```
 
 `stacks` is homogeneous: every value is a concrete deployable stack and its key
-matches `stack.stackName`. Shared data is separate, so ownership, module,
-projection, and deployment code never removes an exceptional `all` value.
+matches `stack.name`. Shared data is separate, so ownership, module, projection,
+and deployment code never removes an exceptional `all` value.
 
 A family declaration has the uniform shape
 `{ stacks, projectionScopes, projections, fabric ? ... }`. Families may omit a
@@ -109,7 +109,7 @@ never enter the client policy.
 
 ## Accounts Contract
 
-Account composition lives under `ab/stack/accounts/`. One accounts bundle has
+Account composition lives in AZ’s `lib/stack/accounts/`. One accounts bundle has
 this public shape:
 
 ```nix
@@ -181,15 +181,16 @@ A catalog function can request `domain`, `subDomain`, and the resolved `domains`
 group map. For example, `tunnelDomains = with domains; [apex auth];` selects
 both groups in that order, including their aliases. The same map includes the
 stack's named secondary domains. A stack can compose its ingress by listing
-shared fragments and adding its own proxy or route declarations. `ab/stack`
-validates and merges those fragments.
+shared fragments and adding its own proxy or route declarations. AZ’s
+`lib/stack/ingress-declarations.nix` validates and merges those fragments.
 
-The filename or attribute key is the stack identity. The family builder derives
-`stackName` and rejects an authored duplicate. A family authors its secret
-namespace once; stack definitions may add `secretScope` but cannot replace it.
+The family builder derives `stackName` from the filename or attribute key and
+rejects an authored duplicate. The evaluated stack exposes it as `stack.name`. A
+family authors its secret namespace once; stack definitions may add
+`secretScope` but cannot replace it.
 
-`ab/repo/service-projection-repository.nix` owns the repository path convention.
-A family creates one `mkFamilyLayout` from its `config/<family>` root, family
+AZ’s `lib/repo/service-projection-repository.nix` defines repository paths. A
+family creates one `mkFamilyLayout` from its `config/<family>` root, family
 name, and authored placement-scope names. That layout imports stacks,
 placements, and moves and also derives the paths exposed to the publisher.
 Configuration must not pair an arbitrary fragment directory with a projection
@@ -201,8 +202,8 @@ certificate model is shared by host construction and secret-recipient policy.
 `data/secrets/default.nix` remains the repository-wide recipient orchestrator;
 it passes common inputs once to `data/secrets/<family>/`, and that family
 composer owns its scoped variants and family-specific derived secrets. Generic
-secret path and recipient helpers remain under `ab/stack/secrets.nix` and do not
-absorb repository topology.
+secret path and recipient helpers remain in AZ’s `lib/stack/secrets.nix` and do
+not absorb repository topology.
 
 ## NixOS Construction
 
@@ -301,11 +302,11 @@ roles from the selected `stack`; cross-stack controllers consult
 ## Pvl Adaptation
 
 Pvl is not stackless. Its repository manifest imports one prebuilt configuration
-family from `config/pvl`. `config/default.nix` supplies the same raw account
-data to `(import ../ab).stack.accounts.mk` for the all-stacks account bundle and
-to the prebuilt family for per-stack filtering. The manifest passes the
-resulting accounts and family, module registry and PVL cache policy to
-`(import ../ab).repo.config`.
+family from `config/pvl`. `lib/root.nix` passes `ab = az.lib` to
+`config/default.nix`. The manifest supplies the same raw account data to
+`ab.stack.accounts.mk` for the all-stacks account bundle and to the prebuilt
+family for per-stack filtering. It passes the resulting accounts and family,
+module registry and PVL cache policy to `ab.repo.config`.
 
 `config/pvl/default.nix` adapts the already-evaluated `pvl` and `pvl-dev` stacks
 through `ab.stack.config.prebuiltFamily`. Their definitions and registry live
@@ -325,5 +326,5 @@ selection.
 A deployment root must declare at least one configuration family and stack. The
 family supplies the authoring partition; scope ownership determines repository
 paths, and stack identity determines runtime policy. Package-only and isolated
-library consumers can remain familyless and stackless through `lib/default.nix`
-without constructing the deployment root.
+library consumers can use `inputs.az.lib` without constructing a deployment
+root.

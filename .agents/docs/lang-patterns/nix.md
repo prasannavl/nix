@@ -50,10 +50,9 @@
   attrset that uses them, and keep that attrset together.
 - Keep `age.secrets` as a trailing top-level attr when practical, rather than
   interspersing it between split helper blocks.
-- If you need the repo's optional tracked-path helper (`builtins.pathExists`
-  plus `builtins.path` with a stable name), prefer the exported shared helper on
-  the service platform (`s.srv.trackedPath`) instead of re-declaring a local
-  `trackedPath` copy in each module.
+- For optional encrypted files, use `stack.secrets.tracked path name` as in
+  `hosts/common/host-managed-tunnel.nix`. It returns a store path with the given
+  name if the file exists, otherwise `null`.
 
 ## Function arguments
 
@@ -175,7 +174,7 @@
   };
   ```
 
-- The root flake's `ab/core/packaging/apps.nix` uses a `mkApp` helper that reads
+- AZ’s `lib/core/packaging/apps.nix` builds root apps with `mkApp`, which reads
   `meta.mainProgram` and `meta` from the package:
 
   ```nix
@@ -261,11 +260,13 @@ the flake-loader contract and the direct loader tests prove the new shape.
 - If untracked files seem required for AI-driven validation, stop and make the
   state explicit first. Either stage/track the intended files when acceptable,
   validate the specific file or module directly without a flake `path:` ref, or
-  ask the user. A bare absolute path is Git-aware as a command-line flake ref,
-  but it resolves to `path:` inside `builtins.getFlake`, so impure
-  self-references must go through `ab/repo/self-flake.nix` (or an explicit
-  `git+file:///...` ref). Do not use `path:` as the live-untracked escape hatch.
-  See `.agents/docs/notes/tooling/ai-nix-evaluation-source-refs-2026-05.md`.
+  ask the user. An absolute checkout path or explicit `git+file:///...` ref is
+  Git-aware on the CLI. A bare path inside `builtins.getFlake` selects `path:`.
+  Use `az.lib.repo.flake.self` for impure checkout self-references. From the
+  repository root, file-based callers use
+  `(import ./lib/inputs.nix).az.lib.repo.flake.self { repoRoot = ./.; }`. Do not
+  use `path:` as the live-untracked escape hatch. See
+  `.agents/docs/notes/tooling/ai-nix-evaluation-source-refs-2026-05.md`.
 - Within this repo, prefer canonical package `default.nix` imports or root-flake
   wiring over local sibling flake inputs in child wrapper flakes. Relative local
   flake inputs are `path` inputs and will include untracked files, while

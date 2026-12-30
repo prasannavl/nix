@@ -27,5 +27,5 @@ A dashboard selects one boundary to avoid counting the same request twice.
 `services.vector-agent.httpProbes` maps probe names to target URLs. Configuring
 a probe adds a loopback blackbox exporter and a scrape to the existing agent.
 The map defaults to empty. Hub settings and the Grafana dashboard are available
-as independent constructors. See the
-[component API](../ab/services/observability/README.md) for their inputs.
+as independent constructors. See AZ’s `lib/services/observability/README.md` for
+their inputs.

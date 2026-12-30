@@ -2,7 +2,7 @@
 
 ## One catalog, separate runtime ownership
 
-`ab/services/ai/catalog.nix` is the only shared model catalog. Portable
+AZ’s `lib/services/ai/catalog.nix` is the only shared model catalog. Portable
 inference, prefetch and module implementation live beside it; repository
 composition supplies model and deployment policy. Keep entries small and
 readable: a stable key, client-facing `id`, and the upstream references that
@@ -388,6 +388,6 @@ evaluation error.
 
 ## Cross-repository boundary
 
-The catalog, module, runner, fleet acquisition phase, and tests are shared
-byte-for-byte between Abird and Pvl. Host model selections, HF cache paths,
-users, tokens, and explicit runtime commands remain host-owned.
+AZ supplies the catalog, module, runner, fleet acquisition phase, and tests.
+Host model selections, HF cache paths, users, tokens, and explicit runtime
+commands remain host-owned.

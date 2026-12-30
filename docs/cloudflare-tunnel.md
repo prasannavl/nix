@@ -6,8 +6,8 @@ Cloudflare Tunnel model for repo-managed hosts.
 
 - Host tunnel wiring: `hosts/<host>/cloudflare.nix`
 - Host adapter: `hosts/common/host-managed-tunnel.nix`
-- Cloudflare runtime: `ab/runtime/network/tunnels/cloudflare.nix`
-- Listener declarations and tunnel projections: `ab/stack/tunnels/`
+- Cloudflare runtime: AZ’s `lib/runtime/network/tunnels/cloudflare.nix`
+- Listener declarations and tunnel projections: AZ’s `lib/stack/tunnels/`
 - Tunnel objects and routes: `tf/cloudflare-platform/`
 - Tunnel DNS hostnames: `tf/cloudflare-dns/dns.auto.tfvars`
 - Host listener publications: `tunnels` on

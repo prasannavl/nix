@@ -11,12 +11,13 @@
 
 - The repo currently uses one root virtual Cargo workspace with one root
   `Cargo.lock`.
-- Current Rust package Nix builds call `pkg.mkRustDerivation` with `pname`,
-  `version`, `projectDir`, and `meta`; the helper builds through `crane` when
-  the root flake supplies `pkgs.craneLib`, with a separate dependency artifact
-  from `buildDepsOnly` and a final package build that reuses `cargoArtifacts`.
-  The fallback path still uses `rustPlatform.buildRustPackage` for standalone
-  imports that do not have `pkgs.craneLib`.
+- For workspace members, follow
+  [hello-rust](../../../pkgs/examples/hello-rust/default.nix): accept
+  `{pkgs, ab}` and call `ab.build.rust` with `pkgs`, `pname`, `version`,
+  `projectDir`, and `meta`. With `pkgs.craneLib`, Crane builds dependencies
+  separately with `buildDepsOnly` and reuses `cargoArtifacts` in the final
+  package. Without Crane, the helper falls back to
+  `rustPlatform.buildRustPackage`.
 - Generated Rust `checks.fmt`, `checks.lint`, and `checks.test` should also be
   explicit crane derivations when `pkgs.craneLib` is available. Formatting uses
   `cargoFmt`; lint and test use `cargoClippy` / `cargoTest` against the same
@@ -45,12 +46,10 @@
   lock-source policy attached to the deployed package. Validate that the
   configured host package and root package have the same `drvPath` before
   deployment.
-- Keep Rust package `default.nix` files as a single `mkRustDerivation` call when
-  possible. Use `enableDevShell`, `extraDevShellPackages`, and `extraPassthru`
-  instead of wrapping the result in `wirePassthru` just to add common package
-  outputs. If an extra passthru value needs the final package, pass
-  `extraPassthru = build: { ... };`; the helper calls it after the base package
-  has `sourcePath`.
+- Prefer a single `ab.build.rust` call in `default.nix`. Use `enableDevShell`,
+  `extraDevShellPackages`, and `extraPassthru` for common outputs. For example,
+  `hello-rust` sets `extraPassthru.nixosModule = ab.nixos.service {};`. If an
+  export needs the final package, pass `extraPassthru = build: { ... };`.
 - Put tools needed by Rust tests in `nativeCheckInputs`; the helper propagates
   them to the main build check, generated `checks.test`, and package operation
   test runner.
@@ -88,9 +87,9 @@
   `{ workspace = true }` dependency declarations from existing packages. That is
   a future migration step, not the current build contract.
 - If a package depends on a local shared workspace crate, add that crate's
-  directory to `deps` on the consuming `mkRustDerivation` or `mkTrunkProject`
-  call. This keeps changes to the shared crate in the consumer's source hash
-  without letting unrelated repo files invalidate every Rust build.
+  directory to `deps` on the consuming `ab.build.rust` or `ab.build.trunk` call.
+  This keeps changes to the shared crate in the consumer's source hash without
+  letting unrelated repo files invalidate every Rust build.
 
 ## Toolchain and cache foundation
 

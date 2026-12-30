@@ -9,27 +9,27 @@ unstructured list of package adapters.
 
 ## Contract
 
-The repository configuration fold exposes one repository-owned registry:
+From the repository root, pass the AZ library to the configuration manifest:
 
 ```nix
-repositoryConfig = import ./config;
+repositoryConfig = import ./config {ab = az.lib;};
 ```
 
-`config/default.nix` declares `repositoryConfig.modules` beside the repository's
-families and projection extensions. The registry contains module paths only:
+Pvl’s `config/default.nix` registers the AZ agent module path in
+`ab.repo.config`:
 
 ```nix
-{
-  stacks.gap3.chat-intelligence-nats-streams =
-    ../pkgs/support/nats-streams/chat-intelligence.nix;
-}
+modules.repo.az-agent = ab.services.modules.azAgent;
 ```
 
-An optional `repo` field contains modules that are safe to evaluate for every
-system assembled by the repository. Omit it when empty. `stacks.<stackName>`
-contains adapters that are evaluated only for that concrete stack. Keep the
-registry declarative: do not put inline modules, package results, root outputs,
-or condition functions in it.
+Registration makes the module available. `hosts/common/all.nix` sets
+`services.abird.az-agent.enable = lib.mkDefault true;`.
+
+The optional `modules.repo` field contains modules that are safe to evaluate for
+every system assembled by the repository. Omit it when empty.
+`modules.stacks.<name>` contains adapters that are evaluated only for that
+concrete stack. Keep the registry declarative: do not put inline modules,
+package results, root outputs, or condition functions in it.
 
 Do not put module paths or functions in stack definitions or concrete stack
 values. Stacks remain data-shaped because service placement, host-management,
@@ -37,15 +37,15 @@ serialization, and cross-stack consumers inspect them as data.
 
 ## Canonical selection
 
-The shared root resolves repository modules inside `mkNixosSystem`, after it has
-resolved the selected `stack`. Composition is:
+AZ’s `mkNixosSystem` calls `repoModules.modulesFor stack`. For a concrete stack,
+the selector combines the validated registry entries in this order:
 
-```text
-attrValues (repoModules.repo or {})
-++ attrValues repoModules.stacks.${stack.stackName}
+```nix
+builtins.attrValues registry.repo
+++ builtins.attrValues (registry.stacks.${stack.name} or {})
 ```
 
-Use the canonical `stack.stackName`, never a host name, placement name, or the
+Use the canonical `stack.name`, never a host name, placement name, or the
 attribute key used by a caller. Placements therefore inherit the module set of
 their owning stack.
 
@@ -78,20 +78,10 @@ through a growing `extraCommonModules` argument.
 
 ## NATS stream-set example
 
-Both repositories register the generic `pkgs/support/nats-streams/default.nix`
-package. The shared default owns the stream-set factory and standard NATS
-service behavior.
-
-Abird registers `pkgs/support/nats-streams/chat-intelligence.nix` under
-`stacks.gap3`. That adapter uses the shared factory with Chat Intelligence
-streams, bridge routes, secrets, and unit policy. Other stacks do not evaluate
-that adapter. The Gap3 host remains responsible for enabling the resulting
-service.
-
-Additional stream sets, or adapters for unrelated packages, follow the same
-rule: add the adapter path to the owning stack in the `modules` attribute of
-`config/default.nix`. They do not require another root-flake argument or another
-global common-module entry.
+`pkgs/support/nats-streams/default.nix` provides the generic `mkStreamSet`
+factory. For a stack-specific stream set, register the adapter path under
+`modules.stacks.<name>` in `config/default.nix`. Only that stack evaluates the
+adapter; its hosts still own enablement.
 
 The generic stream-set ensure unit owns creation, not destructive migration. An
 existing stream must match its declared subject, file storage, work-queue
@@ -111,8 +101,7 @@ The shared resolver must fail closed:
 - Reject inline functions, inline module attrsets, derivations, and missing
   paths.
 - Require every declared stack key to exist in the canonical stack registry.
-- Require every explicitly supplied runtime stack to have a known
-  `stack.stackName`.
+- Require every non-null runtime stack to have a known `stack.name`.
 - Reject duplicate logical names between `repo` and a stack, and reject a module
   path registered more than once anywhere in the registry.
 - Select modules in sorted logical-name order for deterministic evaluation and
@@ -128,15 +117,15 @@ secrets, and systemd semantics.
 ## Evaluation and cycle boundaries
 
 Registry entries are paths so selecting them does not evaluate packages or flake
-outputs. The root supplies adapters with `repoModulePkgs`, `stack`,
-`repository`, `inputs`, and `system`. `repoModulePkgs` is computed from the
-selected input set's nixpkgs input and overlays, so composition uses the same
-package universe without depending on a root output.
+outputs. AZ supplies adapters with `ab`, `repoPkgs`, `stack`, `repository`,
+`inputs`, and `system` through `specialArgs`. `lib/flake/host.nix` in AZ builds
+`repoPkgs` with `core.packageScope` using the selected host’s Nixpkgs and
+overlays, without depending on a root output.
 
-Use `repoModulePkgs` when an adapter must construct a package-specialized
-module. The ordinary NixOS `pkgs` argument comes from `config._module.args`;
-forcing it while the module system is still collecting imports or option shape
-creates a configuration fixed-point recursion. Host modules may still extend
+Use `repoPkgs` when an adapter must construct a package-specialized module. The
+ordinary NixOS `pkgs` argument comes from `config._module.args`; forcing it
+while the module system is still collecting imports or option shape creates a
+configuration fixed-point recursion. Host modules may still extend
 `nixpkgs.config` later, so adapters should keep their composition-time package
 requirements input-set-owned and explicit.
 
@@ -148,16 +137,10 @@ adapter should instantiate a distinct specialization from the generic factory.
 
 ## Current landing
 
-The Nix-native repository configuration owns the registry directly in its
-composition manifest:
-
-```nix
-repositoryConfig = import ./config;
-# config/default.nix passes its modules attribute to repository-config.nix.
-```
-
-`lib/root.nix` passes that value to the generic selector after materializing the
-effective canonical stacks. The former `lib/stacks/modules.nix` transition path
-and explicit root `repoModules` argument are removed, leaving one effective
-source of module composition. Keep manifests pointed at generic package defaults
-while registering repository specializations through this boundary.
+Pvl’s `lib/root.nix` imports `../config` with `ab = az.lib` and passes the
+result as `fleet.config` to `ab.mkFlake`. AZ’s `lib/flake/systems.nix` passes
+`config.modules` and the effective stacks to `ab.repo.modules`. The former
+`lib/stacks/modules.nix` transition path and explicit root `repoModules`
+argument are removed, leaving one effective source of module composition. Keep
+manifests pointed at generic package defaults while registering repository
+specializations through this boundary.

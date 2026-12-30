@@ -16,8 +16,8 @@ capabilities; they never become a second authoring format.
 Every `config/<family>` declaration exposes the same
 `{ stacks, projectionScopes, projections }` shape. `config/default.nix` declares
 the families, repository-wide `shared` data, optional module registrations, and
-projection-domain extensions. Generic repository composition lives under
-`ab/repo`: `projection-domain-specifications.nix` owns the built-in fragment
+projection-domain extensions. Generic repository composition lives under AZ’s
+`lib/repo/`: `projection-domain-specifications.nix` owns the built-in fragment
 schemas, `repository-config.nix` assembles the repository, and
 `repository-fold.nix` validates and folds any compatible stack set. A domain
 specification owns:
@@ -67,10 +67,10 @@ canonical `scopeOwners` and `fabrics` views, never a public `families` object.
 A repository root that builds hosts always declares at least one family and one
 stack. The family is required even when there is only one organization because
 it partitions authored stacks and projection intent. A package-only or isolated
-library consumer may still evaluate `lib/default.nix` with no stacks. For an
-existing simple repository such as Pvl, one prebuilt `pvl` family wraps the
-existing `pvl` and `pvl-dev` stacks; shared repository data moves to
-`repository.shared` while concrete stacks remain homogeneous.
+library consumer can use `inputs.az.lib` without stacks. For an existing simple
+repository such as Pvl, one prebuilt `pvl` family wraps the existing `pvl` and
+`pvl-dev` stacks; shared repository data moves to `repository.shared` while
+concrete stacks remain homogeneous.
 
 Repository composition may declare one optional `defaultScope` for unqualified
 operator lookup. Its stack is derived from the scope registry and exported as

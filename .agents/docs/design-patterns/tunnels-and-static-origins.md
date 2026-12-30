@@ -11,7 +11,8 @@
 
 - Configure Cloudflare Tunnel edge IP behavior at the tunnel level through the
   native NixOS option `services.cloudflared.tunnels.<id>.edgeIPVersion`.
-- `ab/stack/tunnels/` owns deployment vocabulary and Podman ingress projection
+- AZ’s `lib/stack/tunnels/` owns tunnel declarations and Podman ingress
+  projection
   (`services.podman-compose-tunnel-projection.<stack>.ingress.<kind>`).
   `ab.runtime.network.tunnels` owns provider execution and managed-unit
   planning. Use `ab.runtime.network.wireguard` for the reusable WireGuard
@@ -50,7 +51,7 @@
 
 ## Static Origin Materialization
 
-- Prefer the shared helpers in `ab/services/nginx/default.nix` for static domain
+- Prefer the helpers in AZ’s `lib/services/nginx/default.nix` for static domain
   wiring so server blocks, staged site trees, container mounts, listener policy,
   and tunnel/firewall exposure stay in one declarative model.
 - Static sites are nginx vhosts only. Keep the public listener, firewall

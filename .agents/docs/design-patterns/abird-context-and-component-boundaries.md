@@ -1,5 +1,8 @@
 # Abird Context and Component Boundaries
 
+Z is the original consumer in this shared design. In this checkout Pvl plays
+that role: bind the locked AZ components to local policy, not to imports from Z.
+
 ## Public contexts
 
 Abird has exactly three user-facing contexts:
@@ -58,10 +61,11 @@ ab-core
   └── ab-system
 ```
 
-The repository-facing composition entrypoint is simply:
+Pvl’s `lib/root.nix` takes the static registry from the locked
+[AZ](https://github.com/abird-ai/az) input:
 
 ```nix
-ab = import ./ab;
+ab = az.lib;
 ```
 
 That static registry pre-wires component dependencies and exposes
@@ -73,7 +77,7 @@ For a concrete package set, bind the reusable runtime/service/system context
 once:
 
 ```nix
-ab = (import ./ab).forPkgs {
+ab = az.lib.forPkgs {
   pkgs = pkgs;
   projectRoot = ./.;
   treefmtConfig = ./treefmt.toml;
@@ -87,9 +91,8 @@ receive the narrower package-author context created by `ab-core`, so convenience
 at the repo layer does not broaden portable package authority.
 
 A repository-aware registry can be created with
-`(import ./ab).withRepository repository` when static repo APIs such as
-`packagesFor` are needed. `forPkgs` on that registry also adds the bound
-`ab.repo` namespace.
+`az.lib.withRepository repository` when static repo APIs such as `packagesFor`
+are needed. `forPkgs` on that registry also adds the bound `ab.repo` namespace.
 
 Declared dependencies are:
 
@@ -226,9 +229,8 @@ version/provider/compiler identity policy.
 
 Standalone injected `toolchains`, public `*ToolchainFor`, and `craneLibFor` are
 not APIs. Lowercase resolver implementation such as `toolchainFor` remains
-implementation-only under `ab/core/packaging/**`; path placement does not make
-it public. The curated exports from `ab/core/default.nix` define the API
-boundary.
+private to AZ’s `lib/core/packaging/`. The curated exports from AZ’s
+`lib/core/default.nix` define the API boundary.
 
 ## Runtime, services and deployment policy
 
@@ -240,8 +242,9 @@ deployment-specific service intent.
 For Podman specifically, lifecycle/compiler/fact mechanics live under
 `ab.runtime.podman`. Firewall projection stays runtime-owned, Nginx projection
 is service-owned, tunnel projection is stack-owned, and the host-agent adapter
-is owned by `ab.services.abirdHostAgent`. `lib/podman.nix` only composes those
-APIs. Runtime must never import service/stack/controller policy.
+is `ab.services.az-agent.podmanAdapter`. AZ’s `lib/flake/podman.nix` wires the
+projections into NixOS. Runtime must never import service/stack/controller
+policy.
 
 For Incus specifically, lifecycle/module/helper mechanics live under
 `ab.runtime.incus`; Incus fabric policy is stack-owned under
@@ -253,8 +256,8 @@ renderers/models consume neutral inputs. Z-owned projections join runtime facts
 with deployment policy.
 
 For AI specifically, catalog/backend/inference semantics, hosting projection,
-the deployment planner, and the reusable NixOS module all live under
-`ab/services/ai/**`. The hosting policy is an intentional public component seam
+the deployment planner, and the reusable NixOS module all live under AZ’s
+`lib/services/ai/`. The hosting policy is an intentional public component seam
 at `ab.services.ai.projection`; cross-owner consumers use that seam rather than
 importing implementation files. Z supplies concrete model/backend/stack
 declarations. Owner-local AI module/projection tests stay with the component;
@@ -353,36 +356,35 @@ ownership must not create a residual `lib/services/**` service owner.
 Do not move Z-specific orchestration into a portable component merely to
 eliminate a directory. Thin Z wrappers that only inject a repository package
 default should instead be removed: make the dependency explicit at the Z call
-site and keep the reusable service API in its `ab/services` owner.
+site and keep the reusable service API in AZ’s `lib/services/`.
 
 Package-adjacent NixOS integration is not automatically package-owned. Reusable
-service modules belong under their `ab/services/**` owner rather than inside the
-package source closure; this keeps package derivations independent of NixOS
-integration while preserving extraction boundaries. Repository-specific wiring
-stays at host/root composition sites. Generic builder/GC coordination is owned
-by `ab/system/nix/gc-coordination.nix`; a host that wants controller integration
-binds its exported GC program explicitly.
+service modules belong with their AZ service rather than inside the package
+source closure; this keeps package derivations independent of NixOS integration
+while preserving extraction boundaries. Repository-specific wiring stays at
+host/root composition sites. AZ’s `lib/system/nix/guarded-gc.nix` provides the
+GC lock and guarded program. Pvl’s `lib/profiles/policy/gc-coordination.nix`
+binds them through `ab.system.nix.guardedGc`.
 
 Phase 14 extends reusable ownership with `ab-system`; Phase 14A establishes the
 component with a core-only hard dependency and moves reusable host boot, kernel,
 hardware, security, storage, systemd, user, Nix and network mechanisms under it.
 Z supplies repository cache, locale and other deployment policy through explicit
-profile adapters. The target reusable implementation is under
-`ab/{core,runtime,services,repo,stack,system}`. Z Nix composition/integration
+profile adapters. Reusable components now live in AZ’s
+`lib/{core,runtime,services,repo,stack,system}`. Z Nix composition/integration
 remains under `lib/**`, and concrete deployment data remains under `hosts/**`
 and `config/**`. Z machine/image/install composition is specifically owned by
 thin `lib/profiles/**`, `lib/images.nix`, `lib/installer.nix`, and
 `lib/installer-build-image.nix` binders over `ab-system` / `ab-runtime` APIs.
-Phase 14D removed the mixed reusable `lib/` bucket. The current `lib/` name owns
-only repository integration; reusable mechanisms remain in `ab/`. Repository
-overlays live under `lib/overlays/`. Reusable tests live with their `ab/**`
-owners; repository/deployment integration tests live under `lib/tests/**` or
-concrete Z service/profile test directories.
+Phase 14D removed the mixed reusable `lib/` bucket. Z’s `lib/` owns only
+repository integration, including `lib/overlays/`. Reusable tests live with
+their AZ components; repository/deployment integration tests live under
+`lib/tests/**` or concrete Z service/profile test directories.
 
 `ab-core` also exposes composition-time seams that must be stable before a bound
 `ab` context exists: `core.registryModule` and `core.toolchainOverlays`. The
-complete Rust package/mirror/qualification ownership cell lives under
-`ab/core/packaging/rust/**`; it uses `core.project` directly and must not depend
+complete Rust package/mirror/qualification ownership cell lives under AZ’s
+`lib/core/packaging/rust/`; it uses `core.project` directly and must not depend
 on Z's `lib/project.nix`.
 
 Phase 14E also makes generic composition engines explicit APIs:
@@ -394,7 +396,7 @@ that inject repository tests, completion hooks, inventory, phase documents and
 other deployment-specific context.
 
 When bound to a repository policy and image query, `ab.repo.tasks` exports the
-update package and app. The engine under `ab/repo/update/` does not import
+update package and app. The engine in AZ’s `lib/repo/update/` does not import
 repository policy or depend on runtime image acquisition. `scripts/update.sh`
 selects the checkout; the package-local scripts own their upstream rules.
 
@@ -405,7 +407,7 @@ constructors receive the neutral runtime fact projector explicitly, so no
 runtime -> service/stack dependency or sibling-source import is introduced.
 
 Generic installer, disk override, persistence, installer-set/image algebra, spec
-realization, and the installer CLI live under `ab/system/installer/**`.
+realization, and the installer CLI live under AZ’s `lib/system/installer/`.
 `lib/installer.nix` validates the installer shipping source and supplies
 concrete user/profile data; `lib/installer-build-image.nix` binds self-flake
 evaluation for the CLI. Reusable installer constructors receive
@@ -420,20 +422,20 @@ Z retains only concrete declarations, secret resolution, inventory/repository
 binding, and final assembly.
 
 Phase 14I removed the legacy library implementations. Reusing `lib/` for
-repository integration does not restore those compatibility paths. Resolved
-`ab/**` source paths do not escape into repository roots, root check owners are
+repository integration does not restore those compatibility paths. Resolved AZ
+component paths do not escape into repository roots, root check owners are
 pairwise disjoint, and the canonical root surface remains stable. Historical
 fake old-path strings may remain only inside explicit security fixtures; they
 are not compatibility surfaces.
 
 The stricter post-Phase-14 target is **Nix composition purity**: `lib/**` is not
 a reusable implementation bucket. Product-neutral option schemas, NixOS modules,
-renderers, lifecycle helpers and scripts belong with their reusable `ab/**`
-owner. Z assembly, explicit adapters and integration tests remain under
-`lib/**`; `lib/ext/**` is the one reserved exception, owning upstream-following
-source recipes/pins/updaters. Concrete package/product source remains under
-`pkgs/**` rather than being forced into `ab/**`, and there is no parallel
-top-level `sources/**` root.
+renderers, lifecycle helpers and scripts belong with their AZ component. Z
+assembly, explicit adapters and integration tests remain under `lib/**`;
+`lib/ext/**` is the one reserved exception, owning upstream-following source
+recipes/pins/updaters. Concrete package/product source remains under `pkgs/**`
+rather than being forced into AZ’s `lib/`, and there is no parallel top-level
+`sources/**` root.
 
 For Nix source namespaces, never keep both `foo.nix` and `foo/`. If a namespace
 has a directory, its entrypoint is `foo/default.nix` and consumers import
@@ -441,9 +443,10 @@ has a directory, its entrypoint is `foo/default.nix` and consumers import
 module layouts such as Rust `foo.rs + foo/`.
 
 Z composition must use the curated component APIs rather than importing
-`ab/core/packaging/**` or `ab/core/nixos/**` implementation files directly.
-Owner-local tests and qualification code may exercise those implementation
-files. The bound user-facing registry seam remains `ab.nixos.registryModule`.
+implementation files directly from AZ’s `lib/core/packaging/` or
+`lib/core/nixos/`. Owner-local tests and qualification code may exercise those
+implementation files. The bound user-facing registry seam remains
+`ab.nixos.registryModule`.
 
 ## Removed compatibility surfaces
 

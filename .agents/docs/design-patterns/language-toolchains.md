@@ -52,7 +52,7 @@ The bound `ab.toolchains` reads `pkgs.toolchains` lazily. Composition installs
 the ordered language overlays from `core.toolchainOverlays` on one package set;
 provider-aware child flakes use the same bundle. Plain standalone composition
 can reuse the existing package set without installing overlays. Leaves neither
-import `ab/core/packaging/*/toolchain.nix` nor extend `pkgs` for themselves.
-Resolver implementations belong to their
+import AZ’s `lib/core/packaging/*/toolchain.nix` nor extend `pkgs` for
+themselves. Resolver implementations belong to their
 [language packaging](language-packaging.md) owner; the composed contract is
 exercised in `lib/tests/repository/language-toolchains.nix`.

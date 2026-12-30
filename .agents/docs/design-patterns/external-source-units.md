@@ -95,15 +95,18 @@ runtime behavior. Version updates must not regenerate `default.nix`.
 `nix run .#update -- --report` and `./scripts/update.sh --report` use the same
 engine. It discovers `sources.nix` one directory below each external root in
 `lib/update-policy.nix`. `lib/update-images.nix` supplies the repository's image
-inventory. Keep package selectors and upstream versions with each unit; use
-`ab/repo/update/lib.sh` for the checkout shell, reports and staged writes.
-GNOME's named recipes and Pi's package directories use the same staged build
-helper and locked Nixpkgs.
+inventory. Keep package selectors and upstream versions with each unit.
+
+Bash updaters delegate to AZ’s packaged unit runner. The suite supplies
+`AB_UPDATE_UNIT`; standalone updaters run `.#update.unit` from their own
+checkout. The runner loads shared report and staging helpers; `update_requires`
+lists only extra tools. GNOME's named recipes and Pi's package directories use
+the same staged build helper and locked Nixpkgs.
 
 - Units with an executable updater delegate reports and updates to that script.
-- Units without an updater use `ab/repo/update/helper.py report-sources`, the
-  generic kind-based read-only reporter. That subcommand never invokes child ref
-  synchronization or mutates source state.
+- For units without an updater, AZ runs its packaged `helper.py report-sources`.
+  This read-only reporter dispatches by source kind and never synchronizes child
+  refs.
 - A non-executable `update.sh` is rejected rather than silently treated as
   report-only.
 
@@ -117,11 +120,12 @@ build the staged set first. MCPVault installs the manifest and lock before
 `sources.nix`; these are individual renames, not one transaction. The package
 rejects a locked app version that disagrees with `sources.nix`.
 
-Updaters that evaluate the repository's own flake from an embedded Nix
-expression must import `ab/repo/self-flake.nix` instead of calling
-`builtins.getFlake` on a bare path. The helper forces the Git fetcher so ignored
-linked worktrees are never walked; the `self-reference-fetcher` step in
-`scripts/lint.sh` enforces this across `*.nix` and `*.sh`. See
+For checkout self-references in embedded Nix, use
+`az.lib.repo.flake.self { repoRoot = repoRoot; }`. File-based updaters get `az`
+from Pvl’s `lib/inputs.nix` (see `lib/ext/tailscale/update.nix`). The helper
+uses the Git fetcher so ignored linked worktrees are never walked; the
+`self-reference-fetcher` step in `scripts/lint.sh` enforces this across `*.nix`
+and `*.sh`. See
 `.agents/docs/notes/tooling/ai-nix-evaluation-source-refs-2026-05.md`.
 
 ## Registry lookups and report failures
@@ -203,6 +207,8 @@ and diagnostics.
 - `lib/ext/*/update.sh`
 - `pkgs/ext/*/sources.nix`
 - `pkgs/ext/*/update.sh`
-- `scripts/update.sh`
-- `ab/repo/update/` (engine and tests)
+- `scripts/update.sh` (checkout launcher) and `lib/project.nix` (task binding)
+- AZ’s
+  [`lib/repo/update/`](https://github.com/abird-ai/az/tree/main/lib/repo/update)
+  (engine and tests)
 - `lib/update-policy.nix` and `lib/update-images.nix` (repository policy)

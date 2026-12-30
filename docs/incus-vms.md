@@ -11,19 +11,19 @@ Use this model for declarative Incus guest lifecycle on parent hosts.
 - cleanup of undeclared guests
 - manual lifecycle tags
 
-`lib/incus.nix` supplies default images to the lifecycle module in
-`ab/runtime/incus/nixos.nix`. Guest profiles under `lib/profiles/` bind the
-reusable guest bootstrap to this repository's policy.
+`lib/incus.nix` supplies default images to AZ’s lifecycle module. Guest profiles
+under `lib/profiles/` bind the reusable guest bootstrap to this repository's
+policy.
 
 ## Source Of Truth
 
 - parent host declarations: `hosts/<parent>/incus.nix`
-- lifecycle module and helper: `ab/runtime/incus/nixos.nix`,
-  `ab/runtime/incus/helper.sh`
-- guest bootstrap: `ab/system/profiles/incus-guest.nix`, bound by
+- lifecycle module and helper: AZ’s `lib/runtime/incus/nixos.nix` and
+  `lib/runtime/incus/helper.sh`
+- guest bootstrap: AZ’s `lib/system/profiles/incus-guest.nix`, bound by
   `lib/profiles/incus-lxc.nix` and `lib/profiles/incus-vm.nix`
-- LXC and VM base images: `lib/images.nix` calls `mkBase` from
-  `ab/runtime/incus/images.nix` with the appropriate machine profile
+- LXC and VM base images: `lib/images.nix` calls `mkBase` from AZ’s
+  `lib/runtime/incus/images.nix` with the appropriate machine profile
 - guest config: `hosts/<guest>/`
 - deploy metadata: `hosts/nixbot.nix`
 
@@ -120,16 +120,15 @@ operator-facing procedures.
 ## Why This Module Exists
 
 Incus provides runtime guest management, but not this repo's declarative guest
-lifecycle model. `ab/runtime/incus/nixos.nix` and `ab/runtime/incus/helper.sh`
-make image import, create/start, recreate triggers, in-place disk sync, guest
-GC, and manual lifecycle tags part of ordinary deploy-time reconciliation
-instead of ad hoc host-local scripts.
+lifecycle model. AZ’s lifecycle module and helper make image import,
+create/start, recreate triggers, in-place disk sync, guest GC, and manual
+lifecycle tags part of ordinary deploy-time reconciliation instead of ad hoc
+host-local scripts.
 
 ## Current Model
 
 - parent hosts declare guests in `hosts/<parent>/incus.nix`
-- shared lifecycle logic lives in `ab/runtime/incus/nixos.nix` and
-  `ab/runtime/incus/helper.sh`
+- shared lifecycle logic lives in AZ’s `lib/runtime/incus/`
 - guest bootstrap conveniences live in the selected `machineProfile`
 - guests become normal `nixbot` deploy targets after bootstrap
 - images, tags, and devices are declarative inputs to the parent-host lifecycle
@@ -295,9 +294,8 @@ For nested Incus specifically:
 
 - the outer guest can use a normal Incus `gpu` device
 - the inner nested guest should use `/dev/dri` passthrough plus `/dev/kfd`
-- `/dev` host-path disk mounts are treated by `ab/runtime/incus/nixos.nix` and
-  `ab/runtime/incus/helper.sh` as existing device trees, not persistent state
-  directories
+- AZ’s lifecycle module and helper treat `/dev` host-path disk mounts as
+  existing device trees, not persistent state directories
 
 ## FAQ
 
@@ -426,12 +424,11 @@ recreate it.
 ## Source Of Truth Files
 
 - `lib/incus.nix`
-- `ab/runtime/incus/nixos.nix`
-- `ab/runtime/incus/helper.sh`
+- AZ’s `lib/runtime/incus/nixos.nix` and `lib/runtime/incus/helper.sh`
 - `lib/profiles/incus-lxc.nix`
 - `lib/profiles/incus-vm.nix`
 - `lib/images.nix`
-- `ab/runtime/incus/images.nix`
+- AZ’s `lib/runtime/incus/images.nix`
 - `hosts/<parent-host>/incus.nix`
 - `hosts/<guest>/default.nix`
 - `hosts/nixbot.nix`

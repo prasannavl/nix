@@ -49,7 +49,7 @@ foundation**. Implementation and current integration results are in
 
 ## Existing implementation surfaces
 
-These paths are relative to `ab/core/packaging/rust/`:
+These paths are relative to AZ’s `lib/core/packaging/rust/`:
 
 | Surface                               | Responsibility                                                                      |
 | ------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -60,7 +60,7 @@ These paths are relative to `ab/core/packaging/rust/`:
 | `tests/`, `mirror/tests/`             | Portable planner, context, composition and mirror regressions.                      |
 
 PVL integration checks live in `lib/tests/repository/pvl/`. The optional VM
-smoke fixture lives in `ab/core/packaging/rust/qualification/`.
+smoke fixture lives in AZ’s `lib/core/packaging/rust/qualification/`.
 
 Do not treat the old design documents' `component` or `legacy` selectors as the
 current public API. Isolated package builds and package-owned defaults remain
@@ -151,8 +151,8 @@ not recreated; new runs produce fresh evidence.
 
 ## Language ownership
 
-Rust packaging code, resources and generic checks live under
-`ab/core/packaging/rust/`. Package authors use the curated `ab.build`
+Rust packaging code, resources and generic checks live under AZ’s
+`lib/core/packaging/rust/`. Package authors use the curated `ab.build`
 constructors, not private helper files. See
 [language packaging](language-packaging.md) for ownership, registration and
 source-boundary rules. Historical qualification keeps its original source and

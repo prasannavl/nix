@@ -382,7 +382,7 @@ abird-agent application controller and capability policy
           |
           | admitted typed workflow intent
           v
-abird-host-manager workflow adapter and manager journal
+AZ workflow adapter and manager journal
           |
           | validated phase transition
           v
@@ -464,11 +464,11 @@ repository-wide flake check remains a development and deployment gate; it is not
 the per-projection publication primitive because unrelated packages and fleet
 configurations do not strengthen the atomic publication decision and can exceed
 controller memory. Read the staged documents through the controller's existing
-`services.abird-host-manager.phaseProjections` option, which is the real
-declarative consumer. Do not add a parallel top-level flake output solely for
-publication: controller code may be deployed ahead of the authoritative Git
-branch, while the consumer contract is already part of every repository version
-that supports projected reconciliation.
+`services.abird.az.phaseProjections` option, which is the real declarative
+consumer. Do not add a parallel top-level flake output solely for publication:
+controller code may be deployed ahead of the authoritative Git branch, while the
+consumer contract is already part of every repository version that supports
+projected reconciliation.
 
 Projected holds carry the canonical host-agent transaction identity and
 projection lineage. Hold, unhold, and activation each materialize a canonical
@@ -626,8 +626,8 @@ must not infer a controller command from an arbitrary projection.
 The operator surface is correspondingly small:
 
 ```console
-abird-host-manager resource hold set HOST RESOURCE --id ID
-abird-host-manager resource hold clear HOST RESOURCE --id ID
+az resource hold set HOST RESOURCE --id ID
+az resource hold clear HOST RESOURCE --id ID
 ```
 
 Both commands publish the projection before optional runtime reconciliation.
@@ -715,15 +715,15 @@ does not invent reversal behavior.
 
 User-editable family declarations under `config/<family>/` remain simple
 canonical inputs. Phase projection interpretation and stack transformation
-belong under `ab/repo/` and `ab/stack/`, after base stacks are loaded.
+belong in AZ’s `lib/repo/` and `lib/stack/`, after base stacks are loaded.
 
 Individual host files do not scan projection directories or implement phase
 logic. The root flake loads validated projection documents once and injects them
 generically into the host-agent module. Service modules declare ordinary
 resources and allowlisted state profiles only where needed.
 
-Mutable route selection is isolated from ordinary generated configuration by a
-service-owned Nginx adapter under `ab/services/nginx/`. The proxy host module
+AZ’s Nginx adapter in `lib/services/nginx/phase-routes.nix` isolates mutable
+route selection from ordinary generated configuration. The proxy host module
 contains no workflow, service-move, or Zulip phase names. Each registry-backed
 HTTP service has one durable route file covering its complete HTTP, internal
 TLS, and edge TLS configuration. Services with no active projection follow
@@ -756,8 +756,8 @@ tests bind declared listen sockets and would contend with the live proxy. Tests
 cover both runtime ownership paths, missing and ambiguous ownership, and the
 isolated-network invocation.
 
-Executable Nginx adapter behavior belongs in the packaged
-`ab/services/nginx/helper.sh`, not in generated Nix shell text. Nix constructs
+Executable Nginx adapter behavior belongs in AZ’s packaged
+`lib/services/nginx/helper.sh`, not in generated Nix shell text. Nix constructs
 typed argv and immutable inputs for the helper's config installation,
 best-effort reload, and runtime candidate-validation subcommands. This keeps
 shell control flow independently lintable and testable while leaving the host
@@ -768,13 +768,9 @@ source and target hosts derives `autoStart` from whether the registry's selected
 endpoint is the local host. Migration bootstrap latches do not belong in host
 files; the projection installs and owns its transactional hold.
 
-`services.abird-host-agent.declaredHolds` remains only a bootstrap latch. It may
-safely hand off to the first projected `held` phase in one durable record
-replacement, but it is not synthesized from projections and may not overlap a
-projected hold in one Nix generation. Early boot reconciles projected hold
-epochs before ordinary units and before full desired-state activation, which
-closes the deploy-first handoff window without placing workflow logic in a host
-file.
+Use `services.abird.az-agent.phaseProjections`, not the retired `declaredHolds`
+bootstrap option. Early boot reconciles projected hold epochs before ordinary
+units and full desired-state activation. Keep workflow logic out of host files.
 
 The standalone host-agent module accepts typed projections through module
 options or special arguments and has no hard dependency on this repository's

@@ -4,23 +4,26 @@ Shared ingress model for static content, reverse proxies, subpath mounts, rate
 limits, forwarded-client headers, and Cloudflare Tunnel host routing.
 
 Packages can declare their origins, access policies and published API paths
-through [the shared website module](../ab/services/websites/README.md). Its
+through AZ’s website module (`lib/services/websites/README.md`). Its
 `projection.staticSites` and `projection.nginxRoutes` feed the nginx renderer.
 
 ## Source Of Truth
 
-- Shared ingress model and renderer: `ab/services/nginx/default.nix`
-- Declaration and rate-limit types: `ab/services/nginx/declaration-policy.nix`
-- NixOS option surface: `ab/services/nginx/module.nix`
-- Container runtime config: `ab/services/nginx/compose/nginx.conf`
+In this guide, `lib/` paths are relative to AZ, the `az` input pinned in
+[flake.lock](../flake.lock).
+
+- Shared ingress model and renderer: `lib/services/nginx/default.nix`
+- Declaration and rate-limit types: `lib/services/nginx/declaration-policy.nix`
+- NixOS option surface: `lib/services/nginx/module.nix`
+- Container runtime config: `lib/services/nginx/compose/nginx.conf`
 - Security headers include:
-  `ab/services/nginx/compose/conf.d/lib/http-security.conf` (composed from
+  `lib/services/nginx/compose/conf.d/lib/http-security.conf` (composed from
   per-header sub-files: `http-security-xcto.conf`,
   `http-security-referrer.conf`, `http-security-permissions.conf`,
   `http-security-csp.conf`)
 - Host usage example: `hosts/pvl-x2/services/nginx.nix`
-- Podman ingress projection: `ab/services/nginx/podman-projection.nix`, wired by
-  `lib/podman.nix`
+- Podman ingress projection: `lib/services/nginx/podman-projection.nix`, wired
+  by `lib/flake/podman.nix`
 
 ## Outcomes
 
@@ -90,9 +93,9 @@ and `additionalSites` empty, the module leaves the nginx instance to the host.
 
 Nginx mounts the root read-only and serves it directly. Request the site with
 `curl -H 'Host: manual.example.test' http://127.0.0.1:8080/`. Analytics readers
-and request telemetry are opt-in. An
-[analytics subscription](../ab/services/analytics/README.md) can request a
-managed page log for the site. To write that log on its own, set
+and request telemetry are opt-in. An analytics subscription
+(`lib/services/analytics/README.md`) can request a managed page log for the
+site. To write that log on its own, set
 `services.docs.websites.sites.manual.pageLog = true`. The default host path is
 `/var/log/docs/nginx/manual.analytics.jsonl`. Adapt an existing origin by
 passing its other static site declarations through `additionalSites` under
@@ -445,7 +448,7 @@ Resolved limits are keyed by client IP after nginx real-IP normalization.
 
 ## Outcome: Preserve Real Client Identity Upstream
 
-Shared proxy header behavior lives in `ab/services/nginx/compose/nginx.conf`.
+Shared proxy header behavior lives in `lib/services/nginx/compose/nginx.conf`.
 
 Configured behavior:
 
@@ -559,7 +562,7 @@ Derived defaults for these routes:
 
 ### `redirectVhost`
 
-Shared attrset type in `ab/services/nginx/default.nix`:
+Shared attrset type in `lib/services/nginx/default.nix`:
 
 - `serverNames`: root hostnames served by the redirect vhost
 - `target`: absolute URL or path returned by nginx
@@ -568,7 +571,7 @@ Shared attrset type in `ab/services/nginx/default.nix`:
 
 ### `proxyVhost`
 
-Shared attrset type in `ab/services/nginx/default.nix`:
+Shared attrset type in `lib/services/nginx/default.nix`:
 
 - `service`: optional compose dependency service name
 - `serverNames`: root hostnames served by the vhost
@@ -595,7 +598,7 @@ Shared attrset type in `ab/services/nginx/default.nix`:
 
 ### `route`
 
-Shared attrset type in `ab/services/nginx/default.nix`:
+Shared attrset type in `lib/services/nginx/default.nix`:
 
 - `service`: optional compose dependency service name
 - `mode`: `"static"` or `"upstream"`
@@ -645,8 +648,7 @@ Select `provider = "oauth2-proxy"` (default) or `"uauth"`. Both use a plain
 uauth returns an authorization verdict, not identity headers. Set its upstream,
 canonical HTTPS `publicOrigin`, runtime `credentialIncludeFile` and `policy`
 (`"approved"` or `"admin"`). For a website, prefer a named identity and access
-policy; see
-[routing and access](../ab/services/websites/README.md#routing-and-access).
+policy; see “Routing and access” in `lib/services/websites/README.md`.
 
 ## Outcome: Redirect Exact Root Before Proxying
 

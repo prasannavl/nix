@@ -75,12 +75,12 @@ addressing. Do not substitute one for the other.
 
 ### Repository image updates
 
-`ab/repo/update/images.py` owns both Podman Compose image reporting and source
-updates. `scripts/update.sh --report` invokes its read-only mode, while ordinary
-updates invoke its write mode unless `--skip-images` is selected. Use
-`scripts/update.sh --only-images` for image-only updates and add `--report` for
-an image-only report. Use `--only-images --dry-run` to validate the proposed
-edits without writing.
+AZ’s `lib/repo/update/images.py` reports and updates Podman Compose image pins
+using Pvl’s `lib/update-images.nix` inventory. `scripts/update.sh --report`
+invokes its read-only mode, while ordinary updates invoke its write mode unless
+`--skip-images` is selected. Use `scripts/update.sh --only-images` for
+image-only updates and add `--report` for an image-only report. Use
+`--only-images --dry-run` to validate the proposed edits without writing.
 
 The updater evaluates the effective host inventory and module definition
 locations together. It updates only repository-local sources owned by the
@@ -254,11 +254,11 @@ from becoming fleet-wide data-plane restarts.
   while those fields turn target definition churn into a full fleet drain.
 - Do not add a target-wanted oneshot that stops or starts its own target. That
   creates a second lifecycle owner inside the target transaction and can
-  deadlock or repeat a drain. Durable `abird-host-agent` resource holds own
-  explicit drain and activation. Register the target's lifecycle root and
-  generated reconcile, verify, ready-target, and runtime-preflight gates with
-  one service resource so the aggregate host resource can drain them without a
-  second lifecycle authority. Do not add a child-to-root ordering edge: target
+  deadlock or repeat a drain. Durable `az-agent` resource holds own explicit
+  drain and activation. Register the target's lifecycle root and generated
+  reconcile, verify, ready-target, and runtime-preflight gates with one service
+  resource so the aggregate host resource can drain them without a second
+  lifecycle authority. Do not add a child-to-root ordering edge: target
   dependency semantics already order the aggregate root after its wanted
   readiness graph, so a reverse edge creates an ordering cycle. Every generated
   managed graph must pass `systemd-analyze --user verify` while building the
@@ -453,9 +453,9 @@ from becoming fleet-wide data-plane restarts.
   snapshot per user with that declaration, then runs bounded local probes in
   parallel. Missing/exited containers and unusable origins are leaf-local
   failures; they do not change the managed root or siblings.
-- Deploy health consumes durable user-service holds from `abird-host-agent` when
-  the agent is installed. A held unit must be loaded, current, and stopped;
-  active held units fail health, while stopped held units are excluded from
+- Deploy health consumes durable user-service holds from `az-agent` when the
+  agent is installed. A held unit must be loaded, current, and stopped; active
+  held units fail health, while stopped held units are excluded from
   ready-target, container, and readiness expectations. Hosts without the agent
   retain ordinary health behavior. An installed agent with unreadable or
   malformed hold state fails closed instead of guessing.
