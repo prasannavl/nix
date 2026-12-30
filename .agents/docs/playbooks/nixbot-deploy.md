@@ -331,18 +331,19 @@ directory removal or reboot.
 
 ### Changing the installed agent root
 
-Use `az-agent-relocate` for an idle, same-filesystem move. A normal
+Use `az agent relocate` for an idle, same-filesystem move. A normal
 `fleet deploy` or boot into the other generation is not a migration. See the
 pinned AZ `pkgs/az-cli/docs/state-cutover.md`.
 
-**A1:** `ea358278b` installs the helper at the old path. Use that exact signed
-revision first, not the later A1 configuration. Preview each switch. A changed
-system `PATH` can restart Pi Web even when its package is unchanged. Deploy from
-outside that service during an approved window.
+**A1:** Start with the signed revision pinning AZ `19142fc` at the existing
+path. The earlier pair using `747531d` was not deployed. Preview the switch. A
+changed system `PATH` can restart Pi Web even when its package is unchanged.
+Deploy from outside that service during an approved window.
 
 1. Deploy the signed AZ update **with the existing binding** on the selected
    host. Check agent readiness, a settled deployment, matching current system
-   and profile, and the installed helper. Retain this system for reversal.
+   and profile, and `/etc/az/agent/state-directory`. Retain this system for
+   reversal.
 2. In a second signed revision, remove `retainedAgent` for that host only in
    `hosts/default.nix`. Build its exact toplevel without activating it. Review
    service changes, resources, controller binding and the new backup root
@@ -352,14 +353,16 @@ outside that service during an approved window.
    the eight directories and three empty mutexes (`state.lock`,
    `jobs/jobs.lock`, `jobs/execution.lock`). Compare their identities before and
    after. Never delete records to qualify a host.
-4. On the host run `sudo /run/current-system/sw/bin/az-agent-relocate "$next"`
-   with the reviewed store path. The helper stops triggers, refuses active
-   workers, renames the directory, switches and updates the boot selection.
-   Verify the new profile, running system, boot default, backup root, readiness,
-   status, watchers and service continuity. The booted system stays unchanged.
+4. Build the operator CLI from the reviewed checkout with
+   `cli=$(nix build --no-write-lock-file --no-link --print-out-paths .#az-cli)`.
+   On the host run `sudo "$cli/bin/az" agent relocate "$next"` with the reviewed
+   system path. AZ stops triggers, refuses active workers, renames the
+   directory, switches and updates the boot selection. Verify the new profile,
+   running system, boot default, backup root, readiness, status, watchers and
+   service continuity. The booted system stays unchanged.
 5. If admission fails, check the restored state and watchers. For partial
    activation inspect both paths, current system, profile and boot selection
-   before any recovery. Reverse an idle completed move with the same helper and
+   before any recovery. Reverse an idle completed move with the same command and
    the previous system. Never roll back just the profile or reboot into a
    mismatched binding. The prior fleet receipt belongs to the first switch.
 
