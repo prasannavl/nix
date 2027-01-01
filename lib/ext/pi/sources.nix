@@ -4,8 +4,8 @@
     package = "@gotgenes/pi-anthropic-auth";
     owner = "gotgenes";
     repo = "pi-anthropic-auth";
-    version = "3.9.0";
-    srcHash = "sha256-cNeM6gqEzhYP6RulrkTeQD1fxNQl52xk26OSPjJC58s=";
+    version = "3.9.1";
+    srcHash = "sha256-+GtBAnSEI4nmow7cNGxguHR+igRJHtqoXGzxl4k5nv0=";
   };
 
   "pi-diff" = {
@@ -24,21 +24,21 @@
     package = "@narumitw/pi-goal";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.58.4";
-    srcHash = "sha256-7UdRq4SgLz7lBu25l77KV/o/tZCYkM8/dYzJzhsavac=";
+    version = "0.59.1";
+    srcHash = "sha256-30dDPR1FHt2PTsql+L5y4nAcBKkCxsNmlLD9gPEb0D0=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.80.0";
-        version = "0.80.0";
-        srcHash = "sha256-byi+PTWdwI8SOqRsUASKG+tMvdqyZS8CDMDlwApTxwk=";
+        range = "^0.81.0";
+        version = "0.81.1";
+        srcHash = "sha256-i9i0hq1mspO28Irho78PjKuv/hBJfsjU9fqIBcZboYY=";
       };
       "diff" = {
         kind = "npm-dep";
-        range = "^9.0.0";
-        version = "9.0.0";
-        srcHash = "sha256-cW9eX7r0oy9cABMNiBQixDcPfGaUxLDRuiWioD7Hqrg=";
+        range = "^10.0.1";
+        version = "10.0.1";
+        srcHash = "sha256-tMXULV0UzeKIuSyzvTV+Koq8iakJLFg4ASQ1F8e4B0U=";
       };
       "grok-mermaid" = {
         kind = "npm-dep";
@@ -90,21 +90,21 @@
     package = "@narumitw/pi-notify";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.4.14";
-    srcHash = "sha256-2QqMvAzMrpV7D6d5Od1iaLMqj49SD1vxOcrECFV7sMM=";
+    version = "0.4.15";
+    srcHash = "sha256-vPi0M7dGvf3mTnWtGI7TmCk1oN5Fm69+Zvw5QM8zfbg=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.80.0";
-        version = "0.80.0";
-        srcHash = "sha256-byi+PTWdwI8SOqRsUASKG+tMvdqyZS8CDMDlwApTxwk=";
+        range = "^0.81.0";
+        version = "0.81.1";
+        srcHash = "sha256-i9i0hq1mspO28Irho78PjKuv/hBJfsjU9fqIBcZboYY=";
       };
       "diff" = {
         kind = "npm-dep";
-        range = "^9.0.0";
-        version = "9.0.0";
-        srcHash = "sha256-cW9eX7r0oy9cABMNiBQixDcPfGaUxLDRuiWioD7Hqrg=";
+        range = "^10.0.1";
+        version = "10.0.1";
+        srcHash = "sha256-tMXULV0UzeKIuSyzvTV+Koq8iakJLFg4ASQ1F8e4B0U=";
       };
       "grok-mermaid" = {
         kind = "npm-dep";
@@ -151,21 +151,21 @@
     package = "@narumitw/pi-stamp";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.54.12";
-    srcHash = "sha256-XgDTlIpnLstCVpwriRWMelscX83Okqu3yODFmBkdtaE=";
+    version = "0.54.13";
+    srcHash = "sha256-S2vpDk0iATzKhJXg8jc5hgedtsWGMCoFkAH52S2BClI=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.80.0";
-        version = "0.80.0";
-        srcHash = "sha256-byi+PTWdwI8SOqRsUASKG+tMvdqyZS8CDMDlwApTxwk=";
+        range = "^0.81.0";
+        version = "0.81.1";
+        srcHash = "sha256-i9i0hq1mspO28Irho78PjKuv/hBJfsjU9fqIBcZboYY=";
       };
       "diff" = {
         kind = "npm-dep";
-        range = "^9.0.0";
-        version = "9.0.0";
-        srcHash = "sha256-cW9eX7r0oy9cABMNiBQixDcPfGaUxLDRuiWioD7Hqrg=";
+        range = "^10.0.1";
+        version = "10.0.1";
+        srcHash = "sha256-tMXULV0UzeKIuSyzvTV+Koq8iakJLFg4ASQ1F8e4B0U=";
       };
       "grok-mermaid" = {
         kind = "npm-dep";
@@ -185,8 +185,8 @@
   "pi-subagents" = {
     kind = "npm";
     package = "@gotgenes/pi-subagents";
-    version = "27.0.0";
-    srcHash = "sha256-5HTvWu0IhpuMa+xAcEeZQL+UCecK+hT2QmUVNPEOwCQ=";
+    version = "28.0.0";
+    srcHash = "sha256-errDyECZBzHH5ghLG12Dm6trEH4suG6eVuILXJeQ3jk=";
   };
 
   "pi-tool" = {
@@ -194,21 +194,21 @@
     package = "@narumitw/pi-tool";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.4.13";
-    srcHash = "sha256-PDDLHfIedamcrpK7uB8c7jaDAKrZGNOAOo4XDKNQjko=";
+    version = "0.4.14";
+    srcHash = "sha256-CbN28VZ70nF+cxLSCMgICh7JWKJzkXB7i/gOpnOdO0k=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.80.0";
-        version = "0.80.0";
-        srcHash = "sha256-byi+PTWdwI8SOqRsUASKG+tMvdqyZS8CDMDlwApTxwk=";
+        range = "^0.81.0";
+        version = "0.81.1";
+        srcHash = "sha256-i9i0hq1mspO28Irho78PjKuv/hBJfsjU9fqIBcZboYY=";
       };
       "diff" = {
         kind = "npm-dep";
-        range = "^9.0.0";
-        version = "9.0.0";
-        srcHash = "sha256-cW9eX7r0oy9cABMNiBQixDcPfGaUxLDRuiWioD7Hqrg=";
+        range = "^10.0.1";
+        version = "10.0.1";
+        srcHash = "sha256-tMXULV0UzeKIuSyzvTV+Koq8iakJLFg4ASQ1F8e4B0U=";
       };
       "grok-mermaid" = {
         kind = "npm-dep";
@@ -276,21 +276,27 @@
     package = "@narumitw/pi-usage";
     owner = "narumiruna";
     repo = "pi-extensions";
-    version = "0.72.0";
-    srcHash = "sha256-ZXGaiXdPnhxVrbOGz0D/iraewzsMM/qS4BQeF6DU5us=";
+    version = "0.75.0";
+    srcHash = "sha256-idVFJ2Ki48SoLEHLwsEiXt7ymi1oOyRbfw0TJC1ysxw=";
     depsResolver = "registry";
     deps = {
       "@narumitw/pi-tui-kit" = {
         kind = "npm-dep";
-        range = "^0.80.0";
-        version = "0.80.0";
-        srcHash = "sha256-byi+PTWdwI8SOqRsUASKG+tMvdqyZS8CDMDlwApTxwk=";
+        range = "^0.81.0";
+        version = "0.81.1";
+        srcHash = "sha256-i9i0hq1mspO28Irho78PjKuv/hBJfsjU9fqIBcZboYY=";
       };
       "diff" = {
         kind = "npm-dep";
-        range = "^9.0.0";
-        version = "9.0.0";
-        srcHash = "sha256-cW9eX7r0oy9cABMNiBQixDcPfGaUxLDRuiWioD7Hqrg=";
+        range = "^10.0.1";
+        version = "10.0.1";
+        srcHash = "sha256-tMXULV0UzeKIuSyzvTV+Koq8iakJLFg4ASQ1F8e4B0U=";
+      };
+      "graceful-fs" = {
+        kind = "npm-dep";
+        range = "^4.2.4";
+        version = "4.2.12";
+        srcHash = "sha256-66zdtlHDVmq4B+qyb7W+oKtOk8g9TLME7SeKTMpX57Y=";
       };
       "grok-mermaid" = {
         kind = "npm-dep";
@@ -303,6 +309,24 @@
         range = "11.13.0";
         version = "11.13.0";
         srcHash = "sha256-0WCsRd5XMDe315ttdfQkrUCJza9VVL2apolHX86khGA=";
+      };
+      "proper-lockfile" = {
+        kind = "npm-dep";
+        range = "^4.1.2";
+        version = "4.1.2";
+        srcHash = "sha256-lSF9mW4Xfbc26MY3KIzQ5kqWBJ4OJuAJ7iKqhq3+ewU=";
+      };
+      "retry" = {
+        kind = "npm-dep";
+        range = "^0.12.0";
+        version = "0.12.0";
+        srcHash = "sha256-dSPaNLog9TaWiPokeHcz2ZUdkQfvLb0IZC6r92b6VfQ=";
+      };
+      "signal-exit" = {
+        kind = "npm-dep";
+        range = "^3.0.2";
+        version = "3.0.7";
+        srcHash = "sha256-2mSrADWJKHoX/YwLWk/Mdb4mjpL/6QYU8Evqtm24fdE=";
       };
     };
   };
@@ -321,10 +345,10 @@
     package = "@agegr/pi-web";
     owner = "agegr";
     repo = "pi-web";
-    version = "0.24.1";
-    srcHash = "sha256-QIv/VHpYfXbNiRHT1VA16YYpmHa/Q3irUnnxBiVXrIk=";
-    releaseHash = "sha256-l4ZIBR6bgB8oOcGNP50kOE//ApUURbxLUBcQ9xHapoA=";
-    npmDepsHash = "sha256-4s/xorRFVzELGTstpuHTDHBw0CNnxhi37A6oC7LxS90=";
+    version = "0.27.0";
+    srcHash = "sha256-3t/ZTlDPJKgyPFs8nZoPatbf10zb3ncLAHFRPKHzSDI=";
+    releaseHash = "sha256-H0AcnEIqmSAteDRtFd9Q52jg0ofLjlgwW+wvpZvcGeQ=";
+    npmDepsHash = "sha256-IPDCwATnavcug6XSypIu8j5JBF49yBYPVkDngLEh1HY=";
   };
 
   "rpiv-advisor" = {

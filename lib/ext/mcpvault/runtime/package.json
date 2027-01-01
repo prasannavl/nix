@@ -3,6 +3,6 @@
   "private": true,
   "version": "0.0.0",
   "dependencies": {
-    "@bitbonsai/mcpvault": "0.20.0"
+    "@bitbonsai/mcpvault": "0.21.0"
   }
 }

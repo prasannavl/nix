@@ -6,7 +6,7 @@
     package = "@bitbonsai/mcpvault";
     owner = "bitbonsai";
     repo = "mcpvault";
-    version = "0.20.0";
-    npmDepsHash = "sha256-Rfffy7zodP64KcCSSKZYn0iVxuey593v4Ae7kRmZTx8=";
+    version = "0.21.0";
+    npmDepsHash = "sha256-S/UnHbN4JmYFGC7kor5QtAakRfdJ9RLbbcBsY9gA+f0=";
   };
 }
