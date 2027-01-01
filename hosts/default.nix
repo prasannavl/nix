@@ -6,7 +6,7 @@
   ...
 }: let
   # Add hosts here as they move to 26.11. Unlisted hosts keep AZ's default.
-  nextHosts = [];
+  nextHosts = ["pvl-a1"];
 
   hosts = {
     pvl-a1.modules = [./pvl-a1];
