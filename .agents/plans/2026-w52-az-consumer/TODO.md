@@ -104,19 +104,45 @@ Base: `678ab4ad0`
 - Pin `007735102` after the relocation merge. No other inputs or host policy
   changed. Upstream runs agent relocation fixtures outside the Nix sandbox.
 
+### `a677c921f` — optional deployment policy
+
+- Keep L5 optional. For `deploy` and `run`, only strict hosts may appear in
+  `--require-hosts`. Verify L5's deployment result separately.
+
 ## Uncommitted
 
-- [ ] Validate a full fleet deployment with AZ `007735102`. Keep optional L5 out
-      of `--require-hosts` for `deploy` and `run`; verify its result separately.
-- [!] Hosted dependencies: obtain approval to dispatch `nix-deps.yaml` from
-  `master` for the full deployed SHA. No existing run or eligible PR for
-  `232d0f794`. The local checks below are not a hosted pass.
-- [!] Production `nixbot.yaml` remains manually disabled, no incomplete runs.
-  The live GitHub → Tailscale → X2 route and credentialed builder still require
-  separate approval to enable and then dispatch a one-host dry run. See
+- [!] Production CI only: `nixbot.yaml` manually disabled, no incomplete runs.
+  Get approval to enable, then separate approval for `build`, `hosts=pvl-a1`,
+  `dry=true`, `force=false` and GitHub `prod` review. Recheck `master` and the
+  queue first. Verify GitHub → Tailscale → X2, the configured builder, exact
+  revision, selection and system path before closing. See
   [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 
 ## Tests and verification
+
+### 2027-01-01 — fleet and CI qualification
+
+- [x] All seven hosts including L5: `nixos-version --json` reported `a677c921f`
+      (AZ `007735102`), current system matched profile, both watchers and holds
+      active, no failed system units. `/var/lib/az/agent` configured; no legacy
+      state or runtime directories. Removed L5's last empty
+      `/etc/abird-host-agent` with `rmdir` and rechecked health.
+- [x] Hosted
+      [nix/deps](https://github.com/prasannavl/nix/actions/runs/53082356939)
+      passed on `a677c921f`. The `deps` job ran both dependency commands and
+      checked that `flake.lock` was unchanged. No production credentials.
+- [x] X2 `nixbot`: fresh SSH checkout without forwarding and full mirror matched
+      `a677c921f`. Anonymous AZ fetch in an empty store without substitutes
+      matched the locked NAR hash. Running X2 system, restricted entry, managed
+      launcher and package matched the signed configuration.
+- [x] Pinned Nixbot helper, module, runtime and AZ generation checks passed.
+      Isolated managed command rejected local-only `tofu` and an untracked
+      controller. With the X2 fixture and preloaded sources, `build --dry`
+      selected only A1 and matched its running system. Local builder, no live
+      ingress or activation.
+- [x] `master` advanced to `d1984ede8` during qualification. Workflow, lock and
+      X2 launcher unchanged. A1's evaluated system differs; the hosted result
+      above is for the deployed revision only.
 
 ### AZ `007735102` — local pin validation
 

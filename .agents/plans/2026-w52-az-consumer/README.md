@@ -10,10 +10,9 @@ substitution; never forward operator credentials to CI.
 
 ## Current state
 
-All seven installed hosts run AZ agents. Change an idle agent’s state root only
-with the online helper, one host at a time. Production CI is independent of the
-state move. Qualify runner dependencies without the controller before testing
-restricted ingress. See the [live checklist](TODO.md),
+All seven hosts use `/var/lib/az/agent`. The fleet migration and hosted runner
+check are complete. Only the production CI route and builder remain to be
+verified. See the [live checklist](TODO.md),
 [operator deployment](../../docs/playbooks/nixbot-deploy.md#routine-operator-deploy)
 and [CI requirements](../../docs/playbooks/nixbot-deploy.md#production-ci).
 

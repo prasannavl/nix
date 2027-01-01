@@ -287,8 +287,7 @@ Keep runtime paths short enough for SSH control sockets. Follow the
    separate reboot. Check both watchers, the holds gate, fresh producer and user
    missed-starts path, unchanged locks, status and resources. Verify SSH,
    desktop, Pi Web, DSH Web, Serve HTTPS and Open WebUI. Check failed units
-   against the baseline below. Treat an empty `/etc/abird-host-agent` as
-   optional housekeeping, not a reason to repeat the transition.
+   against the baseline below.
 5. **On failure.** Keep writers excluded. Check the supervisor, receipt, current
    system, profile, loader and new effects before any retry or separately
    approved recovery. A rejection before switch does not call for another
@@ -309,10 +308,13 @@ not replay the fleet switch or boot into the old binding.
   Each `/var/lib/abird-host-agent` then contained three empty locks and no
   payloads. The [pilot](#pilot-recovery-on-x2) and [VK](#vk-guest-window)
   recovery pairs cover whole guests, not just the agent.
-- All seven hosts use `/var/lib/az/agent`. Never create a parallel agent root or
-  change the backup root as part of a software switch. Recheck the actual mount,
-  ownership, holds, jobs, locks, grants, receipts, backups and private build
-  stores under exclusion. Preserve the lock inodes.
+- **2027-01-01:** All seven hosts ran `a677c921f` with `/var/lib/az/agent`. No
+  legacy state or runtime directories remained. Removed L5's last empty
+  `/etc/abird-host-agent`; the agent watchers and holds gate stayed active.
+- Never create a parallel agent root or change the backup root as part of a
+  software switch. Recheck the actual mount, ownership, holds, jobs, locks,
+  grants, receipts, backups and private build stores under exclusion. Preserve
+  the lock inodes.
 - Use the configured system agent, not the unbound package. Verify status v3,
   exact revision, resource IDs, deferrals and holds. Keep Nixbot’s
   `/var/lib/nixbot/activation-results` separate and intact.
