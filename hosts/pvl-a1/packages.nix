@@ -100,8 +100,8 @@ in {
     # Database
     sqlite
     sqlitebrowser
-    sqlitestudio
-    sqlitestudio-plugins
+    (pkgs.letos or pkgs.sqlitestudio)
+    (pkgs.letos-plugins or pkgs.sqlitestudio-plugins)
     pgsql-tools
     pgadmin4-desktopmode
     nats-server
