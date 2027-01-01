@@ -9,7 +9,7 @@ and added to `home.packages` so its CLI is available for first-run setup.
 
 All five units now follow upstream under `lib/ext/`.
 `lib/overlays/agent-tools.nix` exposes them as `pkgs.*`;
-`users/pvl/pi/default.nix` consumes those attributes. GIMP MCP and MCPVault no
+`users/pvl/mcp/default.nix` consumes those attributes. GIMP MCP and MCPVault no
 longer have root flake package outputs. See
 [external source units](../../design-patterns/external-source-units.md) for the
 ownership rule.
@@ -71,6 +71,10 @@ closure; see the Playwright note for the container sandbox caveat.
   interpreter, and wraps the main binary with `PATH` entries for `xdotool`,
   `ydotool`, `wtype`, `gnome-screenshot`, `grim`, `notify-send` and `gsettings`
   plus `LD_LIBRARY_PATH` for the `dlopen`ed `libxkbcommon`.
+- **Blender and PowerPoint:** both import SDK 1.x `FastMCP`. Blender 2.3.3
+  requires `mcp>=1.26,<2`; PowerPoint 2.0.7 accepts SDK 2 in its metadata but
+  fails at import. Select `python3Packages.mcp_1` on 26.11 and the 1.x default
+  on 26.05. Keep the server import checks when updating either package.
 - **GIMP MCP:** the November 1 snapshot needed a local FastMCP patch: SDK 1.10.1
   ignored `description`; newer 1.x SDKs rejected it. Release `v0.6.0` includes
   the fix and requires `mcp>=1.28.1,<2`. The recipe uses

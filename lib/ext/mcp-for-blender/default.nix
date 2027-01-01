@@ -19,8 +19,9 @@ in
 
     dependencies = [
       python3Packages.httpx
-      python3Packages.mcp
+      (python3Packages.mcp_1 or python3Packages.mcp)
     ];
+    pythonImportsCheck = ["blender_mcp.server"];
 
     # The Blender addon ships inside the wheel (`blender_mcp/bundled/addon.py`)
     # and is installed into Blender by `mcp-for-blender setup`.

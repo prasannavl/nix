@@ -19,10 +19,12 @@ in
 
     dependencies = [
       python3Packages.fonttools
-      python3Packages.mcp
+      # Upstream declares no upper bound but imports the SDK 1.x FastMCP API.
+      (python3Packages.mcp_1 or python3Packages.mcp)
       python3Packages.pillow
       python3Packages.python-pptx
     ];
+    pythonImportsCheck = ["ppt_mcp_server"];
 
     meta = {
       description = "MCP server for creating and editing PowerPoint decks";
