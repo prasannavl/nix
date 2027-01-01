@@ -7,6 +7,8 @@
   inherit (pkgs.stdenv.hostPlatform) system;
   antigravity-pkgs = inputs.antigravity.packages.${system};
   llm-agents-pkgs = inputs.llm-agents.packages.${system};
+  # 26.11's CrewAI rejects aiosqlite 0.22.1. Keep the split CLI and framework together.
+  crewaiEnv = pkgs.unstable.python3.withPackages (ps: [ps.crewai]);
 in {
   environment.systemPackages = with pkgs; [
     # Core
@@ -146,7 +148,7 @@ in {
     # AI
     jan
     claude-code
-    crewai
+    (linkFarm "crewai" {"bin/crewai" = "${crewaiEnv}/bin/crewai";})
     agent-workspace-linux
     tuicr
     # TUI server, native desktop app, and the `hc` core CLI.
