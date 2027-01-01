@@ -25,7 +25,10 @@ in
     {
       lib-flake-repository-config = ab.repo.testing.repositoryConfig {inherit pkgs repositoryConfig;};
       lib-flake-configuration-family = import ./tests/repository/config-family.nix args;
-      lib-update-helper-repository = import ./tests/repository/pvl/update args;
+      lib-update-helper-repository = import ./tests/repository/pvl/update {
+        pkgs = pkgs;
+        inherit (outputs.tasks) update;
+      };
       pvl-nix-builder-gc-defaults = import ./tests/pvl/nix-builder-gc-coordination.nix {
         inherit pkgs;
         inherit (host) ab;

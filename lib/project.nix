@@ -27,10 +27,7 @@ in {
       fmtScript = ../scripts/fmt.sh;
       lintScript = ../scripts/lint.sh;
       enableWorktree = true;
-      update = {
-        policy = import ./update-policy.nix;
-        imageQuery = ./update-images.nix;
-      };
+      update.policy = import ./update-policy.nix;
     };
   };
   mkFlakeOutputs = package: inputs: let

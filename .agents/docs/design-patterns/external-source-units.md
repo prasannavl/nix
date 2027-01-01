@@ -94,8 +94,8 @@ runtime behavior. Version updates must not regenerate `default.nix`.
 
 `nix run .#update -- --report` and `./scripts/update.sh --report` use the same
 engine. It discovers `sources.nix` one directory below each external root in
-`lib/update-policy.nix`. `lib/update-images.nix` supplies the repository's image
-inventory. Keep package selectors and upstream versions with each unit.
+`lib/update-policy.nix`. AZ supplies the default image inventory. Keep package
+selectors and upstream versions with each unit.
 
 Bash updaters delegate to AZ’s packaged unit runner. The suite supplies
 `AB_UPDATE_UNIT`; standalone updaters run `.#update.unit` from their own
@@ -211,4 +211,4 @@ and diagnostics.
 - AZ’s
   [`lib/repo/update/`](https://github.com/abird-ai/az/tree/main/lib/repo/update)
   (engine and tests)
-- `lib/update-policy.nix` and `lib/update-images.nix` (repository policy)
+- `lib/update-policy.nix` (repository policy)

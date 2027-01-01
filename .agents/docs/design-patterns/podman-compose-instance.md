@@ -76,11 +76,18 @@ addressing. Do not substitute one for the other.
 ### Repository image updates
 
 AZ’s `lib/repo/update/images.py` reports and updates Podman Compose image pins
-using Pvl’s `lib/update-images.nix` inventory. `scripts/update.sh --report`
-invokes its read-only mode, while ordinary updates invoke its write mode unless
+using AZ’s default fleet inventory. `scripts/update.sh --report` invokes its
+read-only mode, while ordinary updates invoke its write mode unless
 `--skip-images` is selected. Use `scripts/update.sh --only-images` for
 image-only updates and add `--report` for an image-only report. Use
 `--only-images --dry-run` to validate the proposed edits without writing.
+
+The inventory identifies AZ by its evaluated input root and revision. A
+path-valued `source` identifies its own manifest; for a rendered template, set
+`imageUpdateManifest` to the original `compose.yaml`. AZ-owned pins such as
+NGINX appear once in the final informational section, not as local edits or
+holds. Update them in AZ, then advance Pvl’s AZ input. `--skip-flake` leaves
+that input pinned.
 
 The updater evaluates the effective host inventory and module definition
 locations together. It updates only repository-local sources owned by the
