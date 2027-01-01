@@ -19,7 +19,7 @@ in {
     source = ''
       services:
         vaultwarden:
-          image: docker.io/vaultwarden/server:1.37.5
+          image: docker.io/vaultwarden/server:1.38.0
           container_name: vaultwarden
           environment:
             DOMAIN: "https://vault.p7log.com"
