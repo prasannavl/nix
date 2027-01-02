@@ -11,9 +11,18 @@ Use the inventory defaults. AZ discovers age identities to decrypt the declared
 deploy key. With `knownHosts = null`, native fleet SSH accepts a new host key on
 first contact and rejects changes within that run. No extra file is needed.
 
-Use the AZ revision in `flake.lock`, not a floating `main`. A post-switch
-bootloader refresh still runs admission and requires the target, running system
-and persistent profile to match. Do not use `boot` to defer a projection change.
+Use the AZ revision in `flake.lock`, not a floating `main`. For a cold OS
+upgrade, pass `--goal=boot` to direct `fleet plan`, `fleet prepare` and
+`fleet deploy` on the same source. This requires idle agent state, unchanged
+resources and placement, no moves and empty desired states. Never use `boot` to
+defer a projection change.
+
+Prepare only acquires the candidate. A successful boot deployment updates the
+persistent profile and physical bootloader without switching or rebooting. Check
+the profile points to the candidate and `/run/current-system` still points to
+its predecessor. Keep the host free of new jobs and deployments until reboot.
+After reboot, verify the booted, running and persistent paths and service
+health. If staging fails, inspect the profile and boot entry before rebooting.
 
 ```bash
 : "${host:?select one exact inventory host}"
