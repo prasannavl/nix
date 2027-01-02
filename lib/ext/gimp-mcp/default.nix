@@ -9,7 +9,7 @@
   python3Packages = unstable.python3Packages;
 in
   python3Packages.buildPythonApplication {
-    pname = source.repo;
+    pname = "gimp-mcp-plugin";
     version = source.version;
 
     src = fetchFromGitHub {

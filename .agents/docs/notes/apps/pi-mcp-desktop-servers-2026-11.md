@@ -78,7 +78,9 @@ closure; see the Playwright note for the container sandbox caveat.
 - **GIMP MCP:** the November 1 snapshot needed a local FastMCP patch: SDK 1.10.1
   ignored `description`; newer 1.x SDKs rejected it. Release `v0.6.0` includes
   the fix and requires `mcp>=1.28.1,<2`. The recipe uses
-  `unstable.python3Packages.mcp_1` and checks the `gimp_mcp_server` import. No
+  `unstable.python3Packages.mcp_1` and checks the `gimp_mcp_server` import. For
+  the Python metadata check, `pname` must match the distribution
+  `gimp-mcp-plugin`, not the GitHub repo or overlay attribute `gimp-mcp`. No
   local patch or standalone `fastmcp` dependency; license GPL-3.0-or-later.
 - **MCPVault:** `0.18.3` paired the published app tarball with a separately
   maintained runtime closure: upstream's bun-generated lock lacked npm
