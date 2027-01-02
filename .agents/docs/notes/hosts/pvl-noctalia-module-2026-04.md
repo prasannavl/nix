@@ -20,30 +20,34 @@
 
 ## v4 to v5
 
-- Preserve launcher and dock pins, all-output dock visibility on Sway, three
-  clocks, workspace scrolling, calendar week numbers and session shortcuts
-  `1`–`8`. Hibernate and userspace reboot use explicit systemd commands. Use
-  compact login boxes by model from `wm/outputs.nix`: v5 matches each field
-  separately, not the compositor's combined make/model/serial. Saved widget
-  order overrides new defaults. For an existing regular box, choose **Compact**
-  in the lock-screen editor for that output. Swayidle still owns locking before
-  suspend.
+- Preserve launcher and dock pins, all-output dock visibility on Sway, workspace
+  scrolling and session shortcuts `1`–`8`. Hibernate and userspace reboot use
+  explicit systemd commands. Swayidle owns locking before suspend.
+- Use the default regular login box on A1. Select compact boxes for L5 and the
+  LG ultrawide by model from `wm/outputs.nix`: v5 matches each field separately,
+  not the compositor's combined make/model/serial. Saved widget order overrides
+  new defaults.
 - Keep the bar opaque: attached panels inherit its opacity even in solid mode.
-  Use native UI scale and high-contrast Monochrome text. The month grid keeps
-  week numbers; toggle the optional events pane from the calendar header.
-- `bar.nix` keeps the launcher, workspaces and media on the left. Use Control
-  Center for system stats and weather. Middle-click on empty bar space opens the
-  launcher; widgets keep their own actions. Control Center opens next to the
-  clicked widget. Media expands on hover. `control-center.nix` uses the six v5
-  slots; right-click Wi-Fi for network details. No direct airplane-mode shortcut
-  or v4 card ordering. Fixed-width text, Bluetooth polling and notification
-  formatting use v5 defaults.
-- `plugins.nix` enables Kaomoji and Screen Recorder from the locked
-  `noctalia-plugins` input. Update that input deliberately, not via in-session
-  downloads. Keep the recorder's portal, 60 fps H.264 and Opus settings.
-- Niri excludes `noctalia-notification` popups from screencasts. Dismissal
-  removes a toast from history. Browser and Discord filters suppress duplicate
-  notification sounds, not the notifications.
+  Use native UI scale, borderless controls and high-contrast Monochrome text.
+  The month grid keeps week numbers; toggle the optional events pane from the
+  calendar header. Deduplicate events and show their locations.
+- `bar.nix` keeps the launcher, workspaces and media on the left. Center World
+  Clock, the date capsule and caffeine. Keep the editor's IDs when changing
+  capsule membership. Use Control Center for system stats and weather.
+  Middle-click on empty bar space opens the launcher; widgets keep their own
+  actions. Control Center opens next to the clicked widget. Media expands on
+  hover. `control-center.nix` uses the six v5 slots; right-click Wi-Fi for
+  network details. No direct airplane-mode shortcut or v4 card ordering.
+  Fixed-width text, Bluetooth polling and notification formatting use v5
+  defaults.
+- `plugins.nix` enables Kaomoji, Screen Recorder, World Clock and Timer from the
+  locked `noctalia-plugins` input. Update that input deliberately, not via
+  in-session downloads. Keep the recorder's portal, 60 fps H.264 and Opus
+  settings.
+- Group notifications by app and retain history for 96 hours. Dismissal removes
+  a toast from history. Notifications and OSD appear at top right. Niri excludes
+  `noctalia-notification` popups from screencasts. Browser and Discord filters
+  suppress duplicate notification sounds, not the notifications.
 
 ## Acceptance
 

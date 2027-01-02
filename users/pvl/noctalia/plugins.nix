@@ -11,6 +11,8 @@
     enabled = [
       "noctalia/kaomoji"
       "noctalia/screen_recorder"
+      "noctalia/world_clock"
+      "noctalia/timer"
     ];
   };
   plugin_settings."noctalia/screen_recorder" = {

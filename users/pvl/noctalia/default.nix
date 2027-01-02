@@ -11,7 +11,7 @@
   }: let
     wm = import ../wm/services.nix {};
     terminal = import ../wm/terminal.nix {pkgs = pkgs;};
-    monitors = map (o: o.model) (import ../wm/outputs.nix).all;
+    outputs = import ../wm/outputs.nix;
     logo = "${pkgs.nixos-icons}/share/icons/hicolor/scalable/apps/nix-snowflake.svg";
     power = shortcut: action: {
       inherit shortcut action;
@@ -43,6 +43,10 @@
             niri_overview_close_on_launch_enabled = true;
             font_family = "Noto Sans";
             corner_radius_scale = 0.75;
+            button_borders = false;
+            card_borders = false;
+            input_borders = false;
+            popup_borders = false;
             animation.enabled = false;
             shadow.alpha = 0.0;
             clipboard_enabled = true;
@@ -106,7 +110,8 @@
           };
           lockscreen_widgets = {
             schema_version = 2;
-            widget = lib.genAttrs monitors (output: {
+            # A1 uses Noctalia's regular login box and automatic placement.
+            widget = lib.genAttrs [outputs.l5.model outputs.lg-uw3840.model] (output: {
               output = output;
               type = "login_box";
               settings.layout = "compact";
@@ -143,28 +148,36 @@
             launcher_position = "start";
             launcher_custom_image = logo;
           };
+          calendar = {
+            enabled = true;
+            dedupe_events = true;
+          };
           control_center = import ./control-center.nix;
           location.auto_locate = true;
           weather.enabled = true;
           brightness.enable_ddcutil = true;
           notification = {
             background_opacity = 0.8;
-            position = "top_center";
+            position = "top_right";
             keep_dismissed_in_history = false;
-            group_by_app = false;
+            group_by_app = true;
+            history_retention_hours = 96;
             # v4 suppressed duplicate sounds for apps that play their own.
             filter = lib.genAttrs ["discord" "firefox" "chrome" "chromium" "edge"] (match: {
               match = match;
               play_sound = false;
             });
           };
-          osd.kinds.privacy = false;
+          osd = {
+            position = "top_right";
+            kinds.privacy = false;
+          };
           audio = {
             enable_overdrive = true;
             enable_sounds = true;
             enable_notification_sounds = true;
-            enable_volume_sounds = false;
-            enable_power_sounds = false;
+            enable_volume_sounds = true;
+            enable_power_sounds = true;
             enable_screenshot_sounds = false;
           };
         };
