@@ -1,78 +1,34 @@
-let
-  pluginSourceUrl = "https://github.com/noctalia-dev/noctalia-plugins";
-  pluginIds = [
-    "air-quality"
-    "kaomoji-provider"
-    "privacy-indicator"
-    "screen-recorder"
-  ];
-  pluginState = {
-    enabled = true;
-    sourceUrl = pluginSourceUrl;
-  };
-in {
+{official}: {
   plugins = {
-    version = 2;
-    sources = [
+    source = [
       {
+        name = "official";
+        kind = "path";
+        location = "${official}";
         enabled = true;
-        name = "Noctalia Plugins";
-        url = pluginSourceUrl;
       }
     ];
-    states = builtins.listToAttrs (
-      map (name: {
-        name = name;
-        value = pluginState;
-      })
-      pluginIds
-    );
+    enabled = [
+      "noctalia/kaomoji"
+      "noctalia/screen_recorder"
+    ];
   };
-
-  pluginSettings = {
-    air-quality = {
-      aqiScale = "us";
-      dataSource = "open-meteo";
-      aqicnToken = "";
-      useNoctaliaLocation = true;
-      customLatitude = "";
-      customLongitude = "";
-      refreshInterval = 30;
-      boldText = false;
-    };
-
-    privacy-indicator = {
-      hideInactive = false;
-      enableToast = false;
-      removeMargins = false;
-      iconSpacing = 4;
-      activeColor = "tertiary";
-      inactiveColor = "none";
-      micFilterRegex = "";
-      camFilterRegex = "";
-    };
-
-    screen-recorder = {
-      hideInactive = false;
-      iconColor = "tertiary";
-      directory = "";
-      filenamePattern = "recording_yyyyMMdd_HHmmss";
-      frameRate = "60";
-      audioCodec = "opus";
-      videoCodec = "h264";
-      quality = "very_high";
-      colorRange = "limited";
-      showCursor = true;
-      copyToClipboard = false;
-      audioSource = "default_output";
-      videoSource = "portal";
-      resolution = "original";
-      replayEnabled = false;
-      replayDuration = "30";
-      customReplayDuration = "30";
-      replayStorage = "ram";
-      restorePortalSession = false;
-      customFrameRate = "60";
-    };
+  plugin_settings."noctalia/screen_recorder" = {
+    filename_pattern = "recording_%Y%m%d_%H%M%S";
+    video_source = "portal";
+    resolution = "original";
+    frame_rate = 60;
+    video_codec = "h264";
+    video_quality = "very_high";
+    color_range = "limited";
+    audio_source = "default_output";
+    audio_codec = "opus";
+    show_cursor = true;
+    copy_to_clipboard = false;
+    hide_inactive = false;
+    replay_enabled = false;
+    replay_duration = 30;
+    replay_storage = "ram";
+    restore_portal = false;
   };
 }

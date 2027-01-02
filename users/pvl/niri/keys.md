@@ -37,7 +37,9 @@ Assumes local `config.kdl` includes `base-config.kdl` then `nix-config.kdl`;
 - `Mod+Shift+Slash`: show hotkey overlay
 - `Mod+T`: open foot
 - `Mod+Return`: open wm-terminal with fallback
-- `Mod+D`: open Noctalia launcher, fallback fuzzel
+- `Mod+Space`: open Noctalia, fall back to Fuzzel
+- `Mod+D`: open Fuzzel, fall back to Noctalia
+- `Mod+Z`: restart `kanshi` and `noctalia`
 - `Mod+Escape`: lock with swaylock
 - `Super+Alt+S`: toggle Orca
 - `Mod+Shift+Escape`: toggle shortcut inhibitor

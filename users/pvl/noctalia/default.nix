@@ -1,66 +1,132 @@
 {
-  nixos = {...}: {};
+  nixos = {...}: {
+    xdg.sounds.enable = true;
+  };
 
-  home = {config, ...}: let
-    wmServices = import ../wm/services.nix {};
-    monochromeScheme = import ./colorscheme.nix;
-    barSettings = import ./bar.nix;
-    controlCenterSettings = import ./control-center.nix;
-    pluginConfig = import ./plugins.nix;
-    dockEnabled = true;
-    powerOption = action: keybind: {
-      action = action;
-      keybind = keybind;
-      command = "";
-      countdownEnabled = true;
-      enabled = true;
+  home = {
+    inputs,
+    lib,
+    pkgs,
+    ...
+  }: let
+    wm = import ../wm/services.nix {};
+    terminal = import ../wm/terminal.nix {pkgs = pkgs;};
+    monitors = map (o: o.model) (import ../wm/outputs.nix).all;
+    logo = "${pkgs.nixos-icons}/share/icons/hicolor/scalable/apps/nix-snowflake.svg";
+    power = shortcut: action: {
+      inherit shortcut action;
+      countdown_seconds = 10;
     };
+    systemAction = shortcut: label: glyph: verb:
+      power shortcut "command"
+      // {
+        inherit label glyph;
+        command = "${pkgs.systemd}/bin/systemctl ${verb}";
+      };
   in {
-    programs.noctalia-shell = {
+    imports = [inputs.noctalia.homeModules.default];
+
+    programs.noctalia = {
       enable = true;
+      systemd.enable = true;
+      extraPackages = with pkgs; [gpu-screen-recorder slurp ddcutil];
+      customPalettes.Monochrome = import ./colorscheme.nix;
 
-      settings = {
-        settingsVersion = 59;
+      settings =
+        (import ./bar.nix {logo = logo;})
+        // (import ./plugins.nix {official = inputs.noctalia-plugins;})
+        // {
+          accessibility.ui_scale = 1.0;
+          shell = {
+            setup_wizard_enabled = false;
+            niri_overview_type_to_launch_enabled = true;
+            niri_overview_close_on_launch_enabled = true;
+            font_family = "Noto Sans";
+            corner_radius_scale = 0.75;
+            animation.enabled = false;
+            shadow.alpha = 0.0;
+            clipboard_enabled = true;
+            clipboard_auto_paste = "off";
+            panel = {
+              transparency_mode = "solid";
+              shadow = false;
+              launcher_placement = "attached";
+              launcher_position = "top_center";
+              open_near_click_launcher = true;
+              control_center_placement = "attached";
+              open_near_click_control_center = true;
+              session_placement = "attached";
+              session_position = "top_right";
+            };
+            launcher = {
+              auto_paste = "off";
+              show_icons = true;
+              pinned = [
+                "Alacritty"
+                "google-chrome"
+                "code"
+                "org.gnome.Nautilus"
+                "chatgpt"
+                "org.gnome.Calendar"
+                "org.gnome.clocks"
+                "org.gnome.Characters"
+                "org.gnome.Calculator"
+              ];
+            };
+            session = {
+              grid = true;
+              grid_columns = 4;
+              actions = [
+                (power "1" "lock")
+                (power "2" "suspend")
+                (systemAction "3" "Hibernate" "moon" "hibernate")
+                (power "4" "reboot")
+                (power "5" "logout")
+                (power "6" "shutdown")
+                (power "7" "reboot_uefi")
+                (systemAction "8" "Userspace reboot" "refresh" "soft-reboot")
+              ];
+            };
+          };
 
-        appLauncher = {
-          enableClipboardHistory = true;
-          iconMode = "native";
-          position = "top_center";
-          pinnedApps = [
-            "Alacritty"
-            "google-chrome"
-            "code"
-            "org.gnome.Nautilus"
-            "chatgpt"
-            "org.gnome.Calendar"
-            "org.gnome.clocks"
-            "org.gnome.Characters"
-            "org.gnome.Calculator"
-          ];
-        };
-
-        audio.volumeOverdrive = true;
-
-        bar = barSettings;
-
-        brightness.enableDdcSupport = true;
-
-        colorSchemes = {
-          generationMethod = "muted";
-          predefinedScheme = "Monochrome";
-        };
-
-        controlCenter = controlCenterSettings;
-
-        dock =
-          if !dockEnabled
-          then false
-          else {
+          theme = {
+            source = "custom";
+            custom_palette = "Monochrome";
+            mode = "dark";
+          };
+          wallpaper = {
+            enabled = false;
+            directory = "~/Pictures/Wallpapers";
+          };
+          backdrop.enabled = false;
+          # Swayidle owns the suspend lock in both compositors.
+          lockscreen = {
+            lock_before_suspend = false;
+            transition = [];
+          };
+          lockscreen_widgets = {
+            schema_version = 2;
+            widget = lib.genAttrs monitors (output: {
+              output = output;
+              type = "login_box";
+              settings.layout = "compact";
+              # v5 scales the saved center from this reference size per output.
+              placement_width = 100;
+              placement_height = 100;
+              cx = 50;
+              cy = 90;
+            });
+          };
+          dock = {
             enabled = true;
             position = "top";
-            size = 1.5;
-            floatingRatio = 0;
-            pinnedApps = [
+            auto_hide = true;
+            reserve_space = false;
+            margin_edge = 0;
+            icon_size = 48;
+            shadow = false;
+            compositor_blur = false;
+            pinned = [
               "Alacritty"
               "org.gnome.Nautilus"
               "google-chrome"
@@ -69,97 +135,54 @@
               "org.gnome.clocks"
               "chatgpt"
             ];
-            pinnedStatic = true;
-            groupApps = true;
-            # bug: workaround for sway where onlySameOutput
-            # filters out valid elements
-            onlySameOutput = false;
-            inactiveIndicators = true;
-            showLauncherIcon = true;
-            showDockIndicator = true;
-            launcherPosition = "start";
-            launcherUseDistroLogo = true;
-            indicatorColor = "none";
-            indicatorOpacity = 0.25;
+            # Sway can report windows before assigning an output.
+            active_monitor_only = false;
+            show_running = true;
+            show_dots = true;
+            show_instance_count = false;
+            launcher_position = "start";
+            launcher_custom_image = logo;
           };
-
-        general = {
-          animationDisabled = true;
-          animationSpeed = 2;
-          compactLockScreen = true;
-          dimmerOpacity = 0;
-          enableBlurBehind = false;
-          enableShadows = false;
-          iRadiusRatio = 0.35;
-          lockOnSuspend = false;
-          radiusRatio = 0.2;
-          scaleRatio = 1.2;
-          showChangelogOnStartup = false;
-          smoothScrollEnabled = false;
+          control_center = import ./control-center.nix;
+          location.auto_locate = true;
+          weather.enabled = true;
+          brightness.enable_ddcutil = true;
+          notification = {
+            background_opacity = 0.8;
+            position = "top_center";
+            keep_dismissed_in_history = false;
+            group_by_app = false;
+            # v4 suppressed duplicate sounds for apps that play their own.
+            filter = lib.genAttrs ["discord" "firefox" "chrome" "chromium" "edge"] (match: {
+              match = match;
+              play_sound = false;
+            });
+          };
+          osd.kinds.privacy = false;
+          audio = {
+            enable_overdrive = true;
+            enable_sounds = true;
+            enable_notification_sounds = true;
+            enable_volume_sounds = false;
+            enable_power_sounds = false;
+            enable_screenshot_sounds = false;
+          };
         };
-
-        location = {
-          autoLocate = true;
-          showWeekNumberInCalendar = true;
-        };
-
-        network.bluetoothRssiPollIntervalMs = 10000;
-
-        notifications = {
-          backgroundOpacity = 0.8;
-          enableMarkdown = true;
-          location = "top";
-          sounds.enabled = true;
-        };
-
-        plugins.autoUpdate = true;
-
-        sessionMenu = {
-          largeButtonsLayout = "grid";
-          largeButtonsStyle = false;
-          position = "top_right";
-          powerOptions = [
-            (powerOption "lock" "1")
-            (powerOption "suspend" "2")
-            (powerOption "hibernate" "3")
-            (powerOption "reboot" "4")
-            (powerOption "logout" "5")
-            (powerOption "shutdown" "6")
-            (powerOption "rebootToUefi" "7")
-            (powerOption "userspaceReboot" "8")
-          ];
-        };
-
-        systemMonitor = {
-          criticalColor = "#bf616a";
-          warningColor = "#5e81ac";
-        };
-
-        ui = {
-          fontDefault = "Noto Sans";
-          fontFixed = "Noto Sans Mono";
-          panelBackgroundOpacity = 1;
-          panelsAttachedToBar = true;
-          tooltipsEnabled = false;
-        };
-
-        wallpaper = {
-          directory = "/home/pvl/Pictures/Wallpapers";
-          enabled = false;
-        };
-      };
-
-      plugins = pluginConfig.plugins;
-
-      pluginSettings = pluginConfig.pluginSettings;
     };
 
-    xdg.configFile."noctalia/colorschemes/Monochrome/Monochrome.json".text =
-      builtins.toJSON monochromeScheme;
-
-    systemd.user.services.noctalia-shell =
-      wmServices.mkWmPostService
-      "Noctalia Shell"
-      "${config.programs.noctalia-shell.package}/bin/noctalia-shell";
+    # Keep upstream's wrapped ExecStart, readiness and restart triggers, but
+    # wait for the selected compositor's display rather than graphical-session.
+    systemd.user.services.noctalia = {
+      Unit = {
+        PartOf = lib.mkForce (wm.allReadyTargets ++ wm.sessionTargets);
+        After = lib.mkForce wm.allReadyTargets;
+        Before = lib.mkForce [];
+      };
+      Service = {
+        Environment = ["TERMINAL=${terminal.bin}"];
+        RestartSec = 1;
+      };
+      Install.WantedBy = lib.mkForce wm.allReadyTargets;
+    };
   };
 }

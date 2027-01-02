@@ -47,20 +47,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     noctalia = {
-      url = "github:noctalia-dev/noctalia-shell?ref=legacy-v4";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        noctalia-qs = {
-          url = "github:noctalia-dev/noctalia-qs";
-          inputs = {
-            systems.follows = "systems";
-            treefmt-nix = {
-              follows = "treefmt-nix";
-              inputs.nixpkgs.follows = "nixpkgs";
-            };
-          };
-        };
-      };
+      url = "github:noctalia-dev/noctalia/v5.8.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    noctalia-plugins = {
+      url = "github:noctalia-dev/official-plugins";
+      flake = false;
     };
 
     # Root package/tooling inputs.
@@ -141,17 +133,8 @@
       inputs.nixpkgs.follows = "nixpkgs-next";
     };
     noctalia-next = {
-      url = "github:noctalia-dev/noctalia-shell?ref=legacy-v4";
-      inputs = {
-        nixpkgs.follows = "nixpkgs-next";
-        noctalia-qs = {
-          url = "github:noctalia-dev/noctalia-qs";
-          inputs = {
-            systems.follows = "systems";
-            treefmt-nix.follows = "treefmt-nix-next";
-          };
-        };
-      };
+      url = "github:noctalia-dev/noctalia/v5.8.0";
+      inputs.nixpkgs.follows = "nixpkgs-next";
     };
     treefmt-nix-next = {
       url = "github:numtide/treefmt-nix";

@@ -9,9 +9,9 @@
 - `users/pvl/wm/services.nix` is the shared authority for WM session targets,
   the WM display-readiness targets, shared WM helper scripts, and the reusable
   `mkWmPostService` helper used by WM-adjacent user modules.
-- `users/pvl/noctalia/` is WM-adjacent: it owns Noctalia settings and service,
-  but must attach that service through the shared WM helper instead of
-  re-declaring session-target wiring.
+- `users/pvl/noctalia/` attaches the upstream Home Manager service to the shared
+  ready and session targets, retaining its wrapper, `Type=notify` and config
+  restart triggers instead of replacing it with a simple unit.
 - `users/pvl/kanshi/` owns the kanshi package, config, and user service because
   the topology profiles are host-specific even though output defaults are
   shared.
@@ -19,7 +19,7 @@
 ## Decisions
 
 - The common WM module owns `lxqt-policykit`, `swaybg`, and `portal-cleanup`.
-  `noctalia-shell` is installed by the dedicated `users/pvl/noctalia/` module,
+  `noctalia.service` is installed by the dedicated `users/pvl/noctalia/` module,
   while `kanshi.service` is split into its own user module.
   `portal-cleanup.service` is a `RemainAfterExit` oneshot attached to the
   compositor-specific WM ready targets: `ExecStart` stops/resets stale portal

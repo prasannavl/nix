@@ -6,14 +6,14 @@ Assumes the Sway config from `users/pvl/sway/config.nix`.
 
 - `Mod+T`: open foot
 - `Mod+Return`: open wm-terminal with fallback
-- `Mod+Space`: open fuzzel executable runner
-- `Mod+D`: open Noctalia launcher, fallback fuzzel
+- `Mod+Space`: open Noctalia, fall back to Fuzzel
+- `Mod+D`: open Fuzzel, fall back to Noctalia
 - `Mod+Shift+D`: open wmenu
 - `Mod+Escape`: lock with swaylock
 - `Mod+Shift+Escape`: toggle shortcut inhibitor
 - `Mod+Shift+C`: reload Sway
 - `Mod+Shift+E`: exit Sway
-- `Mod+Z`: restart `kanshi` and `noctalia-shell`
+- `Mod+Z`: restart `kanshi` and `noctalia`
 - `Mod+Alt+G`: reset AMD GPU
 
 ## Directional Focus And Movement

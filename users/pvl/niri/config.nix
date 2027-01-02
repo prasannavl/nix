@@ -7,7 +7,7 @@
   foot = "${pkgs.foot}/bin/foot";
   terminal = import ../wm/terminal.nix {pkgs = pkgs;};
   runner = "${pkgs.fuzzel}/bin/fuzzel --list-executables-in-path";
-  launcher = "${config.programs.noctalia-shell.package}/bin/noctalia-shell ipc call launcher toggle";
+  launcher = "${lib.getExe config.programs.noctalia.package} msg panel-toggle launcher";
   lockCmd = "${pkgs.swaylock}/bin/swaylock";
   lockArgs = ''"${lockCmd}" "-f" "-c" "000000" "--indicator-idle-visible"'';
   screenshot = import ../wm/screenshot.nix {inherit pkgs config;};
@@ -163,6 +163,7 @@
 
     layer-rule {
         match namespace="^notifications$"
+        match namespace="^noctalia-notification$"
         block-out-from "screencast"
     }
 
@@ -326,14 +327,14 @@
         Mod+T hotkey-overlay-title="Open a Terminal: foot" { spawn "${foot}"; }
         Mod+Return hotkey-overlay-title="Open a Terminal: wm-terminal" { spawn "${terminal.bin}"; }
 
-        Mod+D hotkey-overlay-title="Run an Application: Noctalia Launcher" { spawn-sh "${runner} || ${launcher}"; }
+        Mod+D hotkey-overlay-title="Run an Application: Fuzzel" { spawn-sh "${runner} || ${launcher}"; }
 
         Mod+Space hotkey-overlay-title="Run an Application: Noctalia Launcher" { spawn-sh "${launcher} || ${runner}"; }
 
         Mod+Escape hotkey-overlay-title="Lock the Screen: swaylock" { spawn ${lockArgs}; }
         Mod+Shift+Escape allow-inhibiting=false { toggle-keyboard-shortcuts-inhibit; }
 
-        Mod+Z { spawn "systemctl" "--user" "restart" "kanshi" "noctalia-shell"; }
+        Mod+Z { spawn "systemctl" "--user" "restart" "kanshi" "noctalia"; }
     }
   '';
   outputRules = ''

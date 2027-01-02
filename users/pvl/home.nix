@@ -1,10 +1,9 @@
 {
   userdata,
   selectedModules,
-}: {inputs, ...}: {
+}: {...}: {
   home-manager.users.pvl.imports =
     [
-      inputs.noctalia.homeModules.default
       {_module.args = {inherit userdata;};}
       ({pkgs, ...}: {
         xdg.enable = true;

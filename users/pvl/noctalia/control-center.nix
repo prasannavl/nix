@@ -1,30 +1,15 @@
-let
-  widget = id: {id = id;};
-  enabledCard = id: {
-    id = id;
-    enabled = true;
+{
+  calendar = {
+    show_week_numbers = true;
+    show_events_card = false;
   };
-in {
-  cards = [
-    (enabledCard "profile-card")
-    (enabledCard "shortcuts-card")
-    (enabledCard "audio-card")
-    (enabledCard "brightness-card")
-    (enabledCard "weather-card")
-    (enabledCard "media-sysmon-card")
+  # v5 has six slots. Network details live on Wi-Fi's right click.
+  shortcuts = map (type: {type = type;}) [
+    "wifi"
+    "bluetooth"
+    "caffeine"
+    "dark_mode"
+    "nightlight"
+    "noctalia/screen_recorder:toggle"
   ];
-  shortcuts = {
-    left = [
-      (widget "AirplaneMode")
-      (widget "WiFi")
-      (widget "Bluetooth")
-      (widget "Network")
-    ];
-    right = [
-      (widget "KeepAwake")
-      (widget "DarkMode")
-      (widget "NightLight")
-      (widget "plugin:screen-recorder")
-    ];
-  };
 }

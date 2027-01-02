@@ -10,7 +10,7 @@
   terminal = import ../wm/terminal.nix {pkgs = pkgs;};
   menu = "${pkgs.wmenu}/bin/wmenu-run";
   runner = "${pkgs.fuzzel}/bin/fuzzel --list-executables-in-path";
-  launcher = "${config.programs.noctalia-shell.package}/bin/noctalia-shell ipc call launcher toggle";
+  launcher = "${lib.getExe config.programs.noctalia.package} msg panel-toggle launcher";
   lockCmd = "${pkgs.swaylock}/bin/swaylock -f -c 000000 --indicator-idle-visible";
   screenshot = import ../wm/screenshot.nix {inherit pkgs config;};
   grimshot = screenshot.bin;
@@ -136,7 +136,7 @@ in {
         "${mod}+Ctrl+x" = "exec ${grimshot} copy area";
         "${mod}+Ctrl+Shift+x" = "exec ${grimshot} copy output";
         "${mod}+Ctrl+Alt+x" = "exec ${grimshot} copy active";
-        "${mod}+z" = "exec ${systemctl} --user restart kanshi noctalia-shell";
+        "${mod}+z" = "exec ${systemctl} --user restart kanshi noctalia";
 
         "${mod}+Alt+Left" = "resize shrink width 10 ppt";
         "${mod}+Alt+Right" = "resize grow width 10 ppt";

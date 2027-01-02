@@ -1,34 +1,55 @@
-# pvl Noctalia Module
+# pvl Noctalia module
 
-## Context
+## Ownership
 
-- `programs.noctalia-shell` was previously enabled inside `users/pvl/wm/`, and
-  Sway plus Niri referenced the resulting package path for launcher IPC.
-- The live Noctalia configuration had drifted into runtime state under
-  `~/.config/noctalia/`, including `settings.json`, `colors.json`,
-  `plugins.json`, custom colorschemes, and downloaded plugin payloads.
+- `users/pvl/noctalia/` imports the selected host's Noctalia 5 Home Manager
+  module. Use the same tagged shell in both input sets, following each set's
+  nixpkgs. No Quickshell or cross-release Qt package.
+- `programs.noctalia.settings` generates and validates `noctalia/config.toml`.
+  `colorscheme.nix` supplies both Monochrome variants via `customPalettes`. Do
+  not copy v4 JSON, downloaded plugins or generated colors into the repo. If the
+  GUI disagrees with Nix, inspect `$XDG_STATE_HOME/noctalia/settings.toml`
+  (default `~/.local/state/noctalia/settings.toml`); runtime overrides win.
+- Keep upstream's wrapped `noctalia.service`, readiness notification and config
+  restart triggers. Start it only on the matching Sway or Niri display-ready
+  target. `Mod+Space` runs `noctalia msg panel-toggle launcher` with Fuzzel
+  fallback; `Mod+D` reverses the order. `Mod+Z` restarts Kanshi and Noctalia.
+  Typing in Niri overview opens the launcher. Launching an app closes the
+  overview. Terminal apps use `wm-terminal`. Both clipboard and launcher
+  selections copy without sending paste keystrokes.
 
-## Decisions
+## v4 to v5
 
-- `users/pvl/noctalia/` is the dedicated Home Manager module for Noctalia under
-  the `pvl` user tree.
-- The module expresses runtime config through Home Manager options instead of
-  vendoring exported runtime JSON: use `programs.noctalia-shell.settings`,
-  `programs.noctalia-shell.plugins`, and
-  `programs.noctalia-shell.pluginSettings`.
-- Large Noctalia subtrees should stay split into focused sibling files under
-  `users/pvl/noctalia/` such as `colorscheme.nix`, `bar.nix`,
-  `control-center.nix`, and `plugins.nix`, with `default.nix` acting as the
-  orchestrator.
-- Active custom colorscheme payloads can be embedded directly in the Nix module
-  and written via `xdg.configFile.<path>.text = builtins.toJSON ...;`, so the
-  repo does not need separate vendored JSON files when only one scheme is kept.
-- `colors.json` is not stored in-repo. For predefined schemes like `Monochrome`,
-  Noctalia regenerates derived colors at runtime from the HM `colorSchemes`
-  settings.
-- Downloaded plugin payloads are not vendored. Declare plugin sources/states in
-  Home Manager and let Noctalia fetch upstream plugin code; keep only explicit
-  per-plugin settings in `pluginSettings`.
-- The Noctalia user service is owned by `users/pvl/noctalia/`, but it should use
-  the shared `users/pvl/wm/services.nix` helpers and compositor-ready targets so
-  Sway and Niri keep one WM session lifecycle model.
+- Preserve launcher and dock pins, all-output dock visibility on Sway, three
+  clocks, workspace scrolling, calendar week numbers and session shortcuts
+  `1`–`8`. Hibernate and userspace reboot use explicit systemd commands. Use
+  compact login boxes by model from `wm/outputs.nix`: v5 matches each field
+  separately, not the compositor's combined make/model/serial. Saved widget
+  order overrides new defaults. For an existing regular box, choose **Compact**
+  in the lock-screen editor for that output. Swayidle still owns locking before
+  suspend.
+- Keep the bar opaque: attached panels inherit its opacity even in solid mode.
+  Use native UI scale and high-contrast Monochrome text. The month grid keeps
+  week numbers; toggle the optional events pane from the calendar header.
+- `bar.nix` keeps the launcher, workspaces and media on the left. Use Control
+  Center for system stats and weather. Middle-click on empty bar space opens the
+  launcher; widgets keep their own actions. Control Center opens next to the
+  clicked widget. Media expands on hover. `control-center.nix` uses the six v5
+  slots; right-click Wi-Fi for network details. No direct airplane-mode shortcut
+  or v4 card ordering. Fixed-width text, Bluetooth polling and notification
+  formatting use v5 defaults.
+- `plugins.nix` enables Kaomoji and Screen Recorder from the locked
+  `noctalia-plugins` input. Update that input deliberately, not via in-session
+  downloads. Keep the recorder's portal, 60 fps H.264 and Opus settings.
+- Niri excludes `noctalia-notification` popups from screencasts. Dismissal
+  removes a toast from history. Browser and Discord filters suppress duplicate
+  notification sounds, not the notifications.
+
+## Acceptance
+
+- Build the target and lint each enabled plugin with
+  `noctalia plugins lint <directory>`. In a fresh WM session check
+  `systemctl --user status noctalia`, `noctalia msg status`,
+  `noctalia msg plugins list`, launcher toggle, dock, clock, weather, audio,
+  brightness and a portal recording. Check that the service stops on logout. Do
+  not run v4 and v5 together on the same display.
