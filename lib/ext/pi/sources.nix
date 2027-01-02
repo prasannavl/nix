@@ -4,8 +4,8 @@
     package = "@gotgenes/pi-anthropic-auth";
     owner = "gotgenes";
     repo = "pi-anthropic-auth";
-    version = "3.9.1";
-    srcHash = "sha256-+GtBAnSEI4nmow7cNGxguHR+igRJHtqoXGzxl4k5nv0=";
+    version = "3.10.0";
+    srcHash = "sha256-8HCBahBReh9tqv12VEtUNLixAGyrxtWE7QF13tuZQB0=";
   };
 
   "pi-diff" = {
@@ -185,8 +185,8 @@
   "pi-subagents" = {
     kind = "npm";
     package = "@gotgenes/pi-subagents";
-    version = "28.0.0";
-    srcHash = "sha256-errDyECZBzHH5ghLG12Dm6trEH4suG6eVuILXJeQ3jk=";
+    version = "29.0.0";
+    srcHash = "sha256-BDLYXVZRnRId0R57rbAGWdGgjK17aj5Xx4GXzJgvGlc=";
   };
 
   "pi-tool" = {
