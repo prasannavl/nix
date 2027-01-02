@@ -2,9 +2,8 @@
 
 ## Ownership
 
-- `users/pvl/noctalia/` imports the selected host's Noctalia 5 Home Manager
-  module. Use the same tagged shell in both input sets, following each set's
-  nixpkgs. No Quickshell or cross-release Qt package.
+- `users/pvl/noctalia/` imports the pinned Noctalia 5 Home Manager module. The
+  shell follows root `nixpkgs`. No Quickshell or cross-release Qt package.
 - `programs.noctalia.settings` generates and validates `noctalia/config.toml`.
   `colorscheme.nix` supplies both Monochrome variants via `customPalettes`. Do
   not copy v4 JSON, downloaded plugins or generated colors into the repo. If the

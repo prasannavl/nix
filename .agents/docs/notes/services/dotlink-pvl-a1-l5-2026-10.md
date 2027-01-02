@@ -113,12 +113,9 @@ dotlink = {
 };
 ```
 
-dotlink's `nixpkgs` follows the repository's default `nixpkgs` (`nixos-26.05`);
-its `crane` follows the root `crane` (`v0.24.0`). Its `rust-overlay` input
-follows dotlink's `nixpkgs`, i.e. `26.05`. dotlink upstream targets
-`nixos-unstable`, so this repository intentionally pins an older channel through
-its own `nixpkgs`. Adding the input was purely additive — no existing input was
-bumped.
+Dotlink and its `rust-overlay` use the root `nixpkgs` (`nixos-26.11`) rather
+than upstream's `nixos-unstable`. Its `crane` follows the root `crane`
+(`v0.24.0`).
 
 The 2026-10-13 bump advanced only the `dotlink` node in `flake.lock` from
 `3335af57` (2026-10-11) to `5e46cbf1` (2026-10-13); no other input moved. The

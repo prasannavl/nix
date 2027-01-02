@@ -39,7 +39,7 @@
       host.podmanModule
       ab.services.modules.azAgent
       {
-        system.stateVersion = "26.05";
+        system.stateVersion = "26.11";
         networking.hostName = "podman-compose-test";
         boot.loader.grub.enable = false;
         fileSystems."/" = {

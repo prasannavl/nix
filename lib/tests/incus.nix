@@ -132,7 +132,7 @@
     modules = [
       ../incus.nix
       {
-        system.stateVersion = "26.05";
+        system.stateVersion = "26.11";
         boot.loader.grub.enable = false;
         fileSystems."/" = {
           device = "/dev/disk/by-label/nixos";

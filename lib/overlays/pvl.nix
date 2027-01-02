@@ -12,7 +12,7 @@ in rec {
     vimPlugins = vimPlugins;
     pythonEnv =
       pythonEnv
-      // final.lib.optionalAttrs (final.python3.pythonVersion == "3.14") {
+      // {
         # Sphinx resolves tools/static/search_scorer.js from its working directory.
         doc = pythonEnv.doc.overrideAttrs (_: {
           preBuildSphinx = "cd Doc";
@@ -20,9 +20,6 @@ in rec {
         });
       };
   };
-
-  # Use stock Niri 26.12 on both releases until 26.11 becomes the default.
-  inherit (inputs.nixpkgs-next.legacyPackages.${system}) niri;
 
   gnomeExtensions =
     prev.gnomeExtensions

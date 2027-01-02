@@ -198,10 +198,9 @@ Upstream mechanics:
 - `ensure_named_workspace` uses the first connected preference, else
   `primary_idx`.
 
-A1, L5 and X2 use stock Niri 26.12 from the locked `nixpkgs-next` input via
-`lib/overlays/pvl.nix`. It includes ordered fallbacks and supports
-`libdisplay-info` 0.4. Keep the whole package together, not a separate source or
-vendor pin.
+A1, L5 and X2 use stock `pkgs.niri` 26.12 from the root Nixpkgs pin. It includes
+ordered fallbacks and supports `libdisplay-info` 0.4. Keep the whole package
+together, not a separate source or vendor pin.
 
 Related cleanup: `outputRules` in the same config also names `lg-uw3840` and
 `a1` (per-output layout overrides). The same seam can absorb it with an

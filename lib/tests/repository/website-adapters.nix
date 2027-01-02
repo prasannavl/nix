@@ -41,7 +41,7 @@
             runtime = ab.runtime.podman.projection.forInstance config stackName "nginx";
           })
         ];
-        system.stateVersion = "26.05";
+        system.stateVersion = "26.11";
         boot.isContainer = true;
         users.users.web = {
           isNormalUser = true;
