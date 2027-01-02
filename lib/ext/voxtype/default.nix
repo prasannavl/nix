@@ -3,6 +3,7 @@
   pkgs,
   system,
 }: let
+  inherit (pkgs) lib;
   upstream = inputs.voxtype.packages.${system};
 
   # The GGUF worker stays its own binary: transcribe.cpp and whisper.cpp use
@@ -41,9 +42,8 @@
   };
 
   # One voxtype = a Whisper backend plus upstream's ONNX engine set in the same
-  # binary, so one command serves every engine. Oniguruma is missing from the
-  # ONNX build inputs (onig_sys needs it); SQLite is not needed, rusqlite is
-  # bundled.
+  # binary, so one command serves every engine. ONNX needs Oniguruma, and
+  # Nixpkgs 26.11's Cargo hook overrides rusqlite's bundled SQLite selection.
   mk = {
     whisper ? "vulkan",
     onnx ? "cpu",
@@ -60,7 +60,11 @@
       # `buildFeatures` argument is already spent by buildRustPackage.
       cargoBuildFeatures = (old.cargoBuildFeatures or []) ++ o.src.cargoBuildFeatures;
       cargoCheckFeatures = (old.cargoCheckFeatures or []) ++ o.src.cargoCheckFeatures;
-      buildInputs = (old.buildInputs or []) ++ o.src.buildInputs ++ [pkgs.oniguruma];
+      buildInputs =
+        (old.buildInputs or [])
+        ++ o.src.buildInputs
+        ++ [pkgs.oniguruma]
+        ++ lib.optional (lib.versionAtLeast lib.trivial.release "26.11") pkgs.sqlite;
       ORT_LIB_LOCATION = o.src.ORT_LIB_LOCATION;
     });
   in
