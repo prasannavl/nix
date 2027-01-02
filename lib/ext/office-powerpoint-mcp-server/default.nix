@@ -20,7 +20,7 @@ in
     dependencies = [
       python3Packages.fonttools
       # Upstream declares no upper bound but imports the SDK 1.x FastMCP API.
-      (python3Packages.mcp_1 or python3Packages.mcp)
+      python3Packages.mcp_1
       python3Packages.pillow
       python3Packages.python-pptx
     ];

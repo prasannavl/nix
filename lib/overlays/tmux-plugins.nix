@@ -1,6 +1,5 @@
 # tmux plugin upstream pins.
-# nixpkgs 26.05 + master pin same old revs (checked 2026-10-05) => input bump
-# can't fix, so the overlay owns the rev. Drop the entry once nixpkgs catches up.
+# Drop each pin once Nixpkgs catches up.
 # `fingers` stays from nixpkgs (2.6.2): crystal pkg, binary+shard versions must
 # match.
 _final: prev: let

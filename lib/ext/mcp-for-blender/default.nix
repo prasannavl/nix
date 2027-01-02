@@ -19,7 +19,7 @@ in
 
     dependencies = [
       python3Packages.httpx
-      (python3Packages.mcp_1 or python3Packages.mcp)
+      python3Packages.mcp_1
     ];
     pythonImportsCheck = ["blender_mcp.server"];
 

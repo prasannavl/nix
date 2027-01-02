@@ -73,8 +73,8 @@ closure; see the Playwright note for the container sandbox caveat.
   plus `LD_LIBRARY_PATH` for the `dlopen`ed `libxkbcommon`.
 - **Blender and PowerPoint:** both import SDK 1.x `FastMCP`. Blender 2.3.3
   requires `mcp>=1.26,<2`; PowerPoint 2.0.7 accepts SDK 2 in its metadata but
-  fails at import. Select `python3Packages.mcp_1` on 26.11 and the 1.x default
-  on 26.05. Keep the server import checks when updating either package.
+  fails at import. Use `python3Packages.mcp_1`. Keep the server import checks
+  when updating either package.
 - **GIMP MCP:** the November 1 snapshot needed a local FastMCP patch: SDK 1.10.1
   ignored `description`; newer 1.x SDKs rejected it. Release `v0.6.0` includes
   the fix and requires `mcp>=1.28.1,<2`. The recipe uses
@@ -94,14 +94,13 @@ closure; see the Playwright note for the container sandbox caveat.
   `addon-paths` (currently `~/.config/blender/5.1/scripts/addons`); enable it
   and open its server panel in Blender. The bundled copy also sits at
   `$out/lib/python3.*/site-packages/blender_mcp/bundled/addon.py`.
-- **GIMP:** use GIMP **3.2+**. Stable nixos-26.05 ships 3.0.8; installing the
-  MCP package does not upgrade the desktop app. The locked alternative,
-  `.#nixosConfigurations.pvl-x2.pkgs.unstable.gimp`, is 3.2.8. Launch the
-  compatible GIMP once, check **Edit → Preferences → Folders → Plug-ins**, then
-  close it. Run `gimp-mcp-server install-plugin --gimp-dir ~/.config/GIMP/3.2`
-  from the selected MCP package, substituting the active config directory (the
-  parent of `plug-ins`). Restart GIMP, open an image and choose **Tools → MCP →
-  Start MCP Server** (default `localhost:9877`).
+- **GIMP:** use GIMP **3.2+**. The pinned `pkgs.gimp` is 3.2.8. Installing the
+  MCP package does not upgrade the desktop app. Launch the compatible GIMP once,
+  check **Edit → Preferences → Folders → Plug-ins**, then close it. Run
+  `gimp-mcp-server install-plugin --gimp-dir ~/.config/GIMP/3.2` from the
+  selected MCP package, substituting the active config directory (the parent of
+  `plug-ins`). Restart GIMP, open an image and choose **Tools → MCP → Start MCP
+  Server** (default `localhost:9877`).
 - **After a GIMP MCP update:** the server and plugin must match. Re-run the
   installer from the new profile, then restart GIMP and the MCP client. Also
   re-run it when a GIMP minor upgrade creates a new config directory. For a

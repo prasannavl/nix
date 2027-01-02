@@ -49,9 +49,8 @@ vault never opens. 43.8.12 renders 1.15.1 and indexes a vault fine, and 43 is
 the major Obsidian's own installer ships; nixpkgs pins the `electron_43` slot
 for exactly that reason.
 
-So the overlay inherits `unstable.obsidian` unchanged and follows the slot: no
-`electron_*` override. Re-check when the slot moves past 43 (43 EOL) or when the
-regression is fixed.
+Use the stable `pkgs.obsidian` and its `electron_43` slot without an override.
+Re-check when the slot moves past 43 (43 EOL) or when the regression is fixed.
 
 Verified with the repo's headless harness (Xvfb, seeded `obsidian.json`, temp
 vault): `obsidian-1.15.1` + `electron-43.8.12` opens the workspace and lists
@@ -62,8 +61,7 @@ vault): `obsidian-1.15.1` + `electron-43.8.12` opens the workspace and lists
 - Obsidian keeps its own updater: `app.asar` (store) is a loader that prefers
   `~/.config/obsidian/obsidian-<version>.asar`. The Electron choice therefore
   has to satisfy both the store asar and auto-downloaded ones.
-- `lib/overlays/unstable.nix` still takes `obsidian` from unstable for the
-  `md.obsidian.Obsidian` desktop entry; 26.05 ships `obsidian.desktop` with
-  `StartupWMClass=md.Obsidian`.
+- The 26.11 package supplies `md.obsidian.Obsidian` for both the desktop entry
+  and `StartupWMClass`; no unstable overlay is needed.
 - Unrelated: nixpkgs patches `app.asar` (`corsEnabled: true`) for the internal
   PDF viewer. That patch does not apply to auto-downloaded asars.

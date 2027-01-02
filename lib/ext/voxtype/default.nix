@@ -3,7 +3,6 @@
   pkgs,
   system,
 }: let
-  inherit (pkgs) lib;
   upstream = inputs.voxtype.packages.${system};
 
   # The GGUF worker stays its own binary: transcribe.cpp and whisper.cpp use
@@ -63,8 +62,7 @@
       buildInputs =
         (old.buildInputs or [])
         ++ o.src.buildInputs
-        ++ [pkgs.oniguruma]
-        ++ lib.optional (lib.versionAtLeast lib.trivial.release "26.11") pkgs.sqlite;
+        ++ [pkgs.oniguruma pkgs.sqlite];
       ORT_LIB_LOCATION = o.src.ORT_LIB_LOCATION;
     });
   in

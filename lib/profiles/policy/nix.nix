@@ -1,7 +1,5 @@
 {
   ab,
-  config,
-  lib,
   pkgs,
   repository,
   ...
@@ -35,10 +33,7 @@ in {
   ];
 
   nix = {
-    package =
-      if lib.versionOlder config.system.nixos.release "26.05"
-      then pkgs.nixVersions.nix_2_33
-      else pkgs.nixVersions.nix_2_34;
+    package = pkgs.nixVersions.nix_2_34;
     gc = {
       automatic = true;
       dates = "weekly";

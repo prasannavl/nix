@@ -1,12 +1,8 @@
 {
   ab,
   config,
-  lib,
-  options,
-  pkgs,
   ...
 }: let
-  harmoniaLessThan3 = version: lib.versionOlder version "3";
   signingKey = config.age.secrets.nix-builder-pvl-signing-key.path;
 in {
   imports = [
@@ -38,20 +34,15 @@ in {
       extraSetFlags = ["--advertise-exit-node"];
     };
 
-    harmonia = let
-      cacheConfig = {
-        enable = true;
-        signKeyPaths = [signingKey];
-        settings = {
-          bind = "0.0.0.0:5000";
-          # Opt-in upstream: ~3x fewer bytes on HTTP pulls, no range/resume.
-          enable_compression = true;
-        };
+    harmonia.cache = {
+      enable = true;
+      signKeyPaths = [signingKey];
+      settings = {
+        bind = "0.0.0.0:5000";
+        # Opt-in upstream: ~3x fewer bytes on HTTP pulls, no range/resume.
+        enable_compression = true;
       };
-    in
-      if harmoniaLessThan3 pkgs.harmonia.version || !(options.services.harmonia ? cache)
-      then cacheConfig
-      else {cache = cacheConfig;};
+    };
   };
 
   age.secrets.nix-builder-pvl-signing-key = {
