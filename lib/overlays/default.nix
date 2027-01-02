@@ -11,7 +11,6 @@ in
     (import ./unstable.nix {inherit inputs;})
     # (import ./sway.nix {inherit inputs;})
     (import ./gdm.nix {inherit inputs;})
-    (import ./niri.nix)
     (import ./tmux-plugins.nix)
     (import ./supergfxctl.nix {inherit inputs;})
     inputs.vscode-ext.overlays.default

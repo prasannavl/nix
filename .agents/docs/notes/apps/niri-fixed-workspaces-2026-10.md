@@ -170,11 +170,6 @@ Semantics:
 - Per-host divergence: promote to `priorityOutputsByHost` keyed by `hostName`,
   matching the kanshi pattern. Options B/C/D were considered and dropped.
 
-Revert safety: a single entry generates the same KDL as the pre-pin form, so
-reverting `feat(niri): pin master for ordered output fallbacks` keeps the
-`nixpkgs` 26.04 niri valid (verified with both binaries). A second entry needs
-the pin.
-
 ### Priority-list output placement
 
 Contract: `placement = first(list entry that is connected) else niri primary`.
@@ -203,23 +198,10 @@ Upstream mechanics:
 - `ensure_named_workspace` uses the first connected preference, else
   `primary_idx`.
 
-Packaging in this repo: **niri master pin** (`overlays/niri.nix`), chosen
-2026-10-05 to get the feature now instead of carrying a backport patch.
-
-- `src = builtins.fetchTree { type = "github"; owner = "niri-wm"; repo =
-  "niri"; rev = "ed22699d99462f61ab171472d3ea67e844ea580d"; narHash =
-  "sha256-3BtIY8xxJHLai3/73kOqgSgcVmqpSKpz9uUstQYgfLk="; }`.
-- `cargoHash` is baked when the package is evaluated and cannot be changed by
-  `overrideAttrs`, so the overlay sets `cargoDeps` directly:
-  `prev.rustPlatform.fetchCargoVendor { inherit src; pname = "niri"; version =
-  "26.04"; hash = "sha256-vtTh+TG6TdX46QydGKaeo50u2qdQf3UkQ50EML+5H9c="; }`.
-- Keep `version = "26.04"`: niri renders `26.4.0` as `26.04` (`utils::version`
-  zero-pads MINOR and drops a zero PATCH), so the version check passes.
-- Verified through the repo overlay list: drv
-  `rc1idk7ffy3pq22nwr7bk2wszbjx4whv-niri-26.04` builds and 203/0 tests pass.
-- Bump cost: rev + narHash + vendor hash. The pin carries 165 commits and a
-  2027-line `Cargo.lock` delta relative to v26.04; revert to nixpkgs niri after
-  the next release.
+A1, L5 and X2 use stock Niri 26.12 from the locked `nixpkgs-next` input via
+`lib/overlays/pvl.nix`. It includes ordered fallbacks and supports
+`libdisplay-info` 0.4. Keep the whole package together, not a separate source or
+vendor pin.
 
 Related cleanup: `outputRules` in the same config also names `lg-uw3840` and
 `a1` (per-output layout overrides). The same seam can absorb it with an
@@ -227,10 +209,10 @@ output-keyed policy table if the niri config should be fully monitor-agnostic.
 
 ## Validation
 
-The generated config was validated with the pinned `niri 26.04` binary:
+Use the selected `pkgs.niri` binary:
 
-1. Evaluate `nix-config.kdl` from the module (with stub `config`/`pkgs`) and
-   write it next to the base config.
+1. Evaluate Home Manager's `niri/base-config.kdl` and `niri/nix-config.kdl` for
+   the host and write both to the same directory.
 2. `niri validate -c <dir>/config.kdl` with a wrapper that `include`s
    `base-config.kdl` then `nix-config.kdl`.
 
