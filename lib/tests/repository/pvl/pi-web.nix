@@ -50,11 +50,12 @@
     assert unit.serviceConfig.ExecStart == "${lib.getExe package} --no-open --hostname 0.0.0.0 --port 30141";
     assert builtins.elem "PI_WEB_DISABLE_MCP=1" unit.serviceConfig.Environment;
     assert builtins.elem "PI_WEB_ALLOWED_HOSTS=${host},${host}.tailcaaad.ts.net" unit.serviceConfig.Environment;
-    assert unit.path == config.users.users.pvl.packages ++ [config.system.path];
+    assert unit.path == ["/etc/profiles/per-user/pvl" "/run/current-system/sw"];
     assert !unit.enableDefaultPath;
     assert lib.hasInfix ''iifname "tailscale0" tcp dport 30141 accept'' config.networking.firewall.extraInputRules;
     assert override.services.pi-web.package.drvPath == pkgs.hello.drvPath;
     assert override.systemd.services.pi-web.serviceConfig.User == "tester";
+    assert override.systemd.services.pi-web.path == ["/etc/profiles/per-user/tester" "/run/current-system/sw"];
     assert override.systemd.services.pi-web.serviceConfig.WorkingDirectory == "/home/tester"; true;
 in {
   pvl-pi-web = assert builtins.all verify ["pvl-a1" "pvl-l5"];
