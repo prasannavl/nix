@@ -94,11 +94,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798902203,
-        "narHash": "sha256-vNpHea0ENjjKDq3P2bMvewbTECYyyB0T3tM1SFNEDwQ=",
+        "lastModified": 1798905373,
+        "narHash": "sha256-CHPi461mwZj/SCsIQFl44OiqRfFPBGvHwBGvgVTGmdQ=",
         "owner": "abird-ai",
         "repo": "az",
-        "rev": "9364f80ee9b64de3a1d8efb63068f97ea15e31d7",
+        "rev": "50bda5cc824fc350989d13430f592551cfd9b606",
         "type": "github"
       },
       "original": {
