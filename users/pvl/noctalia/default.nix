@@ -36,7 +36,7 @@
         (import ./bar.nix {logo = logo;})
         // (import ./plugins.nix {official = inputs.noctalia-plugins;})
         // {
-          accessibility.ui_scale = 1.0;
+          accessibility.ui_scale = 1.15;
           shell = {
             setup_wizard_enabled = false;
             niri_overview_type_to_launch_enabled = true;
@@ -47,7 +47,11 @@
             card_borders = false;
             input_borders = false;
             popup_borders = false;
-            animation.enabled = false;
+            popup_shadows = false;
+            animation = {
+              enabled = false;
+              speed = 0.1;
+            };
             shadow.alpha = 0.0;
             clipboard_enabled = true;
             clipboard_auto_paste = "off";
@@ -64,6 +68,8 @@
             };
             launcher = {
               auto_paste = "off";
+              search_position = "top";
+              show_app_actions = true;
               show_icons = true;
               pinned = [
                 "Alacritty"
@@ -103,14 +109,17 @@
             directory = "~/Pictures/Wallpapers";
           };
           backdrop.enabled = false;
-          # Swayidle owns the suspend lock in both compositors.
+          desktop_widgets.enabled = false;
+          # Swayidle and the compositor shortcuts use Swaylock.
           lockscreen = {
+            enabled = false;
             lock_before_suspend = false;
             transition = [];
           };
           lockscreen_widgets = {
+            enabled = false;
             schema_version = 2;
-            # A1 uses Noctalia's regular login box and automatic placement.
+            # Keep model-specific defaults for users who re-enable the lockscreen.
             widget = lib.genAttrs [outputs.l5.model outputs.lg-uw3840.model] (output: {
               output = output;
               type = "login_box";
@@ -126,6 +135,7 @@
             enabled = true;
             position = "top";
             auto_hide = true;
+            auto_hide_reveal_delay_ms = 0;
             reserve_space = false;
             margin_edge = 0;
             icon_size = 48;
@@ -147,6 +157,7 @@
             show_instance_count = false;
             launcher_position = "start";
             launcher_custom_image = logo;
+            launcher_custom_image_colorize = true;
           };
           calendar = {
             enabled = true;
