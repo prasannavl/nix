@@ -34,14 +34,14 @@
   pane from the calendar header. Deduplicate events and show their locations.
 - `bar.nix` groups the launcher and workspaces next to media. Center World
   Clock, the date and time capsule, and caffeine. Keep the editor's six capsule
-  IDs. Put the clipboard before privacy and the hover-expandable tray on the
-  right. Notifications share a group with Control Center. Use Control Center for
-  system stats and weather. Middle-click on empty bar space opens the launcher;
-  widgets keep their own actions. Control Center opens next to the clicked
-  widget. Media expands on hover. `control-center.nix` uses the six v5 slots;
-  right-click Wi-Fi for network details. No direct airplane-mode shortcut or v4
-  card ordering. Fixed-width text, Bluetooth polling and notification formatting
-  use v5 defaults.
+  IDs. After privacy and the hover-expandable tray, group the clipboard, theme
+  toggle and recorder. Notifications share a group with Control Center. Use
+  Control Center for system stats and weather. Middle-click on empty bar space
+  opens the launcher; widgets keep their own actions. Control Center opens next
+  to the clicked widget. Media expands on hover. `control-center.nix` uses the
+  six v5 slots; right-click Wi-Fi for network details. No direct airplane-mode
+  shortcut or v4 card ordering. Fixed-width text, Bluetooth polling and
+  notification formatting use v5 defaults.
 - `plugins.nix` enables Kaomoji, Screen Recorder, World Clock and Timer from the
   locked `noctalia-plugins` input. Update that input deliberately, not via
   in-session downloads. Keep the recorder's portal, 60 fps H.264 and Opus

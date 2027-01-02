@@ -49,13 +49,13 @@ in {
       }
       (group "g2" 16.0 ["brightness" "battery" "volume"])
       (group "g3" 16.0 ["bluetooth" "network"])
-      (group "g4" 16.0 ["theme_mode" "recorder"])
+      (group "g4" 16.0 ["clipboard" "theme_mode" "recorder"])
       (group "g5" 17.0 ["notifications" "control-center"])
       (group "g6" 16.0 ["launcher" "workspaces"])
     ];
     start = ["group:g6" "media"];
     center = ["bar" "group:g1" "caffeine"];
-    end = ["clipboard" "privacy" "tray" "group:g4" "group:g3" "group:g2" "group:g5"];
+    end = ["privacy" "tray" "group:g4" "group:g3" "group:g2" "group:g5"];
   };
 
   widget = {
