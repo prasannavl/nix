@@ -5,10 +5,20 @@
   # p7-borders = final.callPackage ../ext/gnome-ext/p7-borders.nix {};
   # p7-cmds = final.callPackage ../ext/gnome-ext/p7-cmds.nix {};
   vimPlugins = final.callPackage ../ext/neovim-plugins {};
+  pythonEnv = final.python3.withPackages (ps: with ps; [pip setuptools virtualenv numpy]);
 in rec {
   pvl = {
     gnomeExtensions = {inherit p7-borders p7-cmds;};
     vimPlugins = vimPlugins;
+    pythonEnv =
+      pythonEnv
+      // final.lib.optionalAttrs (final.python3.pythonVersion == "3.14") {
+        # Sphinx resolves tools/static/search_scorer.js from its working directory.
+        doc = pythonEnv.doc.overrideAttrs (_: {
+          preBuildSphinx = "cd Doc";
+          sphinxRoot = ".";
+        });
+      };
   };
 
   gnomeExtensions =
