@@ -5,8 +5,16 @@
   stacks,
   ...
 }: let
-  # Add hosts here as they move to 26.11. Unlisted hosts keep AZ's default.
-  nextHosts = ["pvl-a1"];
+  # Explicit 26.11 opt-ins until the default input set is promoted.
+  nextHosts = [
+    "pvl-a1"
+    "pvl-x2"
+    "pvl-l5"
+    "pvl-vlab"
+    "pvl-vlab-1"
+    "pvl-vk"
+    "pvl-vk-1"
+  ];
 
   hosts = {
     pvl-a1.modules = [./pvl-a1];

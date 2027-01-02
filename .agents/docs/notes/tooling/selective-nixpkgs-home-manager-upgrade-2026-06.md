@@ -20,17 +20,30 @@ nextHosts = [ "pvl-a1" ];
   others keep `inputSets.default` (26.05). Unknown names fail evaluation.
   Removing a name changes the desired release, not the running system or data.
 - `lib/root.nix` maps each host input to its `-next` twin. `flake.nix` owns the
-  real follows edges, including Noctalia's nested dependencies and Dotlink's
-  Rust overlay. Both NixOS and Home Manager see canonical `inputs` names.
+  real follows edges, including Noctalia's nixpkgs and Dotlink's Rust overlay.
+  Both NixOS and Home Manager see canonical `inputs` names.
+- Use [Noctalia 5](../hosts/pvl-noctalia-module-2026-04.md) from the host set.
+  The v4 fork did not build with Qt 6.12, and mixing the 26.05 Qt runtime with
+  26.11 Mesa failed to render on A1. Do not reinstate the package override.
+- Use `pkgs.pvl.pythonEnv` when upgrading A1 and L5. Run the Python 3.14
+  manual's Sphinx build from `Doc/` so it can open the relative search scorer.
+  The interpreter and Python packages are unchanged.
+- The 26.11 Cargo hook selects system libraries even for bundled crates. Supply
+  SQLite for Voxtype, and `pkg-config`, AWS-LC, libgit2, Oniguruma and zlib for
+  `tuicr`. Retain the old build inputs on 26.05.
 - Keep root packages, dev shells, shared Incus base images and child refs on
   26.05. `unstable` and `llm-agents` keep their independent pins. Neither system
   nor home `stateVersion` changes from `25.11`.
 
 ### Release check
 
-AZ `67bc4d2` exposes `inputSets`, rebinds canonical inputs and package modules,
-and supports the 26.11 initrd and systemd user-manager options. Verify the
-signed Pvl revision with its public AZ pin, without overrides:
+AZ owns the release-specific initrd and systemd options, GNOME and GDM scaling,
+and Podman image preparation. On Mutter 51+ it omits `experimental-features`.
+Compose and Quadlet resolve the candidate plan but use the active generation's
+Podman to access the store until activation. Do not patch the generated plan or
+migrate storage during prepare.
+
+Verify the signed Pvl revision with its public AZ pin, without overrides:
 
 ```bash
 nix eval --no-write-lock-file --json .#nixosConfigurations --apply '
@@ -41,15 +54,16 @@ nix eval --no-write-lock-file --json .#nixosConfigurations --apply '
   })'
 ```
 
-- Preflight with local AZ: evaluated all seven toplevels and matching Nixbot
-  plans on 26.05, mixed A1/Vlab, and all 26.11. Only the two selected
-  derivations changed between the default and mixed evaluations. Confirmed
-  matching Home Manager, overlay packages and transitive follows. Built the
-  mixed Vlab guest, switcher on both releases and five targeted consumer checks.
-  No activation.
-- Physical closures still need full builds. Budget for downloads and local
-  builds. All targets are `x86_64-linux`. `--all-systems` also forces
-  unsupported ARM AZ tools, including `nixbot` on the 26.05 predecessor.
+- All seven hosts built and reached `acquired` with AZ `c532c81` and matching
+  26.11 Home Manager. No activation. After repinning AZ, prepare each new
+  candidate again; acquisition does not carry over to a different system path.
+- All targets are `x86_64-linux`; `--all-systems` also forces unsupported ARM AZ
+  tools.
+- For an A1-first review, keep A1 and shared prerequisites in the index. Plain
+  `nix build` includes tracked worktree changes. Use `az fleet plan` and
+  `az fleet prepare` with
+  `--goal=boot --dirty-staged --host=pvl-a1 --require-hosts=pvl-a1` for a cold
+  upgrade from the index. Check the plan contains only A1 before preparing.
 
 ### Per-host handoff
 
@@ -75,6 +89,10 @@ nix eval --no-write-lock-file --json .#nixosConfigurations --apply '
    application or container data.
 
 ### Promotion
+
+Before changing the default set, verify Noctalia 5 rendering and launcher IPC in
+both Niri and Sway. Drop the `nixpkgs-next` Niri selection in
+`lib/overlays/pvl.nix` when the default supplies the same or newer release.
 
 After all hosts are accepted, promote the tested pair to `nixpkgs` and
 `home-manager`, remove temporary twins and `nextHosts`, and synchronize child
@@ -153,7 +171,5 @@ Nixpkgs 26.05 exposed two shared compatibility seams:
   former failed `gdm-register-session-delay-3s.patch` application and passes
   once the guarded substitution is used.
 - Mutter 50 removed `variable-refresh-rate` from the accepted
-  `org.gnome.mutter experimental-features` flag set. Keep shared GNOME and GDM
-  settings derived from `pkgs.mutter.version`: enable
-  `scale-monitor-framebuffer` and `xwayland-native-scaling` for all current
-  profiles, and add `variable-refresh-rate` only before Mutter 50.
+  `org.gnome.mutter experimental-features` flag set. GNOME and GDM kept
+  `scale-monitor-framebuffer` and `xwayland-native-scaling` on that release.
