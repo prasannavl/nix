@@ -151,7 +151,7 @@ in {
     unstable.herdr-desktop
 
     # Custom packages
-    (python3.withPackages (ps: with ps; [pip setuptools virtualenv numpy]))
+    pvl.pythonEnv
     (google-cloud-sdk.withExtraComponents (with google-cloud-sdk.components; [
       log-streaming
     ]))
